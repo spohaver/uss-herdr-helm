@@ -10,9 +10,8 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 - **Top bar:** ready, in-flight and blocked bead counts; working and needs-you
   agent counts (click Needs you to jump to that agent); the space, its branch,
   the date and a clock. A soft cyan comet sweeps along it while any agent works.
-- **Left:** your spaces (with branch and ahead/behind) and agents by status:
-  Herdr's own sidebar, or Mission Control's rail (search, per-space menus,
-  context and quota per agent) if you have it.
+- **Left:** your spaces (with branch and ahead/behind) and agents by status,
+  from Herdr's own sidebar.
 - **Center:** the tab strip and terminals. A tab named after a bead id shows
   the bead's title, and the brief follows that tab.
 - **Right:** a work column you switch with the strip on top: Beads (the ready
@@ -64,7 +63,6 @@ All in Settings › Look while the helm is shown.
 | Setting | Choices | Default |
 |---|---|---|
 | Bezel | Pearl, Graphite | Pearl |
-| Rail | Herdr, Mission Control (if installed) | Herdr |
 | Work column | On, Off (hides the right column) | On |
 | Jira, GitHub, GitLab, Previous sessions | Show or hide each in the work column (needs Mission Control) | All on |
 | Engage in | Fresh worktree, Current checkout | Fresh worktree |
@@ -79,7 +77,7 @@ All in Settings › Look while the helm is shown.
 |---|---|
 | [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
 | [Claude Code](https://claude.com/claude-code) | Engage and Bead review |
-| [Mission Control](https://github.com/CiprianSpiridon/herdr-mission-control) (optional) | The Jira, GitHub, GitLab and Sessions panels, and its rail as an alternative to Herdr's; they appear once it's installed, and everything else works without it |
+| [Mission Control](https://github.com/CiprianSpiridon/herdr-mission-control) (optional) | The Jira, GitHub, GitLab and Sessions panels; they appear once it's installed, and everything else works without it |
 | `glab` (GitLab) or `gh` (GitHub), signed in | Worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
 

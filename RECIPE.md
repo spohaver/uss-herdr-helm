@@ -28,10 +28,9 @@ Propo. Body text in the brief uses Geist.
    1 px border hairline along the bottom; while any agent works, a 256 px
    "comet" (16 segments of the accent, alpha 0x14 rising to 0xff and back)
    sweeps across its full measured width at about 300 px/s, ease-in-out.
-2. **Left column** (260 px, 200–440): Herdr's own sidebar parts (`sheet-side`
-   `spaces` and `agents` in equal halves, its 32 px `foot`), or with the Rail
-   option on Mission Control, Mission Control's spaces and agents lists and its
-   69 px spaces footer.
+2. **Left column** (260 px, 200–440): Herdr's own sidebar parts, `sheet-side`
+   `spaces` and `agents` in equal halves (min 90 px each, a 1 px divider) and
+   its 32 px `foot` (this computer's name, settings).
 3. **Center column**: a 36 px tab strip, then the active tab's panes with 12 px
    padding. Panes: 8 px gap, radius 8, terminal background, 1 px border, accent
    when focused, veil 0.25 on unfocused panes, Herdr's `pane` header (28 px).
@@ -157,10 +156,8 @@ an add box.
   theme, fonts, terminal padding [12, 10], options) →
   `helm-top-wrap` column (corners) → `helm-top` block;
   `helm-body` row (gap 8, transparent resizable dividers) →
-  `helm-left` column (corners) → `helm-rail-herdr` column (`helm-herdr-lists`
-  column of `helm-herdr-spaces` + `helm-herdr-agents`, then `helm-herdr-foot`),
-  then, hidden in the file, `helm-rail` column (`helm-spaces`, `helm-agents`) +
-  `helm-rail-footer` (Mission Control);
+  `helm-left` column (corners) → `helm-herdr-lists` column
+  (`helm-herdr-spaces` + `helm-herdr-agents`) + `helm-herdr-foot`;
   `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
   `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
   column of `helm-queue` + `helm-brief`; `jira` block; `issues` stack of
@@ -168,9 +165,7 @@ an add box.
   `reviews-gitlab`; `sessions`, `changes` blocks). `jira`, `issues-*`,
   `reviews-*` and `sessions` are `hidden: true` in the file.
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
-  corner `outside` colors), `rail` (herdr/mission-control; mission-control
-  hides `helm-rail-herdr` and shows `helm-rail` and `helm-rail-footer`),
-  `side_panel` (hides `helm-right`), `source_jira`,
+  corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
   `source_sessions` (read by the source strip), `engage_in` (worktree/checkout),
   `worktree_sweep` (switch, default off), `stale_after` (14/30/60/off days,
@@ -182,9 +177,9 @@ an add box.
   720×620 dialog; its rules are in sweep.js, ported from fleet-sweep). common.js holds
   fonts, Nerd Font glyphs, the `bd` runner and the location helper; worktree.js
   makes worktrees.
-- **Other mods**: Herdr's `pane`, `changes`, `menu`, `new-menu`; Mission
-  Control's `mission-control-spaces` (`view: list`, `footer`),
-  `mission-control-agents` (`list`), `mission-control-jira` (`panel`),
+- **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
+  `pane`, `changes`, `menu`, `new-menu`; optionally Mission Control's
+  `mission-control-jira` (`panel`),
   `mission-control-github` (`issues`, `pulls`), `mission-control-gitlab`
   (`issues`, `merges`), `mission-control-sessions`, all with `hideHeader`.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
@@ -228,8 +223,7 @@ an add box.
 
 ## Done when
 
-- Without Mission Control installed, the helm shows Herdr's own rail, the
-  right column with Beads and Changes only, and no errors; installing it makes
+- Without Mission Control installed, the helm shows the right column with Beads and Changes only, and no errors; installing it makes
   the Jira, Issues, PRs/MRs and Sessions tabs appear within a minute.
 - `herdr-app check mods/helm-bridge` passes and `herdr-app status` shows no errors
   with the layout shown.

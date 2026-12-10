@@ -87,35 +87,6 @@
         }
       }
     },
-    "rail": {
-      "kind": "choice",
-      "label": "Rail",
-      "description": "The spaces and agents column: Herdr's own, or Mission Control's (search, per-space menus, context and quota per agent; needs Mission Control installed).",
-      "default": "herdr",
-      "choices": [
-        {
-          "value": "herdr",
-          "label": "Herdr"
-        },
-        {
-          "value": "mission-control",
-          "label": "Mission Control"
-        }
-      ],
-      "set": {
-        "mission-control": {
-          "helm-rail-herdr": {
-            "hidden": true
-          },
-          "helm-rail": {
-            "hidden": false
-          },
-          "helm-rail-footer": {
-            "hidden": false
-          }
-        }
-      }
-    },
     "side_panel": {
       "kind": "switch",
       "label": "Work column",
@@ -282,117 +253,57 @@
           },
           "children": [
             {
-              "id": "helm-rail-herdr",
+              "id": "helm-herdr-lists",
               "type": "column",
+              "divider": {
+                "width": 1,
+                "color": "border",
+                "hover": "accent",
+                "active": "accent"
+              },
               "children": [
                 {
-                  "id": "helm-herdr-lists",
-                  "type": "column",
-                  "divider": {
-                    "width": 1,
-                    "color": "border",
-                    "hover": "accent",
-                    "active": "accent"
-                  },
-                  "children": [
-                    {
-                      "id": "helm-herdr-spaces",
-                      "type": "block",
-                      "size": {
-                        "weight": 1
-                      },
-                      "min": 90,
-                      "content": {
-                        "mod": "sheet-side",
-                        "props": {
-                          "part": "spaces"
-                        }
-                      }
-                    },
-                    {
-                      "id": "helm-herdr-agents",
-                      "type": "block",
-                      "size": {
-                        "weight": 1
-                      },
-                      "min": 90,
-                      "content": {
-                        "mod": "sheet-side",
-                        "props": {
-                          "part": "agents"
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "id": "helm-herdr-foot",
+                  "id": "helm-herdr-spaces",
                   "type": "block",
                   "size": {
-                    "px": 32
+                    "weight": 1
                   },
+                  "min": 90,
                   "content": {
                     "mod": "sheet-side",
                     "props": {
-                      "part": "foot"
+                      "part": "spaces"
+                    }
+                  }
+                },
+                {
+                  "id": "helm-herdr-agents",
+                  "type": "block",
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 90,
+                  "content": {
+                    "mod": "sheet-side",
+                    "props": {
+                      "part": "agents"
                     }
                   }
                 }
               ]
             },
             {
-              "id": "helm-rail",
-              "type": "column",
-              "divider": {
-                "width": 1,
-                "color": "border",
-                "hover": "accent"
-              },
-              "children": [
-                {
-                  "id": "helm-spaces",
-                  "type": "block",
-                  "size": {
-                    "weight": 1
-                  },
-                  "min": 32,
-                  "content": {
-                    "mod": "mission-control-spaces",
-                    "props": {
-                      "view": "list"
-                    }
-                  }
-                },
-                {
-                  "id": "helm-agents",
-                  "type": "block",
-                  "size": {
-                    "weight": 1
-                  },
-                  "min": 32,
-                  "content": {
-                    "mod": "mission-control-agents",
-                    "props": {
-                      "view": "list"
-                    }
-                  }
-                }
-              ],
-              "hidden": true
-            },
-            {
-              "id": "helm-rail-footer",
+              "id": "helm-herdr-foot",
               "type": "block",
               "size": {
-                "px": 69
+                "px": 32
               },
               "content": {
-                "mod": "mission-control-spaces",
+                "mod": "sheet-side",
                 "props": {
-                  "view": "footer"
+                  "part": "foot"
                 }
-              },
-              "hidden": true
+              }
             }
           ]
         },

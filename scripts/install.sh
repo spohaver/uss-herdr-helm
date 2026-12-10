@@ -63,8 +63,8 @@ done
 [[ -d "$BACKUP" ]] && echo "Backup of replaced files: $BACKUP"
 
 # Mission Control is optional: it adds the Jira, GitHub, GitLab and Sessions
-# panels and an alternative rail. The helm works without it.
-if [[ ! -d "$HOME_APP/mods/mission-control-spaces" ]]; then
+# panels. The helm works without it.
+if [[ ! -d "$HOME_APP/mods/mission-control-jira" ]]; then
   echo
   echo "Optional: install Mission Control (herdr.dev/layouts, CiprianSpiridon/herdr-mission-control)"
   echo "for the Jira, GitHub, GitLab and Sessions panels; they appear on their own once it's installed."
