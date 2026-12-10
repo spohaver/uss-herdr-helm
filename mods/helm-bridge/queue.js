@@ -121,9 +121,10 @@ export class Queue {
     run("tab.new", { space: space.id, name: "bead-review", folder: cwd, argv: ["claude"], task: reviewTask(staleDays() ?? 30) });
   }
 
+  // `at` makes picking the same bead again a change, so the brief leaves a bead's tab for it.
   select(b) {
     const { cwd, on } = location();
-    setShared("helm.bead", { id: b.id, cwd, on });
+    setShared("helm.bead", { id: b.id, cwd, on, at: Date.now() });
   }
 
   // Goes to the tab already working this bead (in any space), else starts one: a Claude Code
@@ -151,7 +152,7 @@ export class Queue {
     cx.spawn(async (cx) => {
       try {
         const wt = await ensureWorktree({ cwd, on, branch: b.id });
-        setShared("helm.bead", { id: b.id, cwd: wt.path, on });
+        setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
         const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
         if (space) {
           run("space.select", { id: space.id });

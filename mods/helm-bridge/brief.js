@@ -11,15 +11,6 @@ const FIELDS = [
   { key: "notes", name: "Notes", flag: "--notes" },
 ];
 
-// The bead this panel shows: the shown tab's bead (a tab named after it), else the one picked in the queue.
-function target() {
-  const tab = spaces().find((s) => s.active)?.tabs.find((x) => x.active);
-  const id = beadForTab(tab);
-  if (id) { const { cwd, on } = location(); return { id, cwd, on, fromTab: true }; }
-  const picked = shared("helm.bead");
-  return picked?.id ? { ...picked, fromTab: false } : null;
-}
-
 const first = (j) => (Array.isArray(j) ? j[0] : j) ?? null;
 const when = (iso) => {
   const d = iso ? new Date(iso) : null;
@@ -371,9 +362,27 @@ export class Brief {
       }, { tone: "primary", glyph: GLYPH.comment })));
   }
 
+  // The bead this panel shows: whichever changed last, the shown tab's bead (a tab named
+  // after it) or the one picked in the queue. Both are read on every render so a change
+  // to either redraws the panel.
+  target() {
+    const tab = spaces().find((s) => s.active)?.tabs.find((x) => x.active);
+    const tabId = beadForTab(tab);
+    const picked = shared("helm.bead");
+    const tabSeen = tab ? `${tab.id}|${tabId ?? ""}` : null;
+    const pickSeen = picked?.id ? JSON.stringify(picked) : null;
+    if (this.follow === undefined) this.follow = tabId ? "tab" : "pick";   // first draw: the tab wins
+    else if (pickSeen !== this.pickSeen && picked?.id) this.follow = "pick";
+    else if (tabSeen !== this.tabSeen) this.follow = "tab";
+    this.tabSeen = tabSeen;
+    this.pickSeen = pickSeen;
+    if (this.follow === "tab" && tabId) { const { cwd, on } = location(); return { id: tabId, cwd, on, fromTab: true }; }
+    return picked?.id ? { ...picked, fromTab: false } : null;
+  }
+
   render(cx) {
     const t = theme();
-    const tgt = target();
+    const tgt = this.target();
     const key = tgt ? JSON.stringify({ id: tgt.id, cwd: tgt.cwd, on: tgt.on }) : null;
     if (key !== this.key) {
       this.key = key;

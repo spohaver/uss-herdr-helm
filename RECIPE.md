@@ -79,8 +79,9 @@ an add box.
   and `bd blocked` (all `--json`) every 20 s while the window is visible, when
   the folder changes, after any helm write, and on refresh. No database shows
   "No beads database" with the folder.
-- **Selecting** a row shows it in the brief (shared `helm.bead`). A tab named
-  after a bead overrides the selection while it is shown.
+- **Selecting** a row shows it in the brief (shared `helm.bead`), even while a
+  tab named after another bead is shown. Switching to a tab named after a bead
+  shows that bead instead: whichever happened last wins.
 - **Engage**: if a tab named after the bead exists in any space, it goes there.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
@@ -232,6 +233,8 @@ an add box.
   `bd blocked`, and the top bar shows those counts.
 - Naming a tab after a bead id shows the bead in the brief and its title in the
   tab strip.
+- With a bead's tab shown, clicking another bead in the queue shows that bead
+  in the brief; switching tabs and back shows the tab's bead again.
 - Editing a field, changing priority, claiming, releasing, commenting, closing
   and reopening each change the bead as `bd show` reports it.
 - Delete is refused for a bead with dependents and works for a leaf.
