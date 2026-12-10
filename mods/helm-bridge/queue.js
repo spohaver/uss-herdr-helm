@@ -5,6 +5,7 @@ import { ensureWorktree } from "./worktree.js";
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, label, location, queue } from "./common.js";
 
 const POLL_MS = 20000;
+const CLOSED_SHOWN = 20; // most recently closed beads in the folded group
 
 // First line of bd's stderr that isn't one of its routine warnings.
 function bdError(r) {
@@ -21,6 +22,7 @@ export class Queue {
     this.loading = false;
     this.data = null; // { active, ready, blocked } arrays, or { error }
     this.showBlocked = false;
+    this.showClosed = false;
   }
 
   init(cx) {
@@ -53,10 +55,12 @@ export class Queue {
       return JSON.parse(r.stdout.trim() || "[]");
     };
     try {
-      const [ready, active, blocked] = await Promise.all([
+      const [ready, active, blocked, closed] = await Promise.all([
         bd(["ready", "--brief", "--limit", "0"]),
         bd(["list", "--status", "in_progress", "--brief", "--limit", "0"]),
         bd(["blocked"]),
+        // Newest first; a failure here shouldn't hide the queue.
+        bd(["list", "--status", "closed", "--sort", "closed", "--brief", "--limit", String(CLOSED_SHOWN)]).catch(() => []),
       ]);
       const activeIds = new Set(active.map((b) => b.id));
       const blockedBy = Object.fromEntries(blocked.map((b) => [b.id, b.blocked_by ?? []]));
@@ -64,6 +68,7 @@ export class Queue {
         active: active.map((b) => ({ ...b, blocked_by: blockedBy[b.id] ?? [] })),
         ready: ready.filter((b) => !activeIds.has(b.id)).sort((a, b) => a.priority - b.priority),
         blocked: blocked.filter((b) => !activeIds.has(b.id)),
+        closed,
       };
     } catch (e) {
       return { error: String(e?.message ?? e) };
@@ -73,7 +78,7 @@ export class Queue {
   // Counts and titles for the top bar, tab strip and brief.
   publish({ cwd, on }, data) {
     const titles = {};
-    for (const list of [data.active, data.ready, data.blocked]) for (const b of list ?? []) titles[b.id] = b.title;
+    for (const list of [data.active, data.ready, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
     const next = {
       cwd, on, error: data.error ?? null,
       ready: data.ready?.length ?? 0, active: data.active?.length ?? 0, blocked: data.blocked?.length ?? 0,
@@ -132,19 +137,20 @@ export class Queue {
 
   row(t, b, kind, onScreen, selectedId) {
     const selected = b.id === selectedId;
-    const dot = kind === "blocked" || (kind === "active" && b.blocked_by?.length) ? t.blocked : kind === "active" ? t.working : t.accent;
+    const dot = kind === "closed" ? t.done
+      : kind === "blocked" || (kind === "active" && b.blocked_by?.length) ? t.blocked : kind === "active" ? t.working : t.accent;
     return h_flex().id(`bead-${b.id}`).h(30).pl(10).pr(6).gap(8).items_center().flex_none()
       .border_l(2).border_color(selected ? t.accent : "#00000000")
       .bg(selected ? t.selected : "#00000000").hover((s) => s.bg(t.hover))
       .on_click(() => this.select(b))
-      .child(div().size(6).rounded(3).flex_none().bg(kind === "ready" ? "#00000000" : dot).border(1).border_color(dot)
+      .child(div().size(6).rounded(3).flex_none().bg(kind === "ready" || kind === "closed" ? "#00000000" : dot).border(1).border_color(dot)
         .when(kind === "active", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 1600 })))
       .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(b.id))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(kind === "blocked" ? t.muted : t.foreground).child(b.title))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(kind === "blocked" ? t.muted : kind === "closed" ? t.dim : t.foreground).child(b.title))
       .when(b.issue_type === "epic" || b.issue_type === "bug", (el) =>
         el.child(div().flex_none().font_family(MONO).text_size(10).text_color(b.issue_type === "bug" ? t.blocked : t.dim).child(b.issue_type.toUpperCase())))
       .when(onScreen, (el) => el.child(div().flex_none().font_family(MONO).text_size(13).text_color(t.accent).child(GLYPH.onscreen)))
-      .when(kind !== "blocked", (el) => el.child(
+      .when(kind !== "blocked" && kind !== "closed", (el) => el.child(
         div().id(`engage-${b.id}`).flex_none().size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(12).text_color(t.dim)
           .hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
@@ -154,8 +160,9 @@ export class Queue {
             : (onScreen ? GLYPH.chevronRight : GLYPH.engage))));
   }
 
-  section(t, title, count, color, extra) {
+  section(t, title, count, color, extra, onClick) {
     return h_flex().h(26).px(12).mt(6).gap(8).items_center().flex_none()
+      .when(Boolean(onClick), (el) => el.id(`sec-${title}`).cursor_pointer().on_click(onClick))
       .child(label(title, color, 10))
       .child(div().flex_1().h(1).bg(t.border))
       .child(div().font_family(MONO).text_size(11).text_color(color).child(String(count).padStart(2, "0")))
@@ -219,12 +226,18 @@ export class Queue {
       }
       if (!d.active.length && !d.ready.length) groups.push(this.empty(t, "Queue clear", "No ready work here."));
       if (d.blocked.length) {
-        const toggle = div().id("q-blocked-toggle").font_family(MONO).text_size(12).text_color(t.dim)
-          .hover((s) => s.text_color(t.foreground))
-          .on_click((_e, cx) => { this.showBlocked = !this.showBlocked; cx.notify(); })
+        const flipblocked = (_e, cx) => { this.showBlocked = !this.showBlocked; cx.notify(); };
+        const toggle = div().font_family(MONO).text_size(12).text_color(t.dim)
           .child(this.showBlocked ? GLYPH.chevronDown : GLYPH.chevronRight);
-        groups.push(this.section(t, "Blocked", d.blocked.length, t.blocked, toggle));
+        groups.push(this.section(t, "Blocked", d.blocked.length, t.blocked, toggle, flipblocked));
         if (this.showBlocked) for (const b of d.blocked) groups.push(this.row(t, b, "blocked", onScreen.has(b.id), selectedId));
+      }
+      if (d.closed?.length) {
+        const flipclosed = (_e, cx) => { this.showClosed = !this.showClosed; cx.notify(); };
+        const toggle = div().font_family(MONO).text_size(12).text_color(t.dim)
+          .child(this.showClosed ? GLYPH.chevronDown : GLYPH.chevronRight);
+        groups.push(this.section(t, "Recently closed", d.closed.length, t.done, toggle, flipclosed));
+        if (this.showClosed) for (const b of d.closed) groups.push(this.row(t, b, "closed", onScreen.has(b.id), selectedId));
       }
       body = v_flex().pb(10).children(groups);
     }

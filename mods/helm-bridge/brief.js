@@ -37,7 +37,7 @@ export class Brief {
   // Clears what the panel shows for a bead. Text states can't be made or freed while
   // drawing, so this returns them for the caller to free outside render.
   reset() {
-    const loose = [this.edit?.state, this.closing?.state];
+    const loose = [this.edit?.state, this.closing?.state, this.assigning?.state];
     this.bead = null;
     this.comments = [];
     this.error = null;
@@ -45,9 +45,9 @@ export class Brief {
     this.edit = null;       // { key, flag, name, state, multiline, base }
     this.conflict = null;   // the bead as someone else saved it meanwhile
     this.closing = null;    // { state } while asking for a close reason
-    this.menu = false;      // the ⋯ row
     this.del = null;        // { preview } | { blocked }
     this.picking = false;   // the priority picker
+    this.assigning = null;  // { state } while choosing an assignee
     this.clearComment = true;
     return loose;
   }
@@ -69,21 +69,73 @@ export class Brief {
     });
   }
 
+  // Reads the bead and its comments; never throws.
+  async fetch(tgt) {
+    try {
+      const [b, c] = await Promise.all([
+        bd(["show", tgt.id], tgt),
+        bd(["comments", tgt.id], tgt).catch(() => []),
+      ]);
+      return { bead: first(b), comments: Array.isArray(c) ? c : [], error: null };
+    } catch (e) { return { bead: null, comments: [], error: String(e?.message ?? e) }; }
+  }
+
+  // The repo's git user.name: the name `bd update --claim` assigns.
+  async whoAmI(tgt) {
+    if (this.meFor === tgt.cwd) return this.me;
+    try {
+      const r = await exec("git", ["config", "user.name"], { cwd: tgt.cwd, on: tgt.on, timeout: 5000 });
+      this.me = r.code === 0 ? r.stdout.trim() || null : null;
+    } catch { this.me = null; }
+    this.meFor = tgt.cwd;
+    return this.me;
+  }
+
+  startAssign(cx) {
+    if (this.assigning) { this.endAssign(); cx.notify(); return; }
+    this.assigning = { state: InputState.new({ value: this.bead?.assignee ?? "", placeholder: "Name" }) };
+    this.assigning.state.focus();
+    cx.notify();
+    const key = this.key;
+    if (key) cx.spawn(async (cx) => { await this.whoAmI(JSON.parse(key)); cx.notify(); });
+  }
+
+  endAssign() {
+    this.assigning?.state.release();
+    this.assigning = null;
+  }
+
+  // An empty name clears the assignee.
+  assign(cx, name) {
+    const id = this.bead?.id;
+    this.endAssign();
+    if (!id || (name || null) === (this.bead?.assignee || null)) { cx.notify(); return; }
+    this.act(cx, name ? "Assign" : "Unassign", (tgt) => bd(["update", id, "--assignee", name], tgt, { json: false }));
+  }
+
+  assignRow(t, b) {
+    const typed = () => this.assigning.state.value().trim();
+    return v_flex().gap(6)
+      .child(Input.new(this.assigning.state).h(30).px(9).rounded(4).border_1().border_color(t.accent).bg(t.background)
+        .text_size(12.5).text_color(t.foreground).font_family("Geist"))
+      .child(h_flex().gap(6).flex_wrap()
+        .when(Boolean(this.me && this.me !== b.assignee), (el) => el.child(this.button(t, "as-me", `Me (${this.me})`, (_e, cx) => this.assign(cx, this.me))))
+        .when(Boolean(b.assignee), (el) => el.child(this.button(t, "as-clear", "Unassign", (_e, cx) => this.assign(cx, ""))))
+        .child(div().flex_1())
+        .child(this.button(t, "as-cancel", "Cancel", (_e, cx) => { this.endAssign(); cx.notify(); }))
+        .child(this.button(t, "as-go", "Assign", (_e, cx) => this.assign(cx, typed()), { tone: "primary-solid" })));
+  }
+
+  show(r) { this.bead = r.bead; this.comments = r.comments; this.error = r.error; }
+
   load(tgt, cx) {
     if (checking() || !tgt) return;
     const token = ++this.token;
     cx.spawn(async (cx) => {
       if (this.clearComment) { this.clearComment = false; this.comment?.set_value(""); }
-      let bead = null, comments = [], error = null;
-      try {
-        const [b, c] = await Promise.all([
-          bd(["show", tgt.id], tgt),
-          bd(["comments", tgt.id], tgt).catch(() => []),
-        ]);
-        bead = first(b); comments = Array.isArray(c) ? c : [];
-      } catch (e) { error = String(e?.message ?? e); }
+      const r = await this.fetch(tgt);
       if (token !== this.token) return;
-      this.bead = bead; this.comments = comments; this.error = error;
+      this.show(r);
       cx.notify();
     });
   }
@@ -91,15 +143,24 @@ export class Brief {
   // Runs a write, then reloads this bead and the queue. `fn` may return "keep" to skip the reload.
   act(cx, what, fn) {
     if (this.busy || !this.key) return;
-    const tgt = JSON.parse(this.key);
+    const tgt = JSON.parse(this.key), key = this.key;
     this.busy = what; cx.notify();
     cx.spawn(async (cx) => {
-      let keep = false;
-      try { keep = (await fn(tgt)) === "keep"; requestRefresh(); }
-      catch (e) { notify({ title: `${what} failed`, body: String(e?.message ?? e), level: "error" }); }
-      this.busy = null;
-      if (!keep) this.load(tgt, cx);
-      cx.notify();
+      try {
+        const keep = (await fn(tgt)) === "keep";
+        requestRefresh();
+        // Reload here, in this task, so the panel shows the change straight away.
+        if (!keep && this.key === key) {
+          const token = ++this.token;
+          const r = await this.fetch(tgt);
+          if (token === this.token && this.key === key) this.show(r);
+        }
+      } catch (e) {
+        notify({ title: `${what} failed`, body: String(e?.message ?? e), level: "error" });
+      } finally {
+        this.busy = null;
+        cx.notify();
+      }
     });
   }
 
@@ -232,7 +293,10 @@ export class Brief {
       .when(closed, (el) => el.child(this.button(t, "a-reopen", "Reopen", (_e, cx) =>
         this.act(cx, "Reopen", (tgt) => bd(["reopen", b.id], tgt, { json: false })), { tone: "primary", glyph: GLYPH.refresh })))
       .child(div().flex_1())
-      .child(this.button(t, "a-more", "", (_e, cx) => { this.menu = !this.menu; this.del = null; cx.notify(); }, { glyph: GLYPH.dots }));
+      // Opens the guarded confirm box (a dry run first); clicking again closes it.
+      .child(this.button(t, "a-delete", "Delete", (_e, cx) => {
+        if (this.del) { this.del = null; cx.notify(); } else this.askDelete(cx);
+      }, { tone: "danger", glyph: GLYPH.trash }));
 
     let out = v_flex().gap(8).child(row);
     if (this.closing) {
@@ -247,10 +311,6 @@ export class Brief {
             this.act(cx, "Close", (tgt) => bd(["close", b.id, ...(reason ? ["--reason", reason] : [])], tgt, { json: false }));
           }, { tone: "primary-solid" }))));
     }
-    if (this.menu && !this.del) {
-      out = out.child(h_flex().gap(6).justify_end()
-        .child(this.button(t, "a-delete", "Delete…", (_e, cx) => this.askDelete(cx), { tone: "danger", glyph: GLYPH.trash })));
-    }
     if (this.del) out = out.child(this.deleteBox(t, b));
     return out;
   }
@@ -264,7 +324,7 @@ export class Brief {
           .child(label("Can't delete", t.blocked, 10.5)))
         .child(div().text_size(12).text_color(t.muted).font_family("Geist").child(this.del.blocked))
         .child(h_flex().gap(6).justify_end()
-          .child(this.button(t, "dl-ok", "OK", (_e, cx) => { this.del = null; this.menu = false; cx.notify(); })));
+          .child(this.button(t, "dl-ok", "OK", (_e, cx) => { this.del = null; cx.notify(); })));
     }
     const p = this.del.preview;
     const extras = [
@@ -279,9 +339,9 @@ export class Brief {
       .child(div().text_size(12).line_height("17px").text_color(t.muted).font_family("Geist")
         .child(`This removes the bead${extras.length ? ` along with ${extras.join(", ")}` : ""}. It can't be undone. Closing keeps the record and its history.`))
       .child(h_flex().gap(6).justify_end().flex_wrap()
-        .child(this.button(t, "dl-cancel", "Cancel", (_e, cx) => { this.del = null; this.menu = false; cx.notify(); }))
+        .child(this.button(t, "dl-cancel", "Cancel", (_e, cx) => { this.del = null; cx.notify(); }))
         .child(this.button(t, "dl-close", "Close instead", (_e, cx) => {
-          this.del = null; this.menu = false;
+          this.del = null;
           this.closing = { state: InputState.new({ value: "won't do" }) }; this.closing.state.focus(); cx.notify();
         }))
         .child(this.button(t, "dl-go", this.busy === "Delete" ? "Deleting…" : "Delete permanently", (_e, cx) => this.doDelete(cx), { tone: "danger-solid" })));
@@ -351,7 +411,12 @@ export class Brief {
             .on_click((_e, cx) => { this.picking = !this.picking; cx.notify(); })
             .child(PRIORITY[b.priority] ?? `P${b.priority}`))
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child((b.issue_type ?? "").toUpperCase()))
-          .when(Boolean(b.assignee), (el) => el.child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@ ${b.assignee}`))))
+          .child(div().id("assignee").min_w(0).truncate().px(6).py(1).rounded(3).border(1)
+            .border_color(this.assigning ? t.accent : "#00000000").hover((s) => s.border_color(t.input))
+            .font_family(MONO).text_size(10.5).text_color(b.assignee ? t.muted : t.dim)
+            .on_click((_e, cx) => this.startAssign(cx))
+            .child(b.assignee ? `@ ${b.assignee}` : "@ UNASSIGNED")))
+        .when(Boolean(this.assigning), (el) => el.child(this.assignRow(t, b)))
         .when(this.picking, (el) => el.child(h_flex().gap(5).flex_wrap().children(PRIORITY.map((name, p) =>
           this.button(t, `p-${p}`, `P${p}`, (_e, cx) => {
             this.picking = false;

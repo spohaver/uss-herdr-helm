@@ -49,7 +49,9 @@ Propo. Body text in the brief uses Geist.
 (new bead) and a refresh button, over a hairline that shows a 48 px sweep while
 `bd` runs. Sections with a label, a rule and a count: IN FLIGHT (in-progress
 beads, pulsing filled dot; amber if blocked), then P0 Critical … P4 Backlog
-(hollow accent dot), then BLOCKED (amber, folded by default). A row: dot, id
+(hollow accent dot), then BLOCKED (amber) and RECENTLY CLOSED (green hollow
+dot, the last 20, newest first), both folded until their header row is
+clicked. A row: dot, id
 (mono, dim), title (truncated), EPIC or BUG tag, a monitor icon when a tab
 named after the bead exists in any space, and a ▶ Engage button (accent fill on
 hover; › when the bead is on screen; a spinner while its worktree is made). The
@@ -58,8 +60,9 @@ selected row has a 2 px accent left edge.
 **Bead brief.** Header BEAD BRIEF (or BEAD · THIS TAB when the shown tab is
 named after a bead), a pulsing "SAVING…"-style label while a write runs, and the
 id. Then a status chip (in progress accent, blocked amber, closed green), a
-priority chip, the type and the assignee; the title (15 px) with a pencil; an
-action row (CLAIM or RELEASE, CLOSE or REOPEN, ⋯); sections for Acceptance,
+priority chip, the type and an assignee chip (`@ name` or `@ UNASSIGNED`); the
+title (15 px) with a pencil; an action row (CLAIM or RELEASE, CLOSE or REOPEN,
+and a red-outlined DELETE at the right end); sections for Acceptance,
 Description, Design and Notes, each with a pencil (missing ones offer
 "+ Acceptance" buttons); Depends on (amber dot open, green closed); Comments with
 an add box.
@@ -89,18 +92,22 @@ an add box.
   opened, it warns ("Save mine anyway" / "Drop my edit") instead of writing.
   Otherwise `bd update <id> --title|--acceptance|--description|--design|--notes`.
 - **Priority** chip → P0–P4 buttons → `bd update -p`. **Claim** → `bd update
-  --claim`. **Release** → `bd update --status open --assignee ""`. **Close** asks
+  --claim` (Release replaces it while the bead is in progress). **Release** →
+  `bd update --status open --assignee ""`. The **assignee chip** opens a name
+  box with Me (the repo's `git config user.name`, as Claim uses), Unassign and
+  Assign → `bd update --assignee <name>` (empty clears). **Close** asks
   for an optional reason → `bd close [--reason]`. **Reopen** → `bd reopen`.
   **Comment** → `bd comments add`.
 - **New bead** (`+`): a dialog with title, type (task, bug, feature, chore,
   epic), priority, description and acceptance → `bd create --json`; the new bead
   is selected. Esc closes.
-- **Delete** (⋯ → Delete…): `bd delete <id> --dry-run --json` first. Refused if
+- **Delete** (the red DELETE button): `bd delete <id> --dry-run --json` first. Refused if
   it fails (dependents), would orphan anything, or would delete more than one
   bead; otherwise a red box lists what goes with it and offers Cancel, Close
   instead (reason prefilled "won't do") and Delete permanently, which re-runs the
   dry run and only then `bd delete <id> --force`. Never `--cascade`.
-- The brief reloads every 30 s, except while a field or close reason is being
+- After a write the brief re-reads the bead in the same task and redraws, so
+  the change shows at once. It also reloads every 30 s, except while a field or close reason is being
   edited. Every write refreshes the queue (shared `helm.refresh`).
 - The source strip runs `layout.select {stack: "helm-work"}`; sources whose
   option is off are hidden.
@@ -183,6 +190,8 @@ an add box.
 - Editing a field, changing priority, claiming, releasing, commenting, closing
   and reopening each change the bead as `bd show` reports it.
 - Delete is refused for a bead with dependents and works for a leaf.
+- Assigning to Me, to a typed name and Unassign each change the assignee as
+  `bd show` reports it. A closed bead under Recently closed can be reopened.
 - ▶ Engage on a bead makes `<worktrees>/<repo>/<id>` on branch `<id>`, opens a
   space there with a Claude Code tab named `<id>`, and a second Engage goes to
   that tab.
