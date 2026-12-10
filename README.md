@@ -65,3 +65,10 @@ Run `herdr-app check ~/.config/herdr-app/mods/helm-bridge` after every change.
   `mods/helm-bridge/fonts/OFL-ShureTechMono.txt`.
 - Roddenberry is an optional display font you install yourself; it isn't
   shipped (its license doesn't allow redistribution).
+
+## License
+
+MIT, see `LICENSE`. The bundled fonts keep their own SIL Open Font License
+(files next to them). Mission Control's mods are used as installed, not
+copied; if code from another MIT project is ever copied in, keep its copyright
+notice with it (list it in a `NOTICE.md`).
