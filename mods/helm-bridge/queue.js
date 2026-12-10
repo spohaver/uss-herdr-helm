@@ -1,0 +1,236 @@
+import { div, svg } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { spaces, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
+import { ensureWorktree } from "./worktree.js";
+import { LABEL_FONT, MONO, GLYPH, PRIORITY, label, location, queue } from "./common.js";
+
+const POLL_MS = 20000;
+
+// First line of bd's stderr that isn't one of its routine warnings.
+function bdError(r) {
+  const lines = `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter(Boolean);
+  if (lines.some((l) => /no beads database/i.test(l))) return "nodb";
+  return lines.find((l) => /^error/i.test(l)) ?? lines.find((l) => !/^warning|^fix:|^or:|^hint/i.test(l)) ?? "bd failed";
+}
+
+export class Queue {
+  constructor(view) {
+    this.view = view;
+    this.key = null;
+    this.token = 0;
+    this.loading = false;
+    this.data = null; // { active, ready, blocked } arrays, or { error }
+    this.showBlocked = false;
+  }
+
+  init(cx) {
+    if (checking()) return;
+    cx.timer.every(POLL_MS, (cx) => {
+      if (window()?.visible === false) return;
+      this.refresh(cx);
+    });
+  }
+
+  refresh(cx) {
+    if (checking()) return;
+    const loc = location(), token = ++this.token;
+    this.loading = true;
+    cx.spawn(async (cx) => {
+      const data = await this.load(loc);
+      if (token !== this.token) return; // a newer refresh (another folder) won
+      this.loading = false;
+      this.data = data;
+      this.publish(loc, data);
+      cx.notify();
+    });
+  }
+
+  async load({ cwd, on }) {
+    if (!cwd) return { error: "nofolder" };
+    const bd = async (args) => {
+      const r = await exec("bd", [...args, "--json"], { cwd, on, timeout: 15000 });
+      if (r.code !== 0) throw new Error(bdError(r));
+      return JSON.parse(r.stdout.trim() || "[]");
+    };
+    try {
+      const [ready, active, blocked] = await Promise.all([
+        bd(["ready", "--brief", "--limit", "0"]),
+        bd(["list", "--status", "in_progress", "--brief", "--limit", "0"]),
+        bd(["blocked"]),
+      ]);
+      const activeIds = new Set(active.map((b) => b.id));
+      const blockedBy = Object.fromEntries(blocked.map((b) => [b.id, b.blocked_by ?? []]));
+      return {
+        active: active.map((b) => ({ ...b, blocked_by: blockedBy[b.id] ?? [] })),
+        ready: ready.filter((b) => !activeIds.has(b.id)).sort((a, b) => a.priority - b.priority),
+        blocked: blocked.filter((b) => !activeIds.has(b.id)),
+      };
+    } catch (e) {
+      return { error: String(e?.message ?? e) };
+    }
+  }
+
+  // Counts and titles for the top bar, tab strip and brief.
+  publish({ cwd, on }, data) {
+    const titles = {};
+    for (const list of [data.active, data.ready, data.blocked]) for (const b of list ?? []) titles[b.id] = b.title;
+    const next = {
+      cwd, on, error: data.error ?? null,
+      ready: data.ready?.length ?? 0, active: data.active?.length ?? 0, blocked: data.blocked?.length ?? 0,
+      titles,
+    };
+    const prev = queue();
+    if (JSON.stringify({ ...prev, at: 0 }) === JSON.stringify({ ...next, at: 0 })) return;
+    setShared("helm.queue", { ...next, at: Date.now() });
+  }
+
+  select(b) {
+    const { cwd, on } = location();
+    setShared("helm.bead", { id: b.id, cwd, on });
+  }
+
+  // Goes to the tab already working this bead (in any space), else starts one: a Claude Code
+  // agent told to claim it, in a fresh worktree on a branch named after the bead (or in the
+  // current checkout when the layout's "Engage in" option says so).
+  engage(b, cx) {
+    for (const s of spaces()) {
+      const tab = s.tabs.find((t) => t.named && t.name === b.id);
+      if (!tab) continue;
+      if (!s.active) run("space.select", { id: s.id });
+      run("tab.select", { id: tab.id });
+      this.select(b);
+      return;
+    }
+    const { cwd, on } = location();
+    const task = `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.`;
+    if (layoutOptions().engage_in === "checkout") {
+      this.select(b);
+      run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
+      return;
+    }
+    if (this.engaging) return;
+    this.engaging = b.id;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const wt = await ensureWorktree({ cwd, on, branch: b.id });
+        setShared("helm.bead", { id: b.id, cwd: wt.path, on });
+        const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
+        if (space) {
+          run("space.select", { id: space.id });
+          run("tab.new", { space: space.id, name: b.id, folder: wt.path, argv: ["claude"], task });
+        } else {
+          run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task });
+        }
+      } catch (e) {
+        notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error" });
+      }
+      this.engaging = null;
+      cx.notify();
+    });
+  }
+
+  row(t, b, kind, onScreen, selectedId) {
+    const selected = b.id === selectedId;
+    const dot = kind === "blocked" || (kind === "active" && b.blocked_by?.length) ? t.blocked : kind === "active" ? t.working : t.accent;
+    return h_flex().id(`bead-${b.id}`).h(30).pl(10).pr(6).gap(8).items_center().flex_none()
+      .border_l(2).border_color(selected ? t.accent : "#00000000")
+      .bg(selected ? t.selected : "#00000000").hover((s) => s.bg(t.hover))
+      .on_click(() => this.select(b))
+      .child(div().size(6).rounded(3).flex_none().bg(kind === "ready" ? "#00000000" : dot).border(1).border_color(dot)
+        .when(kind === "active", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 1600 })))
+      .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(b.id))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(kind === "blocked" ? t.muted : t.foreground).child(b.title))
+      .when(b.issue_type === "epic" || b.issue_type === "bug", (el) =>
+        el.child(div().flex_none().font_family(MONO).text_size(10).text_color(b.issue_type === "bug" ? t.blocked : t.dim).child(b.issue_type.toUpperCase())))
+      .when(onScreen, (el) => el.child(div().flex_none().font_family(MONO).text_size(13).text_color(t.accent).child(GLYPH.onscreen)))
+      .when(kind !== "blocked", (el) => el.child(
+        div().id(`engage-${b.id}`).flex_none().size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(12).text_color(t.dim)
+          .hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
+          .on_click((_e, cx) => { cx.stop_propagation(); this.engage(b, cx); })
+          .child(this.engaging === b.id
+            ? svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.accent).spin(900)
+            : (onScreen ? GLYPH.chevronRight : GLYPH.engage))));
+  }
+
+  section(t, title, count, color, extra) {
+    return h_flex().h(26).px(12).mt(6).gap(8).items_center().flex_none()
+      .child(label(title, color, 10))
+      .child(div().flex_1().h(1).bg(t.border))
+      .child(div().font_family(MONO).text_size(11).text_color(color).child(String(count).padStart(2, "0")))
+      .when(Boolean(extra), (el) => el.child(extra));
+  }
+
+  empty(t, title, body) {
+    return v_flex().p(16).gap(6)
+      .child(label(title, t.blocked, 11))
+      .child(div().text_size(12).text_color(t.muted).child(body));
+  }
+
+  render(cx) {
+    const t = theme();
+    const loc = location(), key = JSON.stringify(loc);
+    const asked = shared("helm.refresh") ?? 0;
+    if (key !== this.key || asked !== this.asked) { this.key = key; this.asked = asked; this.refresh(cx); }
+
+    const space = spaces().find((s) => s.active);
+    // Beads with a tab named after them, in any space.
+    const onScreen = new Set(spaces().flatMap((s) => s.tabs.filter((x) => x.named).map((x) => x.name)));
+    const selectedId = shared("helm.bead")?.id ?? null;
+    const d = this.data;
+
+    const header = v_flex().flex_none()
+      .child(h_flex().h(38).px(12).gap(8).items_center()
+        .child(label("Ready queue", t.muted, 11))
+        .child(div().flex_1())
+        .child(div().font_family(MONO).text_size(20).text_color(t.accent).child(String(d?.ready?.length ?? 0).padStart(2, "0")))
+        .child(div().id("q-new").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(14).text_color(t.dim).hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
+          .on_click(() => {
+            const { cwd, on } = location();
+            openOverlay({ mod: "helm-bridge", kind: "dialog", width: 560, height: 600, props: { view: "create", cwd, on } });
+          }).child(GLYPH.plus))
+        .child(div().id("q-refresh").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => this.refresh(cx)).child(GLYPH.refresh)))
+      // Hairline with a 3px sweep while bd runs.
+      .child(div().relative().h(3).w_full().flex_none().overflow_hidden()
+        .child(div().absolute().bottom(0).left(0).right(0).h(1).bg(t.border))
+        .when(this.loading, (el) => el.child(div().absolute().top(0).h(3).w(48).rounded(2).bg(t.accent)
+          .loop("left", { from: -48, to: 320, period: 1400 }))));
+
+    let body;
+    if (!d) body = v_flex();
+    else if (d.error === "nodb") body = this.empty(t, "No beads database", `Nothing tracked under ${loc.cwd ?? "this folder"}. Run \`bd init --shared-server\` there to start.`);
+    else if (d.error === "nofolder") body = this.empty(t, "No folder", "Open a terminal in a repo to see its queue.");
+    else if (d.error) body = this.empty(t, "bd failed", d.error);
+    else {
+      const groups = [];
+      if (d.active.length) {
+        groups.push(this.section(t, "In flight", d.active.length, t.working));
+        for (const b of d.active) groups.push(this.row(t, b, "active", onScreen.has(b.id), selectedId));
+      }
+      for (let p = 0; p < PRIORITY.length; p++) {
+        const items = d.ready.filter((b) => b.priority === p);
+        if (!items.length) continue;
+        groups.push(this.section(t, PRIORITY[p], items.length, p <= 1 ? t.foreground : t.muted));
+        for (const b of items) groups.push(this.row(t, b, "ready", onScreen.has(b.id), selectedId));
+      }
+      if (!d.active.length && !d.ready.length) groups.push(this.empty(t, "Queue clear", "No ready work here."));
+      if (d.blocked.length) {
+        const toggle = div().id("q-blocked-toggle").font_family(MONO).text_size(12).text_color(t.dim)
+          .hover((s) => s.text_color(t.foreground))
+          .on_click((_e, cx) => { this.showBlocked = !this.showBlocked; cx.notify(); })
+          .child(this.showBlocked ? GLYPH.chevronDown : GLYPH.chevronRight);
+        groups.push(this.section(t, "Blocked", d.blocked.length, t.blocked, toggle));
+        if (this.showBlocked) for (const b of d.blocked) groups.push(this.row(t, b, "blocked", onScreen.has(b.id), selectedId));
+      }
+      body = v_flex().pb(10).children(groups);
+    }
+
+    return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
+      .child(header)
+      .child(v_flex().id("q-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+  }
+}

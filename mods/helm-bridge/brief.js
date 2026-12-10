@@ -1,0 +1,385 @@
+import { div } from "gpui-kit";
+import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
+import { spaces, exec, theme, shared, setShared, window, checking, notify } from "herdr";
+import { LABEL_FONT, MONO, PRIORITY, GLYPH, label, location, beadForTab, bd, bdErrorLine, requestRefresh } from "./common.js";
+
+// Text fields the brief shows and edits, in order, with their bd update flag.
+const FIELDS = [
+  { key: "acceptance_criteria", name: "Acceptance", flag: "--acceptance" },
+  { key: "description", name: "Description", flag: "--description" },
+  { key: "design", name: "Design", flag: "--design" },
+  { key: "notes", name: "Notes", flag: "--notes" },
+];
+
+// The bead this panel shows: the shown tab's bead (a tab named after it), else the one picked in the queue.
+function target() {
+  const tab = spaces().find((s) => s.active)?.tabs.find((x) => x.active);
+  const id = beadForTab(tab);
+  if (id) { const { cwd, on } = location(); return { id, cwd, on, fromTab: true }; }
+  const picked = shared("helm.bead");
+  return picked?.id ? { ...picked, fromTab: false } : null;
+}
+
+const first = (j) => (Array.isArray(j) ? j[0] : j) ?? null;
+const when = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d) ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+};
+
+export class Brief {
+  constructor(view) {
+    this.view = view;
+    this.key = null;
+    this.token = 0;
+    this.reset();
+  }
+
+  // Clears what the panel shows for a bead. Text states can't be made or freed while
+  // drawing, so this returns them for the caller to free outside render.
+  reset() {
+    const loose = [this.edit?.state, this.closing?.state];
+    this.bead = null;
+    this.comments = [];
+    this.error = null;
+    this.busy = null;       // what's running, for the status line
+    this.edit = null;       // { key, flag, name, state, multiline, base }
+    this.conflict = null;   // the bead as someone else saved it meanwhile
+    this.closing = null;    // { state } while asking for a close reason
+    this.menu = false;      // the ⋯ row
+    this.del = null;        // { preview } | { blocked }
+    this.picking = false;   // the priority picker
+    this.clearComment = true;
+    return loose;
+  }
+
+  endEdit() {
+    this.edit?.state.release();
+    this.edit = null;
+    this.conflict = null;
+  }
+
+  init(cx) {
+    // The add-comment box lives as long as the panel; it is emptied when the bead changes.
+    this.comment = TextareaState.new({ placeholder: "Add a comment", rows: 2 });
+    if (checking()) return;
+    cx.timer.every(30000, (cx) => {
+      // Don't reload under someone typing.
+      if (window()?.visible === false || !this.key || this.edit || this.closing) return;
+      this.load(JSON.parse(this.key), cx);
+    });
+  }
+
+  load(tgt, cx) {
+    if (checking() || !tgt) return;
+    const token = ++this.token;
+    cx.spawn(async (cx) => {
+      if (this.clearComment) { this.clearComment = false; this.comment?.set_value(""); }
+      let bead = null, comments = [], error = null;
+      try {
+        const [b, c] = await Promise.all([
+          bd(["show", tgt.id], tgt),
+          bd(["comments", tgt.id], tgt).catch(() => []),
+        ]);
+        bead = first(b); comments = Array.isArray(c) ? c : [];
+      } catch (e) { error = String(e?.message ?? e); }
+      if (token !== this.token) return;
+      this.bead = bead; this.comments = comments; this.error = error;
+      cx.notify();
+    });
+  }
+
+  // Runs a write, then reloads this bead and the queue. `fn` may return "keep" to skip the reload.
+  act(cx, what, fn) {
+    if (this.busy || !this.key) return;
+    const tgt = JSON.parse(this.key);
+    this.busy = what; cx.notify();
+    cx.spawn(async (cx) => {
+      let keep = false;
+      try { keep = (await fn(tgt)) === "keep"; requestRefresh(); }
+      catch (e) { notify({ title: `${what} failed`, body: String(e?.message ?? e), level: "error" }); }
+      this.busy = null;
+      if (!keep) this.load(tgt, cx);
+      cx.notify();
+    });
+  }
+
+  // --- editing a field --------------------------------------------------------
+
+  startEdit(field, cx) {
+    this.endEdit();
+    const value = this.bead?.[field.key] ?? "";
+    const multiline = field.key !== "title";
+    const state = multiline ? TextareaState.new({ value, rows: 6 }) : InputState.new({ value });
+    if (multiline) state.set_auto_grow(4, 16);
+    this.edit = { ...field, state, multiline, base: this.bead?.updated_at ?? null };
+    state.focus();
+    cx.notify();
+  }
+
+  save(cx, overwrite = false) {
+    const e = this.edit, id = this.bead?.id;
+    if (!e || !id) return;
+    const value = e.state.value();
+    this.act(cx, "Save", async (tgt) => {
+      if (!overwrite) {
+        const fresh = first(await bd(["show", id], tgt));
+        if (fresh && fresh.updated_at !== e.base) { this.conflict = fresh; return "keep"; }
+      }
+      await bd(["update", id, e.flag, value], tgt, { json: false });
+      this.endEdit();
+    });
+  }
+
+  // --- delete, guarded --------------------------------------------------------
+
+  // A dry run first. bd's --force both confirms and orphans dependents, so it is only
+  // ever sent after a dry run that succeeds with nothing orphaned.
+  async preview(tgt, id) {
+    const r = await exec("bd", ["delete", id, "--dry-run", "--json"], { cwd: tgt.cwd, on: tgt.on, timeout: 20000 });
+    if (r.code !== 0) {
+      const why = bdErrorLine(r);
+      return { blocked: /dependents/i.test(why) ? "Other beads depend on this one, so it can't be deleted without orphaning or deleting them. Close it instead, or remove those dependencies first." : why };
+    }
+    const p = JSON.parse(r.stdout.trim() || "{}");
+    if ((p.would_orphan ?? 0) > 0) return { blocked: `Deleting would orphan ${p.would_orphan} other bead(s). Close it instead.` };
+    if ((p.would_delete ?? 0) !== 1) return { blocked: `The preview would delete ${p.would_delete} beads; the helm only deletes one at a time.` };
+    return { preview: p };
+  }
+
+  askDelete(cx) {
+    const id = this.bead?.id;
+    this.act(cx, "Delete preview", async (tgt) => { this.del = await this.preview(tgt, id); return "keep"; });
+  }
+
+  doDelete(cx) {
+    const id = this.bead?.id;
+    this.act(cx, "Delete", async (tgt) => {
+      const again = await this.preview(tgt, id);   // nothing changed since the preview?
+      if (!again.preview) { this.del = again; return "keep"; }
+      await bd(["delete", id, "--force"], tgt, { json: false });
+      notify({ title: `Deleted ${id}`, level: "success", timeout: 4000 });
+      if (shared("helm.bead")?.id === id) setShared("helm.bead", null);
+      for (const st of this.reset()) st?.release();
+      return "keep";
+    });
+  }
+
+  // --- drawing ----------------------------------------------------------------
+
+  button(t, id, text, action, { tone = "plain", glyph = null } = {}) {
+    const color = tone === "danger" ? t.blocked : tone === "primary" ? t.accent : t.muted;
+    const fill = tone === "danger-solid" ? t.blocked : tone === "primary-solid" ? t.accent : null;
+    return h_flex().id(id).h(24).px(8).gap(5).items_center().rounded(4).flex_none()
+      .border_1().border_color(fill ?? (tone === "plain" ? t.border : color))
+      .bg(fill ?? "#00000000")
+      .hover((s) => s.bg(fill ?? t.hover))
+      .on_click(action)
+      .when(Boolean(glyph), (el) => el.child(div().font_family(MONO).text_size(12).text_color(fill ? t.accent_foreground : color).child(glyph)))
+      .when(Boolean(text), (el) => el.child(div().font_family(LABEL_FONT()).font_weight(600).text_size(10)
+        .text_color(fill ? t.accent_foreground : color).child(text.toUpperCase())));
+  }
+
+  pencil(t, id, action) {
+    return div().id(id).size(18).rounded(3).flex().items_center().justify_center().flex_none()
+      .font_family(MONO).text_size(11.5).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.accent))
+      .on_click(action).child(GLYPH.pencil);
+  }
+
+  editor(t) {
+    const e = this.edit;
+    const box = (e.multiline ? Textarea.new(e.state) : Input.new(e.state).h(32))
+      .px(9).py(6).rounded(4).border_1().border_color(t.accent).bg(t.background)
+      .text_size(12.5).text_color(t.foreground).font_family("Geist");
+    return v_flex().gap(6)
+      .child(box)
+      .when(Boolean(this.conflict), (el) => el.child(v_flex().p(8).gap(6).rounded(4).border_1().border_color(t.blocked)
+        .child(div().text_size(12).text_color(t.blocked).font_family("Geist")
+          .child(`Changed by someone else since you opened it (${when(this.conflict.updated_at)}). Saving now replaces their version of this field.`))
+        .child(h_flex().gap(6)
+          .child(this.button(t, "cf-over", "Save mine anyway", (_e, cx) => this.save(cx, true), { tone: "danger" }))
+          .child(this.button(t, "cf-drop", "Drop my edit", (_e, cx) => { this.endEdit(); this.load(JSON.parse(this.key), cx); })))))
+      .when(!this.conflict, (el) => el.child(h_flex().gap(6).justify_end()
+        .child(this.button(t, "ed-cancel", "Cancel", (_e, cx) => { this.endEdit(); cx.notify(); }))
+        .child(this.button(t, "ed-save", this.busy === "Save" ? "Saving…" : "Save", (_e, cx) => this.save(cx), { tone: "primary-solid" }))));
+  }
+
+  section(t, field) {
+    const editing = this.edit?.key === field.key;
+    const text = this.bead?.[field.key];
+    if (!editing && !text?.trim()) return null;
+    return v_flex().gap(5).flex_none()
+      .child(h_flex().gap(8).items_center()
+        .child(label(field.name, t.dim, 9.5))
+        .child(div().flex_1().h(1).bg(t.border))
+        .when(!editing, (el) => el.child(this.pencil(t, `ed-${field.key}`, (_e, cx) => this.startEdit(field, cx)))))
+      .child(editing ? this.editor(t)
+        : div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist").child(text.trim()));
+  }
+
+  actions(t, b) {
+    const status = b.status ?? "open";
+    const claimed = status === "in_progress";
+    const closed = status === "closed";
+    const row = h_flex().gap(6).flex_wrap()
+      .when(!closed && !claimed, (el) => el.child(this.button(t, "a-claim", "Claim", (_e, cx) =>
+        this.act(cx, "Claim", (tgt) => bd(["update", b.id, "--claim"], tgt, { json: false })), { tone: "primary", glyph: GLYPH.engage })))
+      .when(claimed, (el) => el.child(this.button(t, "a-release", "Release", (_e, cx) =>
+        this.act(cx, "Release", (tgt) => bd(["update", b.id, "--status", "open", "--assignee", ""], tgt, { json: false })))))
+      .when(!closed, (el) => el.child(this.button(t, "a-close", "Close", (_e, cx) => {
+        this.closing = { state: InputState.new({ placeholder: "Reason (optional): done, won't do, duplicate…" }) };
+        this.closing.state.focus(); cx.notify();
+      }, { glyph: GLYPH.check })))
+      .when(closed, (el) => el.child(this.button(t, "a-reopen", "Reopen", (_e, cx) =>
+        this.act(cx, "Reopen", (tgt) => bd(["reopen", b.id], tgt, { json: false })), { tone: "primary", glyph: GLYPH.refresh })))
+      .child(div().flex_1())
+      .child(this.button(t, "a-more", "", (_e, cx) => { this.menu = !this.menu; this.del = null; cx.notify(); }, { glyph: GLYPH.dots }));
+
+    let out = v_flex().gap(8).child(row);
+    if (this.closing) {
+      out = out.child(v_flex().gap(6)
+        .child(Input.new(this.closing.state).h(30).px(9).rounded(4).border_1().border_color(t.accent).bg(t.background)
+          .text_size(12.5).text_color(t.foreground).font_family("Geist"))
+        .child(h_flex().gap(6).justify_end()
+          .child(this.button(t, "cl-cancel", "Cancel", (_e, cx) => { this.closing.state.release(); this.closing = null; cx.notify(); }))
+          .child(this.button(t, "cl-go", `Close ${b.id}`, (_e, cx) => {
+            const reason = this.closing.state.value().trim();
+            this.closing.state.release(); this.closing = null;
+            this.act(cx, "Close", (tgt) => bd(["close", b.id, ...(reason ? ["--reason", reason] : [])], tgt, { json: false }));
+          }, { tone: "primary-solid" }))));
+    }
+    if (this.menu && !this.del) {
+      out = out.child(h_flex().gap(6).justify_end()
+        .child(this.button(t, "a-delete", "Delete…", (_e, cx) => this.askDelete(cx), { tone: "danger", glyph: GLYPH.trash })));
+    }
+    if (this.del) out = out.child(this.deleteBox(t, b));
+    return out;
+  }
+
+  deleteBox(t, b) {
+    const box = v_flex().p(10).gap(8).rounded(4).border_1().border_color(t.blocked).bg(`${t.blocked.slice(0, 7)}14`);
+    if (this.del.blocked) {
+      return box
+        .child(h_flex().gap(6).items_center()
+          .child(div().font_family(MONO).text_size(13).text_color(t.blocked).child(GLYPH.alert))
+          .child(label("Can't delete", t.blocked, 10.5)))
+        .child(div().text_size(12).text_color(t.muted).font_family("Geist").child(this.del.blocked))
+        .child(h_flex().gap(6).justify_end()
+          .child(this.button(t, "dl-ok", "OK", (_e, cx) => { this.del = null; this.menu = false; cx.notify(); })));
+    }
+    const p = this.del.preview;
+    const extras = [
+      p.would_remove_dependencies ? `${p.would_remove_dependencies} dependency link(s)` : null,
+      p.would_remove_labels ? `${p.would_remove_labels} label(s)` : null,
+      p.would_remove_events ? `${p.would_remove_events} history event(s)` : null,
+    ].filter(Boolean);
+    return box
+      .child(h_flex().gap(6).items_center()
+        .child(div().font_family(MONO).text_size(13).text_color(t.blocked).child(GLYPH.trash))
+        .child(label(`Permanently delete ${b.id}?`, t.blocked, 10.5)))
+      .child(div().text_size(12).line_height("17px").text_color(t.muted).font_family("Geist")
+        .child(`This removes the bead${extras.length ? ` along with ${extras.join(", ")}` : ""}. It can't be undone. Closing keeps the record and its history.`))
+      .child(h_flex().gap(6).justify_end().flex_wrap()
+        .child(this.button(t, "dl-cancel", "Cancel", (_e, cx) => { this.del = null; this.menu = false; cx.notify(); }))
+        .child(this.button(t, "dl-close", "Close instead", (_e, cx) => {
+          this.del = null; this.menu = false;
+          this.closing = { state: InputState.new({ value: "won't do" }) }; this.closing.state.focus(); cx.notify();
+        }))
+        .child(this.button(t, "dl-go", this.busy === "Delete" ? "Deleting…" : "Delete permanently", (_e, cx) => this.doDelete(cx), { tone: "danger-solid" })));
+  }
+
+  commentsBlock(t, b) {
+    const list = this.comments.map((c, i) => v_flex().gap(3).py(6).border_t(i ? 1 : 0).border_color(t.border)
+      .child(h_flex().gap(8)
+        .child(div().font_family(LABEL_FONT()).font_weight(600).text_size(10.5).text_color(t.muted).child(c.author ?? c.actor ?? c.created_by ?? "—"))
+        .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(when(c.created_at ?? c.timestamp))))
+      .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).font_family("Geist").child(c.text ?? c.body ?? c.content ?? "")));
+    return v_flex().gap(6).flex_none()
+      .child(h_flex().gap(8).items_center()
+        .child(label("Comments", t.dim, 9.5))
+        .child(div().flex_1().h(1).bg(t.border))
+        .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(String(this.comments.length))))
+      .children(list)
+      .child(Textarea.new(this.comment).px(9).py(6).rounded(4).border_1().border_color(t.input).bg(t.background)
+        .text_size(12.5).text_color(t.foreground).font_family("Geist"))
+      .child(h_flex().justify_end().child(this.button(t, "cm-add", this.busy === "Comment" ? "Posting…" : "Comment", (_e, cx) => {
+        const text = this.comment.value().trim();
+        if (!text) return;
+        this.act(cx, "Comment", async (tgt) => {
+          await bd(["comments", "add", b.id, text], tgt, { json: false });
+          this.comment.set_value("");
+        });
+      }, { tone: "primary", glyph: GLYPH.comment })));
+  }
+
+  render(cx) {
+    const t = theme();
+    const tgt = target();
+    const key = tgt ? JSON.stringify({ id: tgt.id, cwd: tgt.cwd, on: tgt.on }) : null;
+    if (key !== this.key) {
+      this.key = key;
+      const loose = this.reset();
+      cx.spawn(async () => { for (const st of loose) st?.release(); });
+      if (tgt) this.load(tgt, cx);
+    }
+
+    const head = h_flex().h(38).px(12).gap(8).items_center().flex_none().border_b(1).border_color(t.border)
+      .child(label(tgt?.fromTab ? "Bead · this tab" : "Bead brief", t.muted, 11))
+      .when(Boolean(this.busy), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.accent)
+        .loop("opacity", { from: 0.4, to: 1, period: 900 }).child(`${this.busy.toUpperCase()}…`)))
+      .child(div().flex_1())
+      .when(Boolean(tgt), (el) => el.child(div().font_family(MONO).text_size(12).text_color(t.accent).child(tgt.id)));
+
+    let body;
+    const b = this.bead;
+    if (!tgt) body = v_flex().p(16).gap(6)
+      .child(label("No bead selected", t.dim, 11))
+      .child(div().text_size(12).text_color(t.muted).font_family("Geist").child("Pick one in the ready queue, or open a tab named after a bead id."));
+    else if (this.error) body = v_flex().p(16).child(div().text_size(12).text_color(t.blocked).child(this.error));
+    else if (!b) body = v_flex();
+    else {
+      const status = b.status ?? "open";
+      const statusColor = status === "in_progress" ? t.working : status === "blocked" ? t.blocked : status === "closed" ? t.done : t.muted;
+      const deps = (b.dependencies ?? []).filter((x) => (x.dependency_type ?? x.type ?? "blocks") === "blocks" || x.status);
+      const missing = FIELDS.filter((f) => !b[f.key]?.trim() && this.edit?.key !== f.key);
+      const titleEditing = this.edit?.key === "title";
+      body = v_flex().p(14).gap(14)
+        .child(h_flex().gap(8).items_center().flex_none()
+          .child(div().px(6).py(1).rounded(3).border(1).border_color(statusColor).font_family(MONO).text_size(10.5).text_color(statusColor)
+            .child(status.replace("_", " ").toUpperCase()))
+          .child(div().id("prio").px(6).py(1).rounded(3).border(1).border_color(this.picking ? t.accent : t.border)
+            .font_family(MONO).text_size(10.5).text_color(t.muted).hover((s) => s.border_color(t.input))
+            .on_click((_e, cx) => { this.picking = !this.picking; cx.notify(); })
+            .child(PRIORITY[b.priority] ?? `P${b.priority}`))
+          .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child((b.issue_type ?? "").toUpperCase()))
+          .when(Boolean(b.assignee), (el) => el.child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@ ${b.assignee}`))))
+        .when(this.picking, (el) => el.child(h_flex().gap(5).flex_wrap().children(PRIORITY.map((name, p) =>
+          this.button(t, `p-${p}`, `P${p}`, (_e, cx) => {
+            this.picking = false;
+            if (p !== b.priority) this.act(cx, "Priority", (tgt) => bd(["update", b.id, "-p", String(p)], tgt, { json: false }));
+            else cx.notify();
+          }, { tone: p === b.priority ? "primary" : "plain" })))))
+        .child(titleEditing ? this.editor(t)
+          : h_flex().gap(6).items_start()
+            .child(div().flex_1().min_w(0).text_size(15).line_height("21px").font_weight(500).text_color(t.foreground).child(b.title))
+            .child(this.pencil(t, "ed-title", (_e, cx) => this.startEdit({ key: "title", name: "Title", flag: "--title" }, cx))))
+        .child(this.actions(t, b))
+        .children(FIELDS.map((f) => this.section(t, f)).filter(Boolean))
+        .when(missing.length > 0, (el) => el.child(h_flex().gap(6).flex_wrap().children(missing.map((f) =>
+          this.button(t, `add-${f.key}`, `+ ${f.name}`, (_e, cx) => this.startEdit(f, cx))))))
+        .when(deps.length > 0, (el) => el.child(v_flex().gap(5)
+          .child(h_flex().gap(8).items_center().child(label("Depends on", t.dim, 9.5)).child(div().flex_1().h(1).bg(t.border)))
+          .children(deps.map((x) => {
+            const open = x.status !== "closed";
+            return h_flex().gap(8).items_center()
+              .child(div().size(6).rounded(3).flex_none().bg(open ? t.blocked : t.done))
+              .child(div().flex_none().font_family(MONO).text_size(11).text_color(t.dim).child(x.id ?? x.depends_on_id ?? ""))
+              .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(open ? t.muted : t.dim).child(x.title ?? ""));
+          }))))
+        .child(this.commentsBlock(t, b));
+    }
+
+    return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
+      .child(head)
+      .child(v_flex().id("brief-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+  }
+}

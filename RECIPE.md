@@ -1,0 +1,192 @@
+# USS Herdr · Helm
+
+A Herdr layout styled as a starship helm: dark glass instrument panels with
+ice-cyan readouts, set in a pearl bezel. Spaces and agents run down the left,
+terminals fill the middle, and a beads work queue with a full bead editor sits
+on the right. One click starts a Claude Code agent on a bead in its own git
+worktree.
+
+![USS Herdr · Helm](preview.png)
+
+## What you see
+
+The root is a column on a solid bezel `#d5dce4` (graphite option: `#020408`),
+8 px padding and 8 px gaps. Every panel has 10 px rounded corners cut against
+the bezel color. Theme `uss-herdr-helm`: terminal background `#060a0f`,
+foreground `#cfe4f0`, chrome `#0a1119`, border `#1b2e3e`, accent and working
+`#5fdcff`, blocked `#ffb04a`, done `#7cf0c4`, idle and dim `#557489`, muted
+`#8fb2c6`. Terminals use ShureTechMono Nerd Font Mono 14 px; UI labels use
+Chakra Petch in uppercase; readouts, ids and icons use ShureTechMono Nerd Font
+Propo. Body text in the brief uses Geist.
+
+1. **Top bar** (48 px, drags the window). Wordmark `USS HERDR` (Chakra Petch
+   600, 14 px) with `HELM` in accent. The space name and its git branch. Right
+   side: readouts with an 8.5 px label over a 17 px two-digit number: READY
+   (accent), IN FLIGHT, BLOCKED (amber when nonzero), WORKING, NEEDS YOU
+   (amber, pulsing opacity 0.55–1 over 1400 ms when nonzero), then the date and
+   a 24 h clock. On Linux and Windows, minimize, maximize and close buttons. A
+   1 px border hairline along the bottom; while any agent works, a 256 px
+   "comet" (16 segments of the accent, alpha 0x14 rising to 0xff and back)
+   sweeps across its full measured width at about 300 px/s, ease-in-out.
+2. **Left column** (260 px, 200–440): Mission Control's spaces list and agents
+   list in equal halves, and its 69 px spaces footer (Settings, Add machine).
+3. **Center column**: a 36 px tab strip, then the active tab's panes with 12 px
+   padding. Panes: 8 px gap, radius 8, terminal background, 1 px border, accent
+   when focused, veil 0.25 on unfocused panes, Herdr's `pane` header (28 px).
+   Tab strip items: a status dot (working pulses), the bead id in mono accent
+   for tabs named after a bead plus the bead's title, else the tab's name or
+   program. The active tab has a raised background and a 2 px accent underline.
+4. **Right column** (420 px, 300–760): a 34 px source strip (BEADS with the
+   ready count, JIRA, ISSUES, PRS or MRS, SESSIONS, CHANGES; Issues and the
+   review tab carry the GitHub or GitLab icon), then a stack:
+   - **Beads**: the ready queue (weight 3) over the bead brief (weight 2).
+   - **Issues** and **Reviews**: each a stack of a GitHub and a GitLab child
+     (Mission Control's GitHub `issues`/`pulls` and GitLab `issues`/`merges`).
+   - Jira, Sessions: Mission Control's panels. All Mission Control panels hide
+     their headers. Changes: Herdr's `changes`, bare.
+
+**Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a `+`
+(new bead) and a refresh button, over a hairline that shows a 48 px sweep while
+`bd` runs. Sections with a label, a rule and a count: IN FLIGHT (in-progress
+beads, pulsing filled dot; amber if blocked), then P0 Critical … P4 Backlog
+(hollow accent dot), then BLOCKED (amber, folded by default). A row: dot, id
+(mono, dim), title (truncated), EPIC or BUG tag, a monitor icon when a tab
+named after the bead exists in any space, and a ▶ Engage button (accent fill on
+hover; › when the bead is on screen; a spinner while its worktree is made). The
+selected row has a 2 px accent left edge.
+
+**Bead brief.** Header BEAD BRIEF (or BEAD · THIS TAB when the shown tab is
+named after a bead), a pulsing "SAVING…"-style label while a write runs, and the
+id. Then a status chip (in progress accent, blocked amber, closed green), a
+priority chip, the type and the assignee; the title (15 px) with a pencil; an
+action row (CLAIM or RELEASE, CLOSE or REOPEN, ⋯); sections for Acceptance,
+Description, Design and Notes, each with a pencil (missing ones offer
+"+ Acceptance" buttons); Depends on (amber dot open, green closed); Comments with
+an add box.
+
+## How it behaves
+
+- **Agent status**: working = the top-bar sweep runs, the WORKING readout and
+  the tab dot are accent, the tab dot pulses; blocked or done = NEEDS YOU counts
+  and pulses amber, clicking it focuses the first such agent; idle = dim.
+- **Queue source**: the focused pane's folder, else the space's. It runs
+  `bd ready --brief --limit 0`, `bd list --status in_progress --brief --limit 0`
+  and `bd blocked` (all `--json`) every 20 s while the window is visible, when
+  the folder changes, after any helm write, and on refresh. No database shows
+  "No beads database" with the folder.
+- **Selecting** a row shows it in the brief (shared `helm.bead`). A tab named
+  after a bead overrides the selection while it is shown.
+- **Engage**: if a tab named after the bead exists in any space, it goes there.
+  Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
+  a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
+  (default `~/.herdr/worktrees`; an existing branch is checked out, a new one
+  starts from the main checkout's HEAD), then `space.new` there with tab
+  `<bead id>`, argv `["claude"]` and a task telling the agent to `bd show`,
+  claim (`bd update --claim`) and close (`bd close`) the bead. "Current
+  checkout" opens a tab in the current folder instead.
+- **Editing**: a pencil opens an input (title) or an auto-growing textarea
+  (4–16 rows). Save re-reads the bead; if `updated_at` changed since the editor
+  opened, it warns ("Save mine anyway" / "Drop my edit") instead of writing.
+  Otherwise `bd update <id> --title|--acceptance|--description|--design|--notes`.
+- **Priority** chip → P0–P4 buttons → `bd update -p`. **Claim** → `bd update
+  --claim`. **Release** → `bd update --status open --assignee ""`. **Close** asks
+  for an optional reason → `bd close [--reason]`. **Reopen** → `bd reopen`.
+  **Comment** → `bd comments add`.
+- **New bead** (`+`): a dialog with title, type (task, bug, feature, chore,
+  epic), priority, description and acceptance → `bd create --json`; the new bead
+  is selected. Esc closes.
+- **Delete** (⋯ → Delete…): `bd delete <id> --dry-run --json` first. Refused if
+  it fails (dependents), would orphan anything, or would delete more than one
+  bead; otherwise a red box lists what goes with it and offers Cancel, Close
+  instead (reason prefilled "won't do") and Delete permanently, which re-runs the
+  dry run and only then `bd delete <id> --force`. Never `--cascade`.
+- The brief reloads every 30 s, except while a field or close reason is being
+  edited. Every write refreshes the queue (shared `helm.refresh`).
+- The source strip runs `layout.select {stack: "helm-work"}`; sources whose
+  option is off are hidden.
+- **GitHub or GitLab**: the strip reads the focused folder's
+  `git remote get-url origin` (once per folder). A host containing "github"
+  is GitHub, "gitlab" (self-hosted too) is GitLab; it then selects
+  `issues-<host>` and `reviews-<host>` and labels the review tab PRS or MRS.
+  Other hosts or no remote use GitHub, or GitLab if GitHub's option is off;
+  with both off, Issues and Reviews are hidden.
+
+## Built from
+
+- **Layout** `layouts/uss-herdr-helm.json`: root column (`titlebar: none`,
+  theme, fonts, terminal padding [12, 10], options) →
+  `helm-top-wrap` column (corners) → `helm-top` block;
+  `helm-body` row (gap 8, transparent resizable dividers) →
+  `helm-left` column (corners) → `helm-rail` column (`helm-spaces`,
+  `helm-agents`) + `helm-rail-footer`;
+  `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
+  `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
+  column of `helm-queue` + `helm-brief`; `jira` block; `issues` stack of
+  `issues-github` + `issues-gitlab`; `reviews` stack of `reviews-github` +
+  `reviews-gitlab`; `sessions`, `changes` blocks).
+- **Options**: `bezel` (pearl/graphite, sets root background and the four
+  corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
+  `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
+  `source_sessions` (read by the source strip), `engage_in` (worktree/checkout), `display_font` (chakra/roddenberry;
+  Roddenberry is used only when installed).
+- **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
+  (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
+  (sources.js), `create` (create.js, opened as a 560×600 dialog). common.js holds
+  fonts, Nerd Font glyphs, the `bd` runner and the location helper; worktree.js
+  makes worktrees.
+- **Other mods**: Herdr's `pane`, `changes`, `menu`, `new-menu`; Mission
+  Control's `mission-control-spaces` (`view: list`, `footer`),
+  `mission-control-agents` (`list`), `mission-control-jira` (`panel`),
+  `mission-control-github` (`issues`, `pulls`), `mission-control-gitlab`
+  (`issues`, `merges`), `mission-control-sessions`, all with `hideHeader`.
+- **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
+  `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
+  `helm.refresh`), `exec`, `readTextFile`, `openOverlay`, `closeOverlay`,
+  `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
+  `tab.close`, `tab.rename`, `space.new`, `space.select`, `agent.focus`,
+  `layout.select`, `window.*`).
+- **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
+  close, reopen, delete), `git` (rev-parse, worktree list/add, show-ref, remote get-url),
+  `sh` (remote `$HOME`), `claude` (Engage).
+- **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
+  `mods/helm-bridge/fonts/`.
+
+## Watch out
+
+- `line_height` takes a px string (`"19px"`); a bare number is a multiplier
+  and pushed the readouts out of view.
+- Text states (`InputState`, `TextareaState`) can't be created or released
+  during render: make them in `init` or a click handler; the brief frees old
+  ones from a spawned task.
+- A panel's `corners` turn off when a rounded pane frame reaches into the
+  curve: keep `helm-main` padding (12) larger than the panel radius (10). Pane
+  `corners` instead of `radius` are ignored under the rounded center column.
+- `bd delete --force` both confirms and orphans dependents: only send it after
+  a dry run that succeeds with `would_orphan` 0.
+- `on_size_change` sizes are window pixels: divide by `settings().zoom` before
+  using them as animation distances.
+- Nerd Fonts names Share Tech Mono "ShureTechMono".
+- Mission Control's mods label the local machine "This Mac" on every platform;
+  patch the installed copies to "This computer" until it's fixed upstream.
+- Not yet built: removing finished worktrees, reopening closed tabs, resuming
+  agents after a restart.
+
+## Done when
+
+- `herdr-app check mods/helm-bridge` passes and `herdr-app status` shows no errors
+  with the layout shown.
+- In a repo with beads, the queue lists in-flight, P0–P4 and blocked beads with
+  the same counts as `bd ready`, `bd list --status in_progress` and
+  `bd blocked`, and the top bar shows those counts.
+- Naming a tab after a bead id shows the bead in the brief and its title in the
+  tab strip.
+- Editing a field, changing priority, claiming, releasing, commenting, closing
+  and reopening each change the bead as `bd show` reports it.
+- Delete is refused for a bead with dependents and works for a leaf.
+- ▶ Engage on a bead makes `<worktrees>/<repo>/<id>` on branch `<id>`, opens a
+  space there with a Claude Code tab named `<id>`, and a second Engage goes to
+  that tab.
+- The source strip switches the right column between all six sources; in a
+  GitLab repo it shows MRS with GitLab's panels, in a GitHub repo PRS with
+  GitHub's.
+- The graphite bezel option turns the frame dark with the corners intact.

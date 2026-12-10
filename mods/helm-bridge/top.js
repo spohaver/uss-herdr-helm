@@ -1,0 +1,95 @@
+import { div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { spaces, agents, theme, run, window, checking, settings } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label, queue } from "./common.js";
+
+const pad = (n) => String(n).padStart(2, "0");
+// The sweep: segments of the accent at rising then falling strength.
+const TAIL = ["14", "26", "40", "5c", "80", "a8", "d0", "ff", "ff", "d0", "a8", "80", "5c", "40", "26", "14"];
+const COMET = 256;
+const comet = (accent) => h_flex().absolute().top(0).h(3).w(COMET)
+  .children(TAIL.map((a) => div().h_full().flex_1().bg(`${accent.slice(0, 7)}${a}`)));
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export class Top {
+  constructor(view) { this.view = view; this.now = new Date(); }
+
+  init(cx) {
+    if (checking()) return;
+    // The clock shows minutes: tick on the minute, not faster.
+    cx.timer.every(15000, (cx) => {
+      const now = new Date();
+      if (now.getMinutes() !== this.now.getMinutes()) { this.now = now; cx.notify(); }
+    });
+  }
+
+  readout(t, id, name, value, color, onClick) {
+    return v_flex().id(id).px(10).gap(0).justify_center().h_full().rounded(4)
+      .when(Boolean(onClick), (el) => el.hover((s) => s.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(onClick))
+      .child(label(name, t.dim, 8.5))
+      .child(div().font_family(MONO).text_size(17).line_height("19px").text_color(color).child(pad(value)));
+  }
+
+  render() {
+    const t = theme(), w = window();
+    const space = spaces().find((s) => s.active);
+    const q = queue();
+    const list = agents();
+    const working = list.filter((a) => a.status === "working").length;
+    const needs = list.filter((a) => a.status === "blocked" || a.status === "done");
+    const stop = (_e, cx) => cx.stop_propagation();
+    const winButton = (id, glyph, action, danger) => div().id(id).size(26).rounded(4).flex().items_center().justify_center()
+      .font_family(MONO).text_size(14).text_color(t.dim)
+      .hover((s) => s.bg(danger ? t.blocked : t.hover).text_color(danger ? t.accent_foreground : t.foreground))
+      .on_mouse_down("left", stop).on_click(() => run(action)).child(glyph);
+    const sep = () => div().w(1).h(22).bg(t.border).mx(6);
+
+    const travel = Math.max(600, this.width ?? 1800);
+    return v_flex().id("helm-top-root").size_full().bg(t.chrome)
+      .on_size_change((size, cx) => {
+        const w = Math.round(size.width / (settings().zoom ?? 1));
+        if (w !== this.width) { this.width = w; cx.notify(); }
+      })
+      .child(h_flex().flex_1().min_h(0).px(14).gap(4).items_center()
+        // Wordmark
+        .child(h_flex().gap(7).items_baseline().flex_none()
+          .child(div().font_family(LABEL_FONT()).font_weight(600).text_size(14).text_color(t.foreground).child("USS HERDR"))
+          .child(div().font_family(LABEL_FONT()).font_weight(500).text_size(11).text_color(t.accent).child("HELM")))
+        .child(sep())
+        .child(v_flex().justify_center().min_w(0).max_w(260)
+          .child(label("Space", t.dim, 8.5))
+          .child(h_flex().gap(6).items_center().min_w(0)
+            .child(div().truncate().font_family(LABEL_FONT()).text_size(13).text_color(t.foreground).child(space?.name ?? "—"))
+            .when(Boolean(space?.branch), (el) => el.child(div().truncate().font_family(MONO).text_size(11.5).text_color(t.dim)
+              .child(`${GLYPH.branch} ${space.branch}`)))))
+        .child(div().flex_1())
+        // Bead readouts
+        .child(this.readout(t, "r-ready", "Ready", q?.ready ?? 0, t.accent))
+        .child(this.readout(t, "r-flight", "In flight", q?.active ?? 0, t.foreground))
+        .child(this.readout(t, "r-blocked", "Blocked", q?.blocked ?? 0, (q?.blocked ?? 0) > 0 ? t.blocked : t.dim))
+        .child(sep())
+        // Agent readouts
+        .child(this.readout(t, "r-working", "Working", working, working ? t.working : t.dim))
+        .child(this.readout(t, "r-needs", "Needs you", needs.length, needs.length ? t.blocked : t.dim,
+          needs.length ? () => run("agent.focus", { terminal: needs[0].address }) : null)
+          .when(needs.length > 0, (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1400 })))
+        .child(sep())
+        .child(v_flex().justify_center().px(6).flex_none()
+          .child(label(`${DAYS[this.now.getDay()]} ${MONTHS[this.now.getMonth()]} ${pad(this.now.getDate())}`, t.dim, 8.5))
+          .child(div().font_family(MONO).text_size(17).line_height("19px").text_color(t.muted)
+            .child(`${pad(this.now.getHours())}:${pad(this.now.getMinutes())}`)))
+        .when(Boolean(w?.buttons), (el) => el.child(sep())
+          .child(winButton("w-min", GLYPH.winMin, "window.minimize"))
+          .child(winButton("w-max", GLYPH.winMax, "window.maximize"))
+          .child(winButton("w-close", GLYPH.winClose, "window.close", true))))
+      // Hairline: a 3px sweep runs along it while any agent works.
+      .child(div().relative().h(3).w_full().flex_none().overflow_hidden()
+        .child(div().absolute().bottom(0).left(0).right(0).h(1).bg(t.border))
+        // A comet: bright core, fading tails. About 300 px/s, so each frame moves a few px.
+        .when(working > 0, (el) => el.child(comet(t.accent)
+          .loop("left", { from: -COMET, to: travel, period: Math.round(travel * 7), easing: "ease-in-out" }))));
+  }
+}

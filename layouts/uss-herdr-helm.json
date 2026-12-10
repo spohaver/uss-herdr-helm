@@ -1,0 +1,506 @@
+{
+  "id": "root",
+  "type": "column",
+  "title": "USS Herdr · Helm",
+  "titlebar": "none",
+  "traffic_lights": [
+    16,
+    22
+  ],
+  "theme": "uss-herdr-helm",
+  "font": "ShureTechMono Nerd Font Mono",
+  "font_size": 14,
+  "ui_font": "Chakra Petch",
+  "terminal_padding": [
+    12,
+    10
+  ],
+  "preview": "layouts/uss-herdr-helm.svg",
+  "background": "#d5dce4",
+  "padding": 8,
+  "gap": 8,
+  "options": {
+    "bezel": {
+      "kind": "choice",
+      "label": "Bezel",
+      "description": "The frame around the instruments: bright pearl, or dark graphite.",
+      "default": "pearl",
+      "choices": [
+        {
+          "value": "pearl",
+          "label": "Pearl"
+        },
+        {
+          "value": "graphite",
+          "label": "Graphite"
+        }
+      ],
+      "set": {
+        "graphite": {
+          "root": {
+            "background": "#020408"
+          },
+          "helm-top-wrap": {
+            "corners": {
+              "radii": [
+                10,
+                10,
+                10,
+                10
+              ],
+              "outside": "#020408"
+            }
+          },
+          "helm-left": {
+            "corners": {
+              "radii": [
+                10,
+                10,
+                10,
+                10
+              ],
+              "outside": "#020408"
+            }
+          },
+          "helm-center": {
+            "corners": {
+              "radii": [
+                10,
+                10,
+                10,
+                10
+              ],
+              "outside": "#020408"
+            }
+          },
+          "helm-right": {
+            "corners": {
+              "radii": [
+                10,
+                10,
+                10,
+                10
+              ],
+              "outside": "#020408"
+            }
+          }
+        }
+      }
+    },
+    "side_panel": {
+      "kind": "switch",
+      "label": "Work column",
+      "description": "The right column: beads, trackers, sessions and changes.",
+      "default": true,
+      "set": {
+        "off": {
+          "helm-right": {
+            "hidden": true
+          }
+        }
+      }
+    },
+    "source_jira": {
+      "kind": "switch",
+      "label": "Jira",
+      "description": "Show Jira in the work column (uses the Mission Control mods).",
+      "default": true
+    },
+    "source_github": {
+      "kind": "switch",
+      "label": "GitHub",
+      "description": "Use GitHub for Issues and Reviews in repos whose origin is on GitHub (Mission Control's GitHub mod).",
+      "default": true
+    },
+    "source_gitlab": {
+      "kind": "switch",
+      "label": "GitLab",
+      "description": "Use GitLab for Issues and Reviews in repos whose origin is on GitLab, self-hosted included (Mission Control's GitLab mod).",
+      "default": true
+    },
+    "source_sessions": {
+      "kind": "switch",
+      "label": "Previous sessions",
+      "description": "Show Previous sessions in the work column (uses the Mission Control mods).",
+      "default": true
+    },
+    "engage_in": {
+      "kind": "choice",
+      "label": "Engage in",
+      "description": "Where ▶ Engage starts an agent on a bead: a fresh git worktree on a branch named after the bead (its own space), or a new tab in the current checkout.",
+      "default": "worktree",
+      "choices": [
+        {
+          "value": "worktree",
+          "label": "Fresh worktree"
+        },
+        {
+          "value": "checkout",
+          "label": "Current checkout"
+        }
+      ]
+    },
+    "display_font": {
+      "kind": "choice",
+      "label": "Display font",
+      "description": "Labels and wordmark. Roddenberry must be installed separately (free for personal use).",
+      "default": "chakra",
+      "choices": [
+        {
+          "value": "chakra",
+          "label": "Chakra Petch"
+        },
+        {
+          "value": "roddenberry",
+          "label": "Roddenberry"
+        }
+      ]
+    }
+  },
+  "children": [
+    {
+      "id": "helm-top-wrap",
+      "type": "column",
+      "size": {
+        "px": 48
+      },
+      "corners": {
+        "radii": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "outside": "#d5dce4"
+      },
+      "children": [
+        {
+          "id": "helm-top",
+          "type": "block",
+          "window_drag": true,
+          "content": {
+            "mod": "helm-bridge",
+            "props": {
+              "view": "topbar"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "helm-body",
+      "type": "row",
+      "gap": 8,
+      "divider": {
+        "width": 1,
+        "color": "#00000000",
+        "hover": "accent"
+      },
+      "children": [
+        {
+          "id": "helm-left",
+          "type": "column",
+          "size": {
+            "px": 260
+          },
+          "min": 200,
+          "max": 440,
+          "background": "chrome",
+          "corners": {
+            "radii": [
+              10,
+              10,
+              10,
+              10
+            ],
+            "outside": "#d5dce4"
+          },
+          "children": [
+            {
+              "id": "helm-rail",
+              "type": "column",
+              "divider": {
+                "width": 1,
+                "color": "border",
+                "hover": "accent"
+              },
+              "children": [
+                {
+                  "id": "helm-spaces",
+                  "type": "block",
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 32,
+                  "content": {
+                    "mod": "mission-control-spaces",
+                    "props": {
+                      "view": "list"
+                    }
+                  }
+                },
+                {
+                  "id": "helm-agents",
+                  "type": "block",
+                  "size": {
+                    "weight": 1
+                  },
+                  "min": 32,
+                  "content": {
+                    "mod": "mission-control-agents",
+                    "props": {
+                      "view": "list"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "helm-rail-footer",
+              "type": "block",
+              "size": {
+                "px": 69
+              },
+              "content": {
+                "mod": "mission-control-spaces",
+                "props": {
+                  "view": "footer"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "helm-center",
+          "type": "column",
+          "background": "chrome",
+          "corners": {
+            "radii": [
+              10,
+              10,
+              10,
+              10
+            ],
+            "outside": "#d5dce4"
+          },
+          "children": [
+            {
+              "id": "helm-tabs",
+              "type": "block",
+              "size": {
+                "px": 36
+              },
+              "content": {
+                "mod": "helm-bridge",
+                "props": {
+                  "view": "tabs"
+                }
+              }
+            },
+            {
+              "id": "helm-main",
+              "type": "block",
+              "padding": 12,
+              "background": "chrome",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 8,
+                  "background": "background",
+                  "lone": true,
+                  "veil": 0.25,
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "focus": {
+                    "width": 1,
+                    "color": "accent"
+                  },
+                  "header": {
+                    "content": {
+                      "mod": "pane"
+                    },
+                    "height": 28,
+                    "position": "top",
+                    "reveal": "always"
+                  },
+                  "radius": 8
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "helm-right",
+          "type": "column",
+          "size": {
+            "px": 420
+          },
+          "min": 300,
+          "max": 760,
+          "background": "chrome",
+          "corners": {
+            "radii": [
+              10,
+              10,
+              10,
+              10
+            ],
+            "outside": "#d5dce4"
+          },
+          "children": [
+            {
+              "id": "helm-sources",
+              "type": "block",
+              "size": {
+                "px": 34
+              },
+              "content": {
+                "mod": "helm-bridge",
+                "props": {
+                  "view": "sources"
+                }
+              }
+            },
+            {
+              "id": "helm-work",
+              "type": "stack",
+              "active": "beads",
+              "children": [
+                {
+                  "id": "beads",
+                  "type": "column",
+                  "divider": {
+                    "width": 1,
+                    "color": "border",
+                    "hover": "accent"
+                  },
+                  "children": [
+                    {
+                      "id": "helm-queue",
+                      "type": "block",
+                      "size": {
+                        "weight": 3
+                      },
+                      "min": 120,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "queue"
+                        }
+                      }
+                    },
+                    {
+                      "id": "helm-brief",
+                      "type": "block",
+                      "size": {
+                        "weight": 2
+                      },
+                      "min": 100,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "brief"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "jira",
+                  "type": "block",
+                  "content": {
+                    "mod": "mission-control-jira",
+                    "props": {
+                      "view": "panel",
+                      "hideHeader": true
+                    }
+                  }
+                },
+                {
+                  "id": "issues",
+                  "type": "stack",
+                  "active": "issues-github",
+                  "children": [
+                    {
+                      "id": "issues-github",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-github",
+                        "props": {
+                          "view": "issues",
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "issues-gitlab",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-gitlab",
+                        "props": {
+                          "view": "issues",
+                          "hideHeader": true
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "reviews",
+                  "type": "stack",
+                  "active": "reviews-github",
+                  "children": [
+                    {
+                      "id": "reviews-github",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-github",
+                        "props": {
+                          "view": "pulls",
+                          "hideHeader": true
+                        }
+                      }
+                    },
+                    {
+                      "id": "reviews-gitlab",
+                      "type": "block",
+                      "content": {
+                        "mod": "mission-control-gitlab",
+                        "props": {
+                          "view": "merges",
+                          "hideHeader": true
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "sessions",
+                  "type": "block",
+                  "content": {
+                    "mod": "mission-control-sessions",
+                    "props": {
+                      "hideHeader": true
+                    }
+                  }
+                },
+                {
+                  "id": "changes",
+                  "type": "block",
+                  "content": {
+                    "mod": "changes",
+                    "props": {
+                      "bare": true
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

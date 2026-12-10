@@ -1,0 +1,77 @@
+import { div } from "gpui-kit";
+import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec } from "herdr";
+
+// Fonts ship in ./fonts and load with the mod. Roddenberry is optional: the person
+// installs it themselves (its license doesn't allow shipping it), and it only replaces
+// the display font when it is actually installed.
+const BUNDLED_LABEL = "Chakra Petch";
+function displayFont() {
+  if (layoutOptions().display_font !== "roddenberry") return BUNDLED_LABEL;
+  return fonts().find((f) => /^roddenberry/i.test(f)) ?? BUNDLED_LABEL;
+}
+export const LABEL_FONT = () => displayFont();
+export const MONO = "ShureTechMono Nerd Font Propo";
+
+// Nerd Font glyphs (drawn in MONO).
+export const GLYPH = {
+  refresh: "\u{f0450}",
+  engage: "\u{f040a}",
+  onscreen: "\u{f0379}",
+  blocked: "\u{f073a}",
+  chevronDown: "\u{f0140}",
+  chevronRight: "\u{f0142}",
+  close: "\u{f0156}",
+  plus: "\u{f0415}",
+  winMin: "\u{f05b0}",
+  winMax: "\u{f05af}",
+  winClose: "\u{f05ad}",
+  branch: "\u{e725}",
+  pencil: "\u{f03eb}",
+  dots: "\u{f01d8}",
+  trash: "\u{f01b4}",
+  check: "\u{f012c}",
+  comment: "\u{f0188}",
+  alert: "\u{f0026}",
+};
+
+// The line of bd's output that explains a failure, skipping its routine warnings.
+export function bdErrorLine(r) {
+  const lines = `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.find((l) => /^error/i.test(l))?.replace(/^error:\s*/i, "")
+    ?? lines.find((l) => !/^(warning|fix:|or:|hint|  )/i.test(l)) ?? "bd failed";
+}
+
+// Runs bd in a repo (on its machine). Arguments go straight to bd, never through a shell.
+export async function bd(args, { cwd, on }, { json = true } = {}) {
+  const r = await exec("bd", json ? [...args, "--json"] : args, { cwd, on, timeout: 20000 });
+  if (r.code !== 0) throw new Error(bdErrorLine(r));
+  if (!json) return r.stdout;
+  const out = r.stdout.trim();
+  return out ? JSON.parse(out) : null;
+}
+
+// Asks every queue copy to reload now (after a write).
+export const requestRefresh = () => setShared("helm.refresh", Date.now());
+
+export const PRIORITY = ["P0 · Critical", "P1 · High", "P2 · Normal", "P3 · Low", "P4 · Backlog"];
+
+// Small uppercase instrument label.
+export const label = (text, color, size = 10.5) =>
+  div().font_family(LABEL_FONT()).font_weight(600).text_size(size).text_color(color).child(String(text).toUpperCase());
+
+// Where the queue reads beads from: the focused pane's folder, else the shown space's.
+export function location() {
+  const space = spaces().find((s) => s.active), f = focused();
+  const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
+  return { cwd: pane?.cwd || f?.cwd || space?.folder || null, on: space?.machine ?? null };
+}
+
+// What the queue mod last published: { ready, active, blocked, titles: {id: title}, cwd, on, at, error }.
+export const queue = () => shared("helm.queue") ?? null;
+
+// A tab belongs to a bead when its name is the bead's id.
+export function beadForTab(tab) {
+  const q = queue();
+  if (!tab?.named || !q?.titles) return null;
+  return q.titles[tab.name] !== undefined ? tab.name : null;
+}

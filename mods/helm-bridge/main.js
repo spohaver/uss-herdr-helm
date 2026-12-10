@@ -1,0 +1,25 @@
+import { View, div } from "gpui-kit";
+import { props, theme } from "herdr";
+import { Top } from "./top.js";
+import { Tabs } from "./tabs.js";
+import { Queue } from "./queue.js";
+import { Brief } from "./brief.js";
+import { Sources } from "./sources.js";
+import { Create } from "./create.js";
+
+// One mod, several instruments; the layout picks one per block with props.view.
+const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create };
+
+export default class Helm extends View {
+  init(p, cx) {
+    const Impl = VIEWS[p?.view ?? props()?.view];
+    this.impl = Impl ? new Impl(this) : null;
+    this.impl?.init(cx);
+  }
+
+  render(cx) {
+    if (!this.impl) return div().size_full().bg(theme().chrome).p(8).text_color(theme().blocked)
+      .child(`helm-bridge: unknown view "${props()?.view}"`);
+    return this.impl.render(cx);
+  }
+}
