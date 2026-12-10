@@ -1,0 +1,10 @@
+# Herdr writes these into every mod folder on start.
+*.d.ts
+jsconfig.json
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
