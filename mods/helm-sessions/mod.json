@@ -1,0 +1,10 @@
+{
+  "title": "Helm \u00b7 Sessions",
+  "place": "none",
+  "size": 360,
+  "overlay": {
+    "kind": "dialog",
+    "width": 720,
+    "height": 640
+  }
+}

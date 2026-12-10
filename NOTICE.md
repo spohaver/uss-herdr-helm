@@ -1,5 +1,55 @@
 # Third-party code
 
+## Mission Control's tracker mods
+
+`mods/helm-jira`, `mods/helm-github`, `mods/helm-gitlab` and
+`mods/helm-sessions` are Mission Control's `mission-control-jira`,
+`mission-control-github`, `mission-control-gitlab` and
+`mission-control-sessions` mods, by the Mission Control contributors
+(Ciprian Spiridon's project):
+
+- Project: https://github.com/CiprianSpiridon/herdr-mission-control
+- Original code, at the commit they were copied from:
+  https://github.com/CiprianSpiridon/herdr-mission-control/tree/594284673251bf085d2395b301868147de6e7ca3/mission-control/mods
+
+Changed for the helm, and nothing else:
+
+- Renamed `mission-control-<name>` to `helm-<name>`: the folder, the mod's
+  name in its code (its shared-state keys, dialogs, icons) and the path to its
+  helper script, so it can't collide with a Mission Control install.
+- The local machine is called "This computer" instead of "This Mac".
+- `mod.json`: title "Helm · <name>", and `"place": "none"` instead of
+  `"right"` so Herdr doesn't add it to the shown layout on its own.
+- A comment at the top of each `main.js` saying where it came from.
+
+Their artwork notices are in each mod's own `NOTICE.md`. They keep Mission
+Control's settings folder (`mission-control/` in Herdr's app home), so they
+share tracker connections with an installed Mission Control.
+
+```
+MIT License
+
+Copyright (c) 2026 Mission Control contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Coordinator's fleet-sweep
 
 `mods/helm-bridge/sweep.js` ports the worktree checks, verdicts and file

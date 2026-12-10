@@ -103,25 +103,25 @@
     "source_jira": {
       "kind": "switch",
       "label": "Jira",
-      "description": "Show Jira in the work column (uses the Mission Control mods).",
+      "description": "Show Jira in the work column.",
       "default": true
     },
     "source_github": {
       "kind": "switch",
       "label": "GitHub",
-      "description": "Use GitHub for Issues and Reviews in repos whose origin is on GitHub (Mission Control's GitHub mod).",
+      "description": "Use GitHub for Issues and Reviews in repos whose origin is on GitHub.",
       "default": true
     },
     "source_gitlab": {
       "kind": "switch",
       "label": "GitLab",
-      "description": "Use GitLab for Issues and Reviews in repos whose origin is on GitLab, self-hosted included (Mission Control's GitLab mod).",
+      "description": "Use GitLab for Issues and Reviews in repos whose origin is on GitLab, self-hosted included.",
       "default": true
     },
     "source_sessions": {
       "kind": "switch",
       "label": "Previous sessions",
-      "description": "Show Previous sessions in the work column (uses the Mission Control mods).",
+      "description": "Show Previous sessions in the work column.",
       "default": true
     },
     "engage_in": {
@@ -448,13 +448,12 @@
                   "id": "jira",
                   "type": "block",
                   "content": {
-                    "mod": "mission-control-jira",
+                    "mod": "helm-jira",
                     "props": {
                       "view": "panel",
                       "hideHeader": true
                     }
-                  },
-                  "hidden": true
+                  }
                 },
                 {
                   "id": "issues",
@@ -465,25 +464,23 @@
                       "id": "issues-github",
                       "type": "block",
                       "content": {
-                        "mod": "mission-control-github",
+                        "mod": "helm-github",
                         "props": {
                           "view": "issues",
                           "hideHeader": true
                         }
-                      },
-                      "hidden": true
+                      }
                     },
                     {
                       "id": "issues-gitlab",
                       "type": "block",
                       "content": {
-                        "mod": "mission-control-gitlab",
+                        "mod": "helm-gitlab",
                         "props": {
                           "view": "issues",
                           "hideHeader": true
                         }
-                      },
-                      "hidden": true
+                      }
                     }
                   ]
                 },
@@ -496,25 +493,23 @@
                       "id": "reviews-github",
                       "type": "block",
                       "content": {
-                        "mod": "mission-control-github",
+                        "mod": "helm-github",
                         "props": {
                           "view": "pulls",
                           "hideHeader": true
                         }
-                      },
-                      "hidden": true
+                      }
                     },
                     {
                       "id": "reviews-gitlab",
                       "type": "block",
                       "content": {
-                        "mod": "mission-control-gitlab",
+                        "mod": "helm-gitlab",
                         "props": {
                           "view": "merges",
                           "hideHeader": true
                         }
-                      },
-                      "hidden": true
+                      }
                     }
                   ]
                 },
@@ -522,12 +517,11 @@
                   "id": "sessions",
                   "type": "block",
                   "content": {
-                    "mod": "mission-control-sessions",
+                    "mod": "helm-sessions",
                     "props": {
                       "hideHeader": true
                     }
-                  },
-                  "hidden": true
+                  }
                 },
                 {
                   "id": "changes",

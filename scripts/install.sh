@@ -26,7 +26,8 @@ fi
 
 # What this package owns inside the app home.
 FILES=(layouts/uss-herdr-helm.json layouts/uss-herdr-helm.svg themes/uss-herdr-helm.json)
-MODS=(helm-bridge)
+# helm-jira, -github, -gitlab and -sessions are Mission Control's tracker mods (see NOTICE.md).
+MODS=(helm-bridge helm-jira helm-github helm-gitlab helm-sessions)
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$HOME_APP/backup-uss-herdr-helm-$STAMP"
@@ -62,13 +63,6 @@ for m in "${MODS[@]}"; do
 done
 [[ -d "$BACKUP" ]] && echo "Backup of replaced files: $BACKUP"
 
-# Mission Control is optional: it adds the Jira, GitHub, GitLab and Sessions
-# panels. The helm works without it.
-if [[ ! -d "$HOME_APP/mods/mission-control-jira" ]]; then
-  echo
-  echo "Optional: install Mission Control (herdr.dev/layouts, CiprianSpiridon/herdr-mission-control)"
-  echo "for the Jira, GitHub, GitLab and Sessions panels; they appear on their own once it's installed."
-fi
 
 if [[ "$MODE" == "install" ]] && command -v herdr-app >/dev/null; then
   for m in "${MODS[@]}"; do

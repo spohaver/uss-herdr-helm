@@ -42,13 +42,10 @@ Propo. Body text in the brief uses Geist.
    review tab carry the GitHub or GitLab icon), then a stack:
    - **Beads**: the ready queue (weight 3) over the bead brief (weight 2).
    - **Issues** and **Reviews**: each a stack of a GitHub and a GitLab child
-     (Mission Control's GitHub `issues`/`pulls` and GitLab `issues`/`merges`).
-   - Jira, Sessions: Mission Control's panels. All Mission Control panels hide
+     (`helm-github` `issues`/`pulls`, `helm-gitlab` `issues`/`merges`).
+   - Jira (`helm-jira` `panel`), Sessions (`helm-sessions`). These four are
+     Mission Control's mods, included and renamed (see NOTICE.md); all hide
      their headers. Changes: Herdr's `changes`, bare.
-   Mission Control is optional: its blocks are hidden in the layout file, and
-   the source strip shows each tracker's blocks (`layout.show`) once it finds
-   that mod installed (`readTextFile` of its `mod.json`, every 60 s). Tabs for
-   missing trackers aren't shown.
 
 **Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a `+`
 (new bead) and a refresh button, over a hairline that shows a 48 px sweep while
@@ -178,10 +175,11 @@ an add box.
   fonts, Nerd Font glyphs, the `bd` runner and the location helper; worktree.js
   makes worktrees.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
-  `pane`, `changes`, `menu`, `new-menu`; optionally Mission Control's
-  `mission-control-jira` (`panel`),
-  `mission-control-github` (`issues`, `pulls`), `mission-control-gitlab`
-  (`issues`, `merges`), `mission-control-sessions`, all with `hideHeader`.
+  `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mods
+  `helm-jira` (`view: panel`), `helm-github` (`issues`, `pulls`), `helm-gitlab`
+  (`issues`, `merges`) and `helm-sessions`, all with `hideHeader`. They keep
+  Mission Control's setup in `<app home>/mission-control/`, so a Mission
+  Control install and the helm share tracker connections.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`), `exec`, `readTextFile`, `openOverlay`, `closeOverlay`,
@@ -198,11 +196,13 @@ an add box.
 
 ## Watch out
 
+- Every bundled mod's `mod.json` must say `"place": "none"`. A mod that
+  appears with `"place": "right"` (Mission Control's default) is inserted by
+  Herdr into the shown layout's file: it wrapped the helm in a new row with
+  four side panels.
 - A visible block (a stack child counts) whose mod is missing makes Herdr turn
-  off the switch that shows its column: with Mission Control absent, the whole
-  right column disappeared. So every Mission Control block is hidden in the
-  file, and no option un-hides them; the source strip shows them with
-  `layout.show` once their mods exist, and Herdr refuses that for a missing mod.
+  off the switch that shows its column; that's why the trackers ship with the
+  helm instead of depending on a separate install.
 - `line_height` takes a px string (`"19px"`); a bare number is a multiplier
   and pushed the readouts out of view.
 - Text states (`InputState`, `TextareaState`) can't be created or released
@@ -216,15 +216,15 @@ an add box.
 - `on_size_change` sizes are window pixels: divide by `settings().zoom` before
   using them as animation distances.
 - Nerd Fonts names Share Tech Mono "ShureTechMono".
-- Mission Control's mods label the local machine "This Mac" on every platform;
-  patch the installed copies to "This computer" until it's fixed upstream.
+- Mission Control labels the local machine "This Mac" on every platform; the
+  included copies say "This computer".
 - Not yet built: reopening closed tabs, resuming agents after a restart,
   sweeping Claude Code's own `.claude/worktrees/`.
 
 ## Done when
 
-- Without Mission Control installed, the helm shows the right column with Beads and Changes only, and no errors; installing it makes
-  the Jira, Issues, PRs/MRs and Sessions tabs appear within a minute.
+- On a fresh Herdr with only the helm installed, every tab in the source
+  strip opens its panel, and no side panels appear.
 - `herdr-app check mods/helm-bridge` passes and `herdr-app status` shows no errors
   with the layout shown.
 - In a repo with beads, the queue lists in-flight, P0–P4 and blocked beads with
