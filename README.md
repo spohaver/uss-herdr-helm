@@ -82,6 +82,8 @@ All in Settings › Look while the helm is shown.
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
 
 ```sh
+git clone https://github.com/spohaver/uss-herdr-helm.git
+cd uss-herdr-helm
 scripts/install.sh --dry-run   # what would change
 scripts/install.sh             # install or update (backs up what it replaces)
 scripts/install.sh --uninstall # remove (backs up first)
