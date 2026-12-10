@@ -5,47 +5,80 @@ A [Herdr](https://herdr.dev) layout for running coding agents against a
 helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 (or graphite) bezel.
 
-- **Top bar:** ready / in-flight / blocked bead counts, working and needs-you
-  agent counts (click Needs you to jump to that agent), the space and branch,
-  and a clock. A soft cyan sweep runs along it while any agent works.
-- **Left:** your spaces and agents (Mission Control's rail: search, per-space
-  menus, context and quota per agent).
+## What's on screen
+
+- **Top bar:** ready, in-flight and blocked bead counts; working and needs-you
+  agent counts (click Needs you to jump to that agent); the space, its branch,
+  the date and a clock. A soft cyan comet sweeps along it while any agent works.
+- **Left:** your spaces and agents, with search, per-space menus, and context
+  and quota per agent (Mission Control's rail).
 - **Center:** the tab strip and terminals. A tab named after a bead id shows
-  the bead's title.
-- **Right:** a work column with Beads (the ready queue and the bead brief),
-  Jira, Issues, PRs/MRs, previous Sessions, and Changes. Issues and PRs/MRs
-  follow the repo: GitHub's in a GitHub repo, GitLab's (self-hosted too) in a
-  GitLab repo.
-- **Beads, end to end:** create beads; edit the title, acceptance, description,
-  design and notes; change priority; claim, release, close and reopen; comment;
-  delete (guarded by a dry run, never orphaning dependents, never cascading).
-  Saves check for concurrent edits by agents first.
+  the bead's title, and the brief follows that tab.
+- **Right:** a work column you switch with the strip on top: Beads (the ready
+  queue over the bead brief), Jira, Issues, PRs or MRs, previous Sessions, and
+  Changes. Issues and PRs/MRs follow the repo's origin: GitHub's panels in a
+  GitHub repo, GitLab's (self-hosted too) in a GitLab repo.
+
+## Working with beads
+
+- **Ready queue:** in-flight beads, then ready beads by priority (P0–P4), then
+  folded Blocked and Recently closed groups (click a group's header to open it).
+  Rows untouched for a while show an amber clock with their age, like `21D`.
 - **Engage (▶):** starts Claude Code on a bead in a fresh git worktree on a
   branch named after it, in its own space, told to claim and close the bead.
-- **Stale beads:** queue rows with no change in 30 days (14, 60 or off in
-  Settings › Look › Stale after) show an amber clock with their age.
-- **Bead review** (off by default; Settings › Look › Bead review): a button in
-  the ready queue opens a Claude Code tab, `bead-review`, that looks for stale,
-  abandoned, already-landed, duplicate and unblocked beads, reports them with
-  evidence and asks which recommendations to apply before changing anything.
-- **Worktree sweep** (off by default; Settings › Look › Worktree sweep): a
-  broom in the ready queue lists the repo's worktrees as SAFE, CLOSE, ASK or
-  KEEP and removes the finished ones without losing anything. It never removes
-  one with uncommitted files, unpushed commits, an open terminal or a running
-  process, and it parks ignored files (like local env files) in
-  `.scratch/parked/`. It reads merge requests with `glab` and pull requests
-  with `gh`. Ported from [Coordinator](https://github.com/petekp/coordinator)'s
-  fleet-sweep (MIT, see `NOTICE.md`).
+  If a tab for the bead is already open anywhere, it takes you there.
+- **New bead (+):** title, type, priority, description and acceptance.
+- **Bead brief:** everything about the selected bead, and the controls to
+  change it:
+  - Pencils edit the title, acceptance, description, design and notes;
+    "+ Field" buttons add missing ones. Saving first checks whether an agent
+    changed the bead meanwhile and asks before overwriting.
+  - The priority chip picks P0–P4. The `@ name` chip assigns: Me (your git
+    name), anyone you type, or Unassign.
+  - Claim (assigns you, in progress) becomes Release once claimed. Close asks
+    for an optional reason; closed beads show Reopen.
+  - Comments, with a box to add one.
+  - Delete (red) runs a dry run first, refuses beads other beads depend on,
+    shows what goes with it, and offers Close instead. It never cascades.
+- **Bead review** (switch, off by default): a button in the queue header
+  opens a Claude Code tab, `bead-review`, that looks for stale, abandoned,
+  already-landed, duplicate and unblocked beads, reports them with evidence,
+  and asks which recommendations to apply before changing anything.
+- **Worktree sweep** (switch, off by default): a broom in the queue header
+  lists the repo's worktrees as SAFE, CLOSE, ASK or KEEP and removes the
+  finished ones without losing anything. It never removes one with
+  uncommitted files, unpushed commits, an open terminal or a running process,
+  and it parks ignored files (like local env files) in `.scratch/parked/`.
+  Worktrees Claude Code or Codex made are left to them. Ported from
+  [Coordinator](https://github.com/petekp/coordinator)'s fleet-sweep.
 
 `bd` decides which database a repo uses (local or a shared Dolt server); the
 helm just runs `bd` in the repo's folder.
 
+## Settings
+
+All in Settings › Look while the helm is shown.
+
+| Setting | Choices | Default |
+|---|---|---|
+| Bezel | Pearl, Graphite | Pearl |
+| Work column | On, Off (hides the right column) | On |
+| Jira, GitHub, GitLab, Previous sessions | Show or hide each in the work column | All on |
+| Engage in | Fresh worktree, Current checkout | Fresh worktree |
+| Worktree sweep | On, Off | Off |
+| Stale after | 14, 30 or 60 days, Off | 30 days |
+| Bead review | On, Off | Off |
+| Display font | Chakra Petch, Roddenberry (if installed) | Chakra Petch |
+
 ## Install
 
-Requires the Herdr app, `bd`, `git`, and Claude Code for Engage. The left rail
-and the tracker sources use
-[Mission Control](https://github.com/CiprianSpiridon/herdr-mission-control)'s
-mods; without them those blocks stay empty and the beads parts still work.
+| Needs | For |
+|---|---|
+| [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
+| [Claude Code](https://claude.com/claude-code) | Engage and Bead review |
+| [Mission Control](https://github.com/CiprianSpiridon/herdr-mission-control) | The spaces and agents rail, and the Jira, GitHub, GitLab and Sessions panels; without it those stay empty and the beads parts still work |
+| `glab` (GitLab) or `gh` (GitHub), signed in | Worktree sweep: recognizing squash-merged work |
+| `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
 
 ```sh
 scripts/install.sh --dry-run   # what would change
@@ -54,10 +87,6 @@ scripts/install.sh --uninstall # remove (backs up first)
 ```
 
 Then `ctrl-shift-l` in Herdr, or `herdr-app do layout.switch --name uss-herdr-helm`.
-
-Settings › Look has the layout's options: bezel (pearl or graphite), the work
-column, which tracker sources show, where Engage starts work (fresh worktree
-or current checkout), and the display font.
 
 ## Developing
 
