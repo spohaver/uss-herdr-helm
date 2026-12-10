@@ -3,7 +3,8 @@
 //   https://github.com/CiprianSpiridon/herdr-mission-control/tree/594284673251bf085d2395b301868147de6e7ca3/mission-control/mods/mission-control-jira
 // Changed for the helm: the mod is renamed mission-control-jira -> helm-jira (its folder,
 // its shared-state keys and the path to its helper), and the local machine is called
-// "This computer" instead of "This Mac". Nothing else is changed. See the helm's NOTICE.md.
+// "This computer" instead of "This Mac", and a space whose terminals aren't in a Git repository
+// binds Jira to the terminal's folder (resolveJiraSpace). Nothing else is changed. See the helm's NOTICE.md.
 // src/mods/helm-jira/main.js
 import { View, div as div4 } from "gpui-kit";
 import { v_flex as v_flex4, h_flex as h_flex4, InputState as InputState3, Input as Input3, TextareaState, Textarea } from "gpui-base";
@@ -2661,6 +2662,25 @@ function uiState() {
 var defaultMapping = () => ({ issuesPath: "issues", nextCursorPath: "nextCursor", fields: { id: "id", key: "key", title: "title", status: "status", body: "body" }, statusGroups: { todo: [], inProgress: [], done: [] } });
 var defaultSearch = () => ({ tool: "", argsTemplate: { jql: "{{jql}}", maxResults: "{{pageSize}}", nextPageToken: "{{cursor}}" }, resultMapping: defaultMapping() });
 var sameRepo = (a, b) => a?.machine === b?.machine && a?.repoRoot === b?.repoRoot;
+// Helm: Jira doesn't need Git. When no live terminal in the space is in a Git
+// repository, bind Jira to the terminal's folder (e.g. ~/mystuff) instead of
+// asking for a repository. Such a folder resolves with gitCommonDir: null.
+async function resolveJiraSpace(space, panes2, exec2, options) {
+  const result = await resolveSpaceRepo(space, panes2, exec2, options);
+  if (result.state !== "unbound" || !space?.id) return result;
+  const tabs = new Set((space.tabs || []).map((t) => t.id)), eligible = panes2.filter((p) => p.terminal && p.cwd && tabs.has(p.tab));
+  const focused2 = space.active === false ? [] : eligible.filter((p) => p.focused), chosen = focused2.length ? focused2 : eligible;
+  let folders;
+  try {
+    folders = chosen.map((p) => ({ paneId: p.pane, cwd: p.cwd, repoRoot: canonicalRepoPath(p.cwd) }));
+  } catch {
+    return result;
+  }
+  if (!folders.length || folders.some((f) => f.repoRoot === "/")) return result;
+  if (new Set(folders.map((f) => f.repoRoot)).size !== 1) return { ...base(space), state: "ambiguous", candidates: folders, reason: "Focus a terminal to choose the folder for this space." };
+  const folder = folders[0];
+  return { ...base(space), paneId: folder.paneId, cwd: folder.cwd, state: "resolved", worktreeRoot: folder.repoRoot, repoRoot: folder.repoRoot, gitCommonDir: null, finderPath: base(space).machine === null ? folder.repoRoot : null };
+}
 function jiraLaunchSource(value) {
   const issue = validateIssue(value);
   if (issue.identity.kind !== "jira") fail11("INVALID_SCOPE", "Select a Jira issue.");
@@ -2688,10 +2708,10 @@ async function captureRepository(binding, { all = false, resolved, originPane, i
   };
   const check = async (space, { singlePane } = {}) => {
     const scoped = panes2.filter((p) => (space.tabs || []).some((t) => t.id === p.tab)), chosen = singlePane ? scoped.filter((p) => p.pane === singlePane) : scoped;
-    let result = await resolveSpaceRepo(all ? { ...space, active: false } : space, chosen, exec2);
+    let result = await resolveJiraSpace(all ? { ...space, active: false } : space, chosen, exec2);
     if (all && result.state === "ambiguous") {
       const match = result.candidates.find((c) => c.repoRoot === binding.repoRoot);
-      if (match) result = await resolveSpaceRepo({ ...space, active: false }, scoped.filter((p) => p.pane === match.paneId), exec2);
+      if (match) result = await resolveJiraSpace({ ...space, active: false }, scoped.filter((p) => p.pane === match.paneId), exec2);
     }
     return result.state === "resolved" && sameRepo(result, binding) ? result : null;
   };
@@ -2714,7 +2734,9 @@ async function captureRepository(binding, { all = false, resolved, originPane, i
   return selected;
 }
 async function captureJiraTarget(value, options = {}) {
-  const issue = validateIssue(value), selected = await captureRepository(issue.repoBinding, options), target = launchTarget(selected);
+  const issue = validateIssue(value), selected = await captureRepository(issue.repoBinding, options);
+  if (selected.gitCommonDir === null) fail11("REPO_REQUIRED", "Starting an agent from an issue needs a Git repository; this Jira space is a plain folder.");
+  const target = launchTarget(selected);
   if (options.all) target.checkoutRoot = issue.repoBinding.repoRoot;
   return { issue, source: jiraLaunchSource(issue), target };
 }
@@ -2859,7 +2881,7 @@ var MissionControlJira = class extends View {
         }
       } else if (!this.all && space) {
         const chosen = origin ? eligible.filter((p) => p.pane === origin) : eligible;
-        resolved = await resolveSpaceRepo(space, chosen, async (...args) => {
+        resolved = await resolveJiraSpace(space, chosen, async (...args) => {
           if (this.closed || epoch !== this.contextEpoch) fail11("REQUEST_CANCELLED", "Repository selection changed.");
           const result = await herdr.exec(...args);
           if (this.closed || epoch !== this.contextEpoch) fail11("REQUEST_CANCELLED", "Repository selection changed.");
@@ -2940,7 +2962,7 @@ var MissionControlJira = class extends View {
     const captured = this.world();
     return this.spawn(cx, async () => {
       if (!captured.space) fail11("SPACE_UNAVAILABLE", "Select a repository space first.");
-      const origin = this.originPanes.get(captured.space.id), panes2 = origin ? captured.panes.filter((p) => p.pane === origin) : captured.panes, resolved = await resolveSpaceRepo(captured.space, panes2, herdr.exec);
+      const origin = this.originPanes.get(captured.space.id), panes2 = origin ? captured.panes.filter((p) => p.pane === origin) : captured.panes, resolved = await resolveJiraSpace(captured.space, panes2, herdr.exec);
       if (resolved.state !== "resolved") fail11("REPO_UNAVAILABLE", resolved.reason);
       const target = launchTarget(resolved);
       if (!this.closed) openLaunchDialog(MOD, herdr, { view: "settings", target, ...target });
@@ -2953,7 +2975,7 @@ var MissionControlJira = class extends View {
       this.setupError = "Choose a repository space.";
       return;
     }
-    const origin = this.originPanes.get(space.id), chosen = origin ? panes2.filter((p) => p.pane === origin) : panes2, result = await resolveSpaceRepo(space, chosen, herdr.exec);
+    const origin = this.originPanes.get(space.id), chosen = origin ? panes2.filter((p) => p.pane === origin) : panes2, result = await resolveJiraSpace(space, chosen, herdr.exec);
     if (this.closed) return;
     if (result.state === "resolved") {
       this.setupTarget = { machine: result.machine, repoRoot: result.repoRoot };

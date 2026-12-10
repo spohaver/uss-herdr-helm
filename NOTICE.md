@@ -18,6 +18,10 @@ Changed for the helm, and nothing else:
   name in its code (its shared-state keys, dialogs, icons) and the path to its
   helper script, so it can't collide with a Mission Control install.
 - The local machine is called "This computer" instead of "This Mac".
+- `helm-jira` only: a space whose terminals aren't in a Git repository
+  (e.g. `~/mystuff`) binds Jira to the terminal's folder, so its setup asks
+  only for the Jira connection. Starting an agent from such an issue still
+  needs a Git repository and says so.
 - `mod.json`: title "Helm · <name>", and `"place": "none"` instead of
   `"right"` so Herdr doesn't add it to the shown layout on its own.
 - A comment at the top of each `main.js` saying where it came from.

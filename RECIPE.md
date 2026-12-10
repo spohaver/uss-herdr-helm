@@ -46,6 +46,10 @@ Propo. Body text in the brief uses Geist.
    - Jira (`helm-jira` `panel`), Sessions (`helm-sessions`). These four are
      Mission Control's mods, included and renamed (see NOTICE.md); all hide
      their headers. Changes: Herdr's `changes`, bare.
+   - Jira doesn't need Git: in a space whose terminals aren't in a Git repo
+     (e.g. `~/mystuff`) it binds to the terminal's folder, so its setup asks
+     only for the Jira connection and project. Starting an agent from such an
+     issue still needs Git.
 
 **Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a `+`
 (new bead) and a refresh button, over a hairline that shows a 48 px sweep while
