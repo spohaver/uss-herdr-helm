@@ -6,6 +6,28 @@ import { LABEL_FONT, MONO, GLYPH, PRIORITY, label, location, queue } from "./com
 
 const POLL_MS = 20000;
 const CLOSED_SHOWN = 20; // most recently closed beads in the folded group
+const DAY_MS = 86400000;
+
+// Days without a change after which a bead is marked stale (Settings › Look › Stale after).
+function staleDays() {
+  const v = layoutOptions().stale_after ?? "30";
+  return v === "off" ? null : Number(v) || 30;
+}
+const idleDays = (b) => {
+  const t = Date.parse(b.updated_at ?? "");
+  return Number.isFinite(t) ? Math.floor((Date.now() - t) / DAY_MS) : null;
+};
+
+// What the review agent is told. It reports first and changes nothing without approval.
+function reviewTask(days) {
+  return [
+    `Review this repo's beads for staleness. Don't change any bead until I approve.`,
+    `1. List the open work: \`bd list --status open,in_progress,blocked --limit 0 --json\` and \`bd blocked --json\`.`,
+    `2. Look for: beads with no update in ${days} days or more; in-progress beads whose claim looks abandoned (no update in a week, no recent commits on a branch named after them); beads whose work already landed (search \`git log --all\` for the bead id, and merged branches and merge requests); duplicates or near-duplicates; beads overtaken by later decisions or closed epics; blocked beads whose blockers are all closed.`,
+    `3. Report one table: bead, what you found with its evidence (commit, date, related bead), and a recommendation: close (with a reason), release the claim, merge into another bead, change priority, or keep.`,
+    `4. Ask me once, as a numbered list I can answer with numbers, which recommendations to apply. Apply only those, with \`bd close\`, \`bd update\` and \`bd comments add\` (never \`bd edit\`), then summarize what changed.`,
+  ].join("\n");
+}
 
 // First line of bd's stderr that isn't one of its routine warnings.
 function bdError(r) {
@@ -89,6 +111,16 @@ export class Queue {
     setShared("helm.queue", { ...next, at: Date.now() });
   }
 
+  // Opens (or goes back to) a Claude Code tab that reviews the beads for staleness.
+  review() {
+    const space = spaces().find((s) => s.active);
+    const open = space?.tabs.find((x) => x.named && x.name === "bead-review");
+    if (open) { run("tab.select", { id: open.id }); return; }
+    const { cwd } = location();
+    if (!space || !cwd) return;
+    run("tab.new", { space: space.id, name: "bead-review", folder: cwd, argv: ["claude"], task: reviewTask(staleDays() ?? 30) });
+  }
+
   select(b) {
     const { cwd, on } = location();
     setShared("helm.bead", { id: b.id, cwd, on });
@@ -137,6 +169,9 @@ export class Queue {
 
   row(t, b, kind, onScreen, selectedId) {
     const selected = b.id === selectedId;
+    const limit = kind === "closed" ? null : staleDays();
+    const idle = limit === null ? null : idleDays(b);
+    const stale = idle !== null && idle >= limit;
     const dot = kind === "closed" ? t.done
       : kind === "blocked" || (kind === "active" && b.blocked_by?.length) ? t.blocked : kind === "active" ? t.working : t.accent;
     return h_flex().id(`bead-${b.id}`).h(30).pl(10).pr(6).gap(8).items_center().flex_none()
@@ -149,6 +184,10 @@ export class Queue {
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(kind === "blocked" ? t.muted : kind === "closed" ? t.dim : t.foreground).child(b.title))
       .when(b.issue_type === "epic" || b.issue_type === "bug", (el) =>
         el.child(div().flex_none().font_family(MONO).text_size(10).text_color(b.issue_type === "bug" ? t.blocked : t.dim).child(b.issue_type.toUpperCase())))
+      .when(stale, (el) => el.child(h_flex().id(`stale-${b.id}`).flex_none().gap(3).items_center()
+        .font_family(MONO).text_size(10).text_color(t.blocked).opacity(0.8)
+        .tooltip(`No change in ${idle} days`)
+        .child(GLYPH.stale).child(`${idle}D`)))
       .when(onScreen, (el) => el.child(div().flex_none().font_family(MONO).text_size(13).text_color(t.accent).child(GLYPH.onscreen)))
       .when(kind !== "blocked" && kind !== "closed", (el) => el.child(
         div().id(`engage-${b.id}`).flex_none().size(22).rounded(4).flex().items_center().justify_center()
@@ -198,6 +237,10 @@ export class Queue {
             const { cwd, on } = location();
             openOverlay({ mod: "helm-bridge", kind: "dialog", width: 560, height: 600, props: { view: "create", cwd, on } });
           }).child(GLYPH.plus))
+        // Bead review agent (Settings › Look › Bead review).
+        .when(layoutOptions().stale_review === true && !d?.error, (el) => el.child(div().id("q-review").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Review beads for staleness").on_click(() => this.review()).child(GLYPH.review)))
         // Worktree sweep (Settings › Look › Worktree sweep).
         .when(layoutOptions().worktree_sweep === true, (el) => el.child(div().id("q-sweep").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))

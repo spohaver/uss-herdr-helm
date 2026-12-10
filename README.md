@@ -22,6 +22,12 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   Saves check for concurrent edits by agents first.
 - **Engage (▶):** starts Claude Code on a bead in a fresh git worktree on a
   branch named after it, in its own space, told to claim and close the bead.
+- **Stale beads:** queue rows with no change in 30 days (14, 60 or off in
+  Settings › Look › Stale after) show an amber clock with their age.
+- **Bead review** (off by default; Settings › Look › Bead review): a button in
+  the ready queue opens a Claude Code tab, `bead-review`, that looks for stale,
+  abandoned, already-landed, duplicate and unblocked beads, reports them with
+  evidence and asks which recommendations to apply before changing anything.
 - **Worktree sweep** (off by default; Settings › Look › Worktree sweep): a
   broom in the ready queue lists the repo's worktrees as SAFE, CLOSE, ASK or
   KEEP and removes the finished ones without losing anything. It never removes

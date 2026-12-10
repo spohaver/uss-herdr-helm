@@ -117,6 +117,18 @@ an add box.
   `issues-<host>` and `reviews-<host>` and labels the review tab PRS or MRS.
   Other hosts or no remote use GitHub, or GitLab if GitHub's option is off;
   with both off, Issues and Reviews are hidden.
+- **Stale beads**: a queue row (not a closed one) whose `updated_at` is at least
+  "Stale after" days old (default 30) shows an amber clock and its age, `21D`,
+  with the tooltip "No change in 21 days".
+- **Bead review** (option on): a header button (text-search icon, between `+`
+  and the broom) goes to this space's tab named `bead-review`, or opens one in
+  the shown folder with argv `["claude"]` and a task: list open, in-progress and
+  blocked beads; look for no update in the stale period, abandoned claims,
+  work that already landed (`git log --all` for the id, merged branches and
+  MRs), duplicates, beads overtaken by later decisions, and blocked beads whose
+  blockers are closed; report a table with evidence and a recommendation; ask
+  once, as a numbered list, which to apply; apply only those with `bd close`,
+  `bd update` and `bd comments add`.
 - **Worktree sweep** (option on): the queue header's broom opens a 720×620
   dialog for the shown folder's repo. Every worktree except the main checkout
   and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
@@ -150,7 +162,8 @@ an add box.
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
   `source_sessions` (read by the source strip), `engage_in` (worktree/checkout),
-  `worktree_sweep` (switch, default off), `display_font` (chakra/roddenberry;
+  `worktree_sweep` (switch, default off), `stale_after` (14/30/60/off days,
+  default 30), `stale_review` (switch, default off), `display_font` (chakra/roddenberry;
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
