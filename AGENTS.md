@@ -1,127 +1,68 @@
-# Agent Instructions
+# Working on USS Herdr · Helm
 
-This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
+A [Herdr](https://herdr.dev) layout, theme and set of mods that run coding
+agents against a [beads](https://github.com/gastownhall/beads) work queue.
+`README.md` is the user-facing tour; `RECIPE.md` is the full spec: what each
+panel shows, how it behaves, what it's built from, the traps already hit
+(**Watch out**) and the acceptance checks (**Done when**). Read the parts of
+`RECIPE.md` you're about to touch before changing anything.
 
-> **Architecture in one line:** Issues live in a local Dolt database
-> (`.beads/dolt/`); cross-machine sync uses `bd dolt push/pull` (a
-> git-compatible protocol), stored under `refs/dolt/data` on your git
-> remote — separate from `refs/heads/*` where your code lives.
-> `.beads/issues.jsonl` is a passive export, not the wire protocol.
->
-> See [sync-concepts](https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md)
-> for the one-screen overview and anti-patterns (don't treat JSONL as the
-> source of truth; don't `bd import` during normal operation; don't
-> reach for third-party Dolt hosting before trying the default).
+## Map
 
-## Quick Reference
+| Path | What it is |
+|---|---|
+| `layouts/uss-herdr-helm.json` | The layout: panels, options (settings), theme and fonts |
+| `layouts/uss-herdr-helm.svg` | The layout picker's preview art |
+| `themes/uss-herdr-helm.json` | Terminal and chrome colors |
+| `mods/helm-bridge/` | The helm's own mod. One mod, views picked by `props.view`: `top.js`, `tabs.js`, `queue.js`, `brief.js`, `sources.js`, `create.js`, `sweepview.js`. `common.js` holds fonts, glyphs, the `bd` runner and the location helper; `worktree.js` makes worktrees; `sweep.js` holds the worktree sweep rules |
+| `mods/helm-{jira,github,gitlab,sessions}/` | Mission Control's tracker mods, copied in (see below) |
+| `scripts/install.sh` | Installs into a Herdr app home, backing up whatever it replaces |
+| `scripts/sync-from-herdr.sh` | Copies the live files from the app home back into the repo |
+| `preview.png` | The herdr.dev gallery screenshot |
 
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --claim  # Claim work atomically
-bd close <id>         # Complete work
-bd dolt push          # Push beads data to remote
+## Dev loop
+
+Herdr hot-reloads its app home (`~/.config/herdr-app`, or `$HERDR_APP_HOME`),
+so changes are made and tried there, then copied back:
+
+```sh
+scripts/install.sh                               # repo → app home
+# edit files under ~/.config/herdr-app, watch the window
+herdr-app check ~/.config/herdr-app/mods/helm-bridge   # after every mod change
+herdr-app status                                 # no errors with the layout shown
+herdr-app shot /tmp/helm.png                     # then look at the picture
+scripts/sync-from-herdr.sh                       # app home → repo, then git diff
 ```
 
-## Non-Interactive Shell Commands
+There's no build step and no test suite: `herdr-app check` on each changed mod,
+`herdr-app status` showing no errors, and the **Done when** list in `RECIPE.md`
+are the checks. Don't call a visual change done without a `herdr-app shot` you
+have actually looked at. `herdr-app --skill` explains driving the window.
 
-**ALWAYS use non-interactive flags** with file operations to avoid hanging on confirmation prompts.
+## Rules
 
-Shell commands like `cp`, `mv`, and `rm` may be aliased to include `-i` (interactive) mode on some systems, causing the agent to hang indefinitely waiting for y/n input.
+- **Third-party code.** `mods/helm-{jira,github,gitlab,sessions}` are Mission
+  Control's mods (MIT) and `mods/helm-bridge/sweep.js` is ported from
+  Coordinator's fleet-sweep (MIT). Change them as little as possible, and list
+  every change in `NOTICE.md`.
+- **`"place": "none"`** in every bundled mod's `mod.json`. Anything else makes
+  Herdr insert the mod into the shown layout's file.
+- **Keep the docs in step.** A change in behavior updates `RECIPE.md`; a new
+  or changed setting updates the Settings table in `README.md`; a new file or
+  mod updates `scripts/install.sh` and `scripts/sync-from-herdr.sh`.
+- **`bd` decides the database.** The helm runs `bd` in the repo's folder and
+  never assumes a local or a shared Dolt server.
+- **Destructive actions dry-run first.** `bd delete --force` only after a dry
+  run with `would_orphan` 0; the worktree sweep never removes a worktree with
+  uncommitted files, unpushed commits, an open terminal or a running process.
+- **The person's window is theirs.** Don't stop or restart their Herdr app or
+  core, and don't drive their real display with pointer or key automation.
+  Only open spaces and tabs when the task needs it, and put them back after.
 
-**Use these forms instead:**
-```bash
-# Force overwrite without prompting
-cp -f source dest           # NOT: cp source dest
-mv -f source dest           # NOT: mv source dest
-rm -f file                  # NOT: rm file
+## Retaking preview.png
 
-# For recursive operations
-rm -rf directory            # NOT: rm -r directory
-cp -rf source dest          # NOT: cp -r source dest
-```
-
-**Other commands that may prompt:**
-- `scp` - use `-o BatchMode=yes` for non-interactive
-- `ssh` - use `-o BatchMode=yes` to fail instead of prompting
-- `apt-get` - use `-y` flag
-- `brew` - use `HOMEBREW_NO_AUTO_UPDATE=1` env var
-
-<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
-## Beads Issue Tracker
-
-This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
-
-### Quick Reference
-
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>         # Complete work
-```
-
-### Rules
-
-- Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
-- Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
-
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
-
-## Agent Context Profiles
-
-The managed Beads block is task-tracking guidance, not permission to override repository, user, or orchestrator instructions.
-
-- **Conservative (default)**: Use `bd` for task tracking. Do not run git commits, git pushes, or Dolt remote sync unless explicitly asked. At handoff, report changed files, validation, and suggested next commands.
-- **Minimal**: Keep tool instruction files as pointers to `bd prime`; use the same conservative git policy unless active instructions say otherwise.
-- **Team-maintainer**: Only when the repository explicitly opts in, agents may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
-
-## Session Completion
-
-This protocol applies when ending a Beads implementation workflow. It is subordinate to explicit user, repository, and orchestrator instructions.
-
-1. **File issues for remaining work** - Create beads for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **Handle git/sync by active profile**:
-   ```bash
-   # Conservative/minimal/default: report status and proposed commands; wait for approval.
-   git status
-
-   # Team-maintainer opt-in only, unless current instructions forbid it:
-   git pull --rebase
-   git push
-   git status
-   ```
-5. **Hand off** - Summarize changes, validation, issue status, and any blocked sync/commit/push step
-
-**Critical rules:**
-- Explicit user or orchestrator instructions override this Beads block.
-- Do not commit or push without clear authority from the active profile or the current user request.
-- If a required sync or push is blocked, stop and report the exact command and error.
-<!-- END BEADS INTEGRATION -->
-
-<!-- BEGIN BEADS CODEX SETUP: generated by bd setup codex -->
-## Beads Issue Tracker
-
-Use Beads (`bd`) for durable task tracking in repositories that include it. Use the `beads` skill at `.agents/skills/beads/SKILL.md` (project install) or `~/.agents/skills/beads/SKILL.md` (global install) for Beads workflow guidance, then use the `bd` CLI for issue operations.
-
-### Quick Reference
-
-```bash
-bd ready                # Find available work
-bd show <id>            # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>           # Complete work
-bd prime                # Refresh Beads context
-```
-
-### Rules
-
-- Use `bd` for all task tracking; do not create markdown TODO lists.
-- Run `bd prime` when Beads context is missing or stale. Codex 0.129.0+ can load Beads context automatically through native hooks; use `/hooks` to inspect or toggle them.
-- Keep persistent project memory in Beads via `bd remember`; do not create ad hoc memory files.
-
-**Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
-<!-- END BEADS CODEX SETUP -->
+The gallery image must hold no private terminal content. Make a throwaway demo
+repo with demo beads (for example under `~/demo/`, so pane headers read
+cleanly), open a space on it with harmless output (tests, a diff), name a tab
+after a demo bead so the brief shows it, make sure no dialog is open, then
+`herdr-app shot preview.png` and look at it before committing.
