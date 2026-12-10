@@ -62,16 +62,12 @@ for m in "${MODS[@]}"; do
 done
 [[ -d "$BACKUP" ]] && echo "Backup of replaced files: $BACKUP"
 
-# The left rail and the tracker sources use Mission Control's mods.
-missing=()
-for m in mission-control-spaces mission-control-agents mission-control-jira mission-control-github mission-control-gitlab mission-control-sessions; do
-  [[ -d "$HOME_APP/mods/$m" ]] || missing+=("$m")
-done
-if (( ${#missing[@]} )); then
+# Mission Control is optional: it adds the Jira, GitHub, GitLab and Sessions
+# panels and an alternative rail. The helm works without it.
+if [[ ! -d "$HOME_APP/mods/mission-control-spaces" ]]; then
   echo
-  echo "Note: these Mission Control mods aren't installed: ${missing[*]}"
-  echo "The spaces/agents rail and the Jira, GitHub, GitLab and Sessions sources need them."
-  echo "Install Mission Control from herdr.dev/layouts (CiprianSpiridon/herdr-mission-control)."
+  echo "Optional: install Mission Control (herdr.dev/layouts, CiprianSpiridon/herdr-mission-control)"
+  echo "for the Jira, GitHub, GitLab and Sessions panels; they appear on their own once it's installed."
 fi
 
 if [[ "$MODE" == "install" ]] && command -v herdr-app >/dev/null; then

@@ -28,8 +28,10 @@ Propo. Body text in the brief uses Geist.
    1 px border hairline along the bottom; while any agent works, a 256 px
    "comet" (16 segments of the accent, alpha 0x14 rising to 0xff and back)
    sweeps across its full measured width at about 300 px/s, ease-in-out.
-2. **Left column** (260 px, 200–440): Mission Control's spaces list and agents
-   list in equal halves, and its 69 px spaces footer (Settings, Add machine).
+2. **Left column** (260 px, 200–440): Herdr's own sidebar parts (`sheet-side`
+   `spaces` and `agents` in equal halves, its 32 px `foot`), or with the Rail
+   option on Mission Control, Mission Control's spaces and agents lists and its
+   69 px spaces footer.
 3. **Center column**: a 36 px tab strip, then the active tab's panes with 12 px
    padding. Panes: 8 px gap, radius 8, terminal background, 1 px border, accent
    when focused, veil 0.25 on unfocused panes, Herdr's `pane` header (28 px).
@@ -44,6 +46,10 @@ Propo. Body text in the brief uses Geist.
      (Mission Control's GitHub `issues`/`pulls` and GitLab `issues`/`merges`).
    - Jira, Sessions: Mission Control's panels. All Mission Control panels hide
      their headers. Changes: Herdr's `changes`, bare.
+   Mission Control is optional: its blocks are hidden in the layout file, and
+   the source strip shows each tracker's blocks (`layout.show`) once it finds
+   that mod installed (`readTextFile` of its `mod.json`, every 60 s). Tabs for
+   missing trackers aren't shown.
 
 **Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a `+`
 (new bead) and a refresh button, over a hairline that shows a 48 px sweep while
@@ -151,15 +157,20 @@ an add box.
   theme, fonts, terminal padding [12, 10], options) →
   `helm-top-wrap` column (corners) → `helm-top` block;
   `helm-body` row (gap 8, transparent resizable dividers) →
-  `helm-left` column (corners) → `helm-rail` column (`helm-spaces`,
-  `helm-agents`) + `helm-rail-footer`;
+  `helm-left` column (corners) → `helm-rail-herdr` column (`helm-herdr-lists`
+  column of `helm-herdr-spaces` + `helm-herdr-agents`, then `helm-herdr-foot`),
+  then, hidden in the file, `helm-rail` column (`helm-spaces`, `helm-agents`) +
+  `helm-rail-footer` (Mission Control);
   `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
   `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
   column of `helm-queue` + `helm-brief`; `jira` block; `issues` stack of
   `issues-github` + `issues-gitlab`; `reviews` stack of `reviews-github` +
-  `reviews-gitlab`; `sessions`, `changes` blocks).
+  `reviews-gitlab`; `sessions`, `changes` blocks). `jira`, `issues-*`,
+  `reviews-*` and `sessions` are `hidden: true` in the file.
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
-  corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
+  corner `outside` colors), `rail` (herdr/mission-control; mission-control
+  hides `helm-rail-herdr` and shows `helm-rail` and `helm-rail-footer`),
+  `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
   `source_sessions` (read by the source strip), `engage_in` (worktree/checkout),
   `worktree_sweep` (switch, default off), `stale_after` (14/30/60/off days,
@@ -192,6 +203,11 @@ an add box.
 
 ## Watch out
 
+- A visible block (a stack child counts) whose mod is missing makes Herdr turn
+  off the switch that shows its column: with Mission Control absent, the whole
+  right column disappeared. So every Mission Control block is hidden in the
+  file, and no option un-hides them; the source strip shows them with
+  `layout.show` once their mods exist, and Herdr refuses that for a missing mod.
 - `line_height` takes a px string (`"19px"`); a bare number is a multiplier
   and pushed the readouts out of view.
 - Text states (`InputState`, `TextareaState`) can't be created or released
@@ -212,6 +228,9 @@ an add box.
 
 ## Done when
 
+- Without Mission Control installed, the helm shows Herdr's own rail, the
+  right column with Beads and Changes only, and no errors; installing it makes
+  the Jira, Issues, PRs/MRs and Sessions tabs appear within a minute.
 - `herdr-app check mods/helm-bridge` passes and `herdr-app status` shows no errors
   with the layout shown.
 - In a repo with beads, the queue lists in-flight, P0–P4 and blocked beads with

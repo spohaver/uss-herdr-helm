@@ -87,6 +87,35 @@
         }
       }
     },
+    "rail": {
+      "kind": "choice",
+      "label": "Rail",
+      "description": "The spaces and agents column: Herdr's own, or Mission Control's (search, per-space menus, context and quota per agent; needs Mission Control installed).",
+      "default": "herdr",
+      "choices": [
+        {
+          "value": "herdr",
+          "label": "Herdr"
+        },
+        {
+          "value": "mission-control",
+          "label": "Mission Control"
+        }
+      ],
+      "set": {
+        "mission-control": {
+          "helm-rail-herdr": {
+            "hidden": true
+          },
+          "helm-rail": {
+            "hidden": false
+          },
+          "helm-rail-footer": {
+            "hidden": false
+          }
+        }
+      }
+    },
     "side_panel": {
       "kind": "switch",
       "label": "Work column",
@@ -253,6 +282,65 @@
           },
           "children": [
             {
+              "id": "helm-rail-herdr",
+              "type": "column",
+              "children": [
+                {
+                  "id": "helm-herdr-lists",
+                  "type": "column",
+                  "divider": {
+                    "width": 1,
+                    "color": "border",
+                    "hover": "accent",
+                    "active": "accent"
+                  },
+                  "children": [
+                    {
+                      "id": "helm-herdr-spaces",
+                      "type": "block",
+                      "size": {
+                        "weight": 1
+                      },
+                      "min": 90,
+                      "content": {
+                        "mod": "sheet-side",
+                        "props": {
+                          "part": "spaces"
+                        }
+                      }
+                    },
+                    {
+                      "id": "helm-herdr-agents",
+                      "type": "block",
+                      "size": {
+                        "weight": 1
+                      },
+                      "min": 90,
+                      "content": {
+                        "mod": "sheet-side",
+                        "props": {
+                          "part": "agents"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "helm-herdr-foot",
+                  "type": "block",
+                  "size": {
+                    "px": 32
+                  },
+                  "content": {
+                    "mod": "sheet-side",
+                    "props": {
+                      "part": "foot"
+                    }
+                  }
+                }
+              ]
+            },
+            {
               "id": "helm-rail",
               "type": "column",
               "divider": {
@@ -289,7 +377,8 @@
                     }
                   }
                 }
-              ]
+              ],
+              "hidden": true
             },
             {
               "id": "helm-rail-footer",
@@ -302,7 +391,8 @@
                 "props": {
                   "view": "footer"
                 }
-              }
+              },
+              "hidden": true
             }
           ]
         },
@@ -452,7 +542,8 @@
                       "view": "panel",
                       "hideHeader": true
                     }
-                  }
+                  },
+                  "hidden": true
                 },
                 {
                   "id": "issues",
@@ -468,7 +559,8 @@
                           "view": "issues",
                           "hideHeader": true
                         }
-                      }
+                      },
+                      "hidden": true
                     },
                     {
                       "id": "issues-gitlab",
@@ -479,7 +571,8 @@
                           "view": "issues",
                           "hideHeader": true
                         }
-                      }
+                      },
+                      "hidden": true
                     }
                   ]
                 },
@@ -497,7 +590,8 @@
                           "view": "pulls",
                           "hideHeader": true
                         }
-                      }
+                      },
+                      "hidden": true
                     },
                     {
                       "id": "reviews-gitlab",
@@ -508,7 +602,8 @@
                           "view": "merges",
                           "hideHeader": true
                         }
-                      }
+                      },
+                      "hidden": true
                     }
                   ]
                 },
@@ -520,7 +615,8 @@
                     "props": {
                       "hideHeader": true
                     }
-                  }
+                  },
+                  "hidden": true
                 },
                 {
                   "id": "changes",
