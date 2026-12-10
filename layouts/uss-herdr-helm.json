@@ -140,6 +140,12 @@
         }
       ]
     },
+    "worktree_sweep": {
+      "kind": "switch",
+      "label": "Worktree sweep",
+      "description": "Show a broom in the ready queue that finds finished worktrees (merged or closed, nothing unsaved) and removes them. Rules from Coordinator's fleet-sweep.",
+      "default": false
+    },
     "display_font": {
       "kind": "choice",
       "label": "Display font",

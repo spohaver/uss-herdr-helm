@@ -198,6 +198,13 @@ export class Queue {
             const { cwd, on } = location();
             openOverlay({ mod: "helm-bridge", kind: "dialog", width: 560, height: 600, props: { view: "create", cwd, on } });
           }).child(GLYPH.plus))
+        // Worktree sweep (Settings › Look › Worktree sweep).
+        .when(layoutOptions().worktree_sweep === true, (el) => el.child(div().id("q-sweep").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click(() => {
+            const { cwd, on } = location();
+            if (cwd) openOverlay({ mod: "helm-bridge", kind: "dialog", width: 720, height: 620, props: { view: "sweep", cwd, on } });
+          }).child(GLYPH.broom)))
         .child(div().id("q-refresh").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click((_e, cx) => this.refresh(cx)).child(GLYPH.refresh)))

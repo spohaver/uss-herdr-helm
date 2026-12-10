@@ -117,6 +117,21 @@ an add box.
   `issues-<host>` and `reviews-<host>` and labels the review tab PRS or MRS.
   Other hosts or no remote use GitHub, or GitLab if GitHub's option is off;
   with both off, Issues and Reviews are hidden.
+- **Worktree sweep** (option on): the queue header's broom opens a 720×620
+  dialog for the shown folder's repo. Every worktree except the main checkout
+  and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
+  as in Coordinator's fleet-sweep: KEEP on a base branch (main, master, next,
+  develop, origin's default); ASK with no branch or failing git; KEEP when a
+  Herdr terminal is open in it with uncommitted files or commits on no remote
+  or base; ASK with those and no terminal; CLOSE when finished with a terminal
+  open; ASK when processes run in it (`lsof`) or they can't be listed; SAFE when
+  finished; else KEEP. Finished means its MR/PR merged or closed (`glab mr list
+  --all`, `gh pr list --author @me`; one counts only if the branch holds
+  nothing past its head) or the branch, once committed to, is an ancestor of a
+  base. Remove (per row, or all SAFE) checks again, moves ignored files that
+  aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
+  to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
+  deletes the branch (`-D` after a merged request, else `-d`).
 
 ## Built from
 
@@ -134,11 +149,13 @@ an add box.
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
-  `source_sessions` (read by the source strip), `engage_in` (worktree/checkout), `display_font` (chakra/roddenberry;
+  `source_sessions` (read by the source strip), `engage_in` (worktree/checkout),
+  `worktree_sweep` (switch, default off), `display_font` (chakra/roddenberry;
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
-  (sources.js), `create` (create.js, opened as a 560×600 dialog). common.js holds
+  (sources.js), `create` (create.js, opened as a 560×600 dialog), `sweep` (sweepview.js, a
+  720×620 dialog; its rules are in sweep.js, ported from fleet-sweep). common.js holds
   fonts, Nerd Font glyphs, the `bd` runner and the location helper; worktree.js
   makes worktrees.
 - **Other mods**: Herdr's `pane`, `changes`, `menu`, `new-menu`; Mission
@@ -153,8 +170,10 @@ an add box.
   `tab.close`, `tab.rename`, `space.new`, `space.select`, `agent.focus`,
   `layout.select`, `window.*`).
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
-  close, reopen, delete), `git` (rev-parse, worktree list/add, show-ref, remote get-url),
-  `sh` (remote `$HOME`), `claude` (Engage).
+  close, reopen, delete), `git` (rev-parse, worktree list/add, show-ref, remote get-url, status, log, reflog,
+  merge-base, ls-files, worktree remove, branch -d/-D), `glab mr list` and
+  `gh pr list` (sweep), `lsof`, `realpath`, `mv`, `mkdir` (sweep), `sh`
+  (remote `$HOME`), `claude` (Engage).
 - **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
   `mods/helm-bridge/fonts/`.
 
@@ -175,8 +194,8 @@ an add box.
 - Nerd Fonts names Share Tech Mono "ShureTechMono".
 - Mission Control's mods label the local machine "This Mac" on every platform;
   patch the installed copies to "This computer" until it's fixed upstream.
-- Not yet built: removing finished worktrees, reopening closed tabs, resuming
-  agents after a restart.
+- Not yet built: reopening closed tabs, resuming agents after a restart,
+  sweeping Claude Code's own `.claude/worktrees/`.
 
 ## Done when
 
@@ -199,3 +218,6 @@ an add box.
   GitLab repo it shows MRS with GitLab's panels, in a GitHub repo PRS with
   GitHub's.
 - The graphite bezel option turns the frame dark with the corners intact.
+- With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
+  takes it away, parking its ignored files; one with an uncommitted change, an
+  unpushed commit or a running process is refused.

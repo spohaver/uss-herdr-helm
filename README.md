@@ -22,6 +22,14 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   Saves check for concurrent edits by agents first.
 - **Engage (▶):** starts Claude Code on a bead in a fresh git worktree on a
   branch named after it, in its own space, told to claim and close the bead.
+- **Worktree sweep** (off by default; Settings › Look › Worktree sweep): a
+  broom in the ready queue lists the repo's worktrees as SAFE, CLOSE, ASK or
+  KEEP and removes the finished ones without losing anything. It never removes
+  one with uncommitted files, unpushed commits, an open terminal or a running
+  process, and it parks ignored files (like local env files) in
+  `.scratch/parked/`. It reads merge requests with `glab` and pull requests
+  with `gh`. Ported from [Coordinator](https://github.com/petekp/coordinator)'s
+  fleet-sweep (MIT, see `NOTICE.md`).
 
 `bd` decides which database a repo uses (local or a shared Dolt server); the
 helm just runs `bd` in the repo's folder.
@@ -68,7 +76,7 @@ Run `herdr-app check ~/.config/herdr-app/mods/helm-bridge` after every change.
 
 ## License
 
-MIT, see `LICENSE`. The bundled fonts keep their own SIL Open Font License
-(files next to them). Mission Control's mods are used as installed, not
-copied; if code from another MIT project is ever copied in, keep its copyright
-notice with it (list it in a `NOTICE.md`).
+MIT, see `LICENSE`. Third-party code and fonts, with their licenses, are
+listed in `NOTICE.md`: the worktree sweep is ported from Coordinator's
+fleet-sweep (MIT), and the fonts are under the SIL Open Font License.
+Mission Control's mods are used as installed, not copied.

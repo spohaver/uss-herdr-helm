@@ -1,0 +1,296 @@
+// Worktree sweep: which of a repo's worktrees are finished and can go without losing
+// anything, and removing those.
+//
+// Ported from fleet-sweep in Coordinator by Pete Petrash (MIT):
+//   https://github.com/petekp/coordinator/tree/1ac4935eafc41c2933f14c30dce87575297d2b4f/skills/fleet-sweep
+//   (scripts/sweep.py, scripts/prs.py, scripts/parking.py). See NOTICE.md.
+// The verdicts, the checks behind them and the parking of ignored files follow
+// sweep.py. Differences: merge requests come from GitLab (glab) as well as GitHub
+// (gh); open terminals come from Herdr's panes instead of Coordinator's session
+// records; a folder of ignored files that holds build output is parked whole
+// instead of split; there is no fast-forwarding, branch pruning or ended-record
+// bookkeeping.
+
+import { exec, panes } from "herdr";
+
+export const VERDICTS = ["SAFE", "CLOSE", "ASK", "KEEP"];
+
+// Worktrees other apps make and clean up themselves (sweep.py's APP_WORKTREE_ROOTS).
+const APP_WORKTREE_ROOTS = ["/.codex/worktrees/", "/.claude/worktrees/"];
+const PROTECTED_BRANCHES = new Set(["main", "master", "next", "develop"]);
+const SELF_EXITING = new Set(["caffeinate"]);
+
+// parking.py: files a build makes again, which removal drops instead of parking.
+const BUILD_OUTPUT = new Set([
+  "node_modules", ".derived-data", "dist", "build", ".next", "target", ".turbo", ".build",
+  "coverage", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+  ".swiftpm", "Pods", ".expo", "out", ".cache", ".vercel", "test-results", "playwright-report",
+  ".svelte-kit", ".parcel-cache", "storybook-static", ".source", "generated", ".DS_Store",
+  ".eslintcache", "DerivedData",
+]);
+const BUILD_FILE = /(\.log|\.tsbuildinfo|next-env\.d\.ts|\.pyc)$/;
+const isBuildOutput = (rel) => rel.replace(/\/$/, "").split("/").some((p) => BUILD_OUTPUT.has(p)) || BUILD_FILE.test(rel);
+
+const inside = (path, folder) => `${path}/`.startsWith(`${folder.replace(/\/+$/, "")}/`);
+const dirname = (p) => p.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/";
+const basename = (p) => p.replace(/\/+$/, "").split("/").pop();
+
+// Runs programs in one place: this computer, or the machine a space lives on.
+function runner(on) {
+  const run = async (cmd, args, { timeout = 30000, cwd } = {}) => {
+    try {
+      const r = await exec(cmd, args, { on, timeout, ...(cwd ? { cwd } : {}) });
+      return r.code === 0 ? r.stdout : null;
+    } catch { return null; }
+  };
+  const ok = async (cmd, args) => {
+    try { return (await exec(cmd, args, { on, timeout: 30000 })).code === 0; } catch { return false; }
+  };
+  return { run, ok, git: (dir, ...args) => run("git", ["-C", dir, ...args]) };
+}
+
+// GitHub or GitLab, from the origin remote.
+function hostOf(url) {
+  const host = (url.match(/^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)/i) ?? url.match(/^(?:[^@]+@)?([^:/]+):/))?.[1]?.toLowerCase() ?? "";
+  return host.includes("github") ? "github" : host.includes("gitlab") ? "gitlab" : null;
+}
+
+// prs.py pull_requests: by branch, as [{ state: OPEN|MERGED|CLOSED, head, label }].
+// null when the lookup failed, so a failure isn't mistaken for "no requests".
+async function requests(r, repo) {
+  const url = (await r.git(repo, "remote", "get-url", "origin"))?.trim();
+  const host = url ? hostOf(url) : null;
+  let list;
+  if (host === "github") {
+    const out = await r.run("gh", ["pr", "list", "--author", "@me", "--state", "all", "--limit", "500",
+      "--json", "headRefName,headRefOid,state,number"], { cwd: repo });
+    if (out === null) return { host, byBranch: null };
+    list = JSON.parse(out).map((p) => ({ branch: p.headRefName, head: p.headRefOid, state: p.state, label: `#${p.number}` }));
+  } else if (host === "gitlab") {
+    const out = await r.run("glab", ["mr", "list", "--all", "-F", "json", "--per-page", "100"], { cwd: repo });
+    if (out === null) return { host, byBranch: null };
+    const STATE = { opened: "OPEN", locked: "OPEN", merged: "MERGED", closed: "CLOSED" };
+    list = JSON.parse(out).map((m) => ({ branch: m.source_branch, head: m.sha, state: STATE[m.state] ?? "OPEN", label: `!${m.iid}` }));
+  } else {
+    return { host, byBranch: {} };
+  }
+  const byBranch = {};
+  for (const p of list) (byBranch[p.branch] ??= []).push(p);
+  return { host, byBranch };
+}
+
+// prs.py branch_prs: a closed or merged request speaks for the branch only when the
+// branch holds nothing past its head, so a reused branch name doesn't inherit it.
+async function branchRequests(r, repo, branch, byBranch) {
+  const out = [];
+  for (const p of byBranch?.[branch] ?? []) {
+    if (p.state === "OPEN" || (p.head && await r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", branch, p.head]))) out.push(p);
+  }
+  return out;
+}
+
+function summary(reqs) {
+  if (!reqs.length) return [null, ""];
+  const states = new Set(reqs.map((p) => p.state));
+  const label = reqs.map((p) => `${p.label} ${p.state.toLowerCase()}`).join(", ");
+  return [states.has("OPEN") ? "OPEN" : states.has("MERGED") ? "MERGED" : "CLOSED", label];
+}
+
+async function bases(r, repo) {
+  const head = (await r.git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"))?.trim();
+  if (head) return [head];
+  for (const b of ["main", "master"]) if (await r.git(repo, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) return [b];
+  return [];
+}
+
+// [HEAD] when it's the head of a merged request (squash merges leave no ancestry).
+async function mergedHeads(r, path, branch, byBranch) {
+  if (!branch || !byBranch?.[branch]) return [];
+  const head = (await r.git(path, "rev-parse", "HEAD"))?.trim();
+  return head && byBranch[branch].some((p) => p.state === "MERGED" && p.head === head) ? [head] : [];
+}
+
+async function unsavedCommits(r, path, baseList, landed) {
+  const out = await r.git(path, "log", "--oneline", "HEAD", "--not", "--remotes", ...baseList, ...landed);
+  return out === null ? null : out.split("\n").filter(Boolean).length;
+}
+
+async function dirtyFiles(r, path) {
+  const out = await r.git(path, "status", "--porcelain");
+  return out === null ? null : out.split("\n").filter(Boolean);
+}
+
+// A branch made but never committed to sits on its base like a merged one.
+async function neverCommitted(r, repo, branch) {
+  const log = await r.git(repo, "reflog", "show", "--format=%gs", `refs/heads/${branch}`);
+  if (!log) return false;
+  return !log.split("\n").some((e) => /^(commit|cherry-pick|revert)/.test(e));
+}
+
+// (pid, command, path) for every process's working folder and program file.
+async function processes(r) {
+  const out = await r.run("lsof", ["-d", "cwd,txt", "-Fpcfn"], { timeout: 60000 });
+  if (out === null) return null;
+  const rows = [];
+  let pid = null, cmd = null;
+  for (const line of out.split("\n")) {
+    const tag = line[0], value = line.slice(1);
+    if (tag === "p") pid = value;
+    else if (tag === "c") cmd = value;
+    else if (tag === "n") rows.push({ pid, cmd, path: value });
+  }
+  return rows;
+}
+const processesInside = (procs, folder) =>
+  [...new Set(procs.filter((p) => inside(p.path, folder) && !SELF_EXITING.has(p.cmd)).map((p) => `${p.pid} ${p.cmd}`))].sort();
+
+// Herdr terminals and the real folders they're in (git and lsof report real paths).
+async function terminals(r) {
+  const open = panes().filter((p) => p.terminal && p.cwd);
+  if (!open.length) return [];
+  const out = await r.run("realpath", ["-m", ...open.map((p) => p.cwd)]);
+  const real = out?.split("\n") ?? [];
+  return open.map((p, i) => ({ cwd: real[i] || p.cwd, title: p.name || p.title || p.terminal }));
+}
+
+function worktreeList(out) {
+  return out.trim().split("\n\n").map((block) => {
+    const f = Object.fromEntries(block.split("\n").map((l) => { const i = l.indexOf(" "); return i < 0 ? [l, ""] : [l.slice(0, i), l.slice(i + 1)]; }));
+    return { path: f.worktree ?? "", branch: (f.branch ?? "").replace(/^refs\/heads\//, "") };
+  }).filter((w) => w.path);
+}
+
+// The main checkout of the repo `cwd` is in (from inside any of its worktrees too).
+export async function mainCheckout(cwd, on) {
+  const r = runner(on);
+  const common = (await r.git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"))?.trim();
+  if (!common) return null;
+  // git lists worktrees by real path, so compare in real paths.
+  return (await r.run("realpath", [dirname(common)]))?.trim() || dirname(common);
+}
+
+// sweep.py report, for one repo: a row per worktree with its verdict and why.
+export async function report(repo, on) {
+  const r = runner(on);
+  const [listOut, baseList, reqs, procs, terms] = await Promise.all([
+    r.git(repo, "worktree", "list", "--porcelain"), bases(r, repo), requests(r, repo), processes(r), terminals(r),
+  ]);
+  if (listOut === null) throw new Error(`git worktree list failed in ${repo}`);
+  const all = worktreeList(listOut).filter((w) => w.path !== repo);
+  const skipped = all.filter((w) => APP_WORKTREE_ROOTS.some((root) => w.path.includes(root)));
+  const candidates = all.filter((w) => !skipped.includes(w));
+  const rows = [];
+  // A few at a time: each runs several git commands.
+  for (let i = 0; i < candidates.length; i += 6) {
+    rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, reqs, procs, terms))));
+  }
+  return { repo, host: reqs.host, lookupFailed: reqs.byBranch === null, rows, skipped: skipped.length };
+}
+
+async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
+  const byBranch = reqs.byBranch;
+  const [state, label] = summary(branch ? await branchRequests(r, repo, branch, byBranch) : []);
+  const dirty = await dirtyFiles(r, path);
+  const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, byBranch));
+  const gitFailed = dirty === null || unsaved === null;
+  const here = terms.filter((t) => inside(t.cwd, path));
+  const pids = procs === null ? null : processesInside(procs, path);
+  const onBase = PROTECTED_BRANCHES.has(branch) || baseList.some((b) => b.split("/").pop() === branch);
+  const notStarted = Boolean(branch) && !state && await neverCommitted(r, repo, branch);
+  const landed = Boolean(branch) && !notStarted
+    && (state === "MERGED" || (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", branch, b])))).some(Boolean));
+  const finished = !onBase && (landed || state === "CLOSED");
+
+  let verdict;
+  if (onBase) verdict = "KEEP";
+  else if (!branch || gitFailed) verdict = here.length ? "KEEP" : "ASK";
+  else if (here.length && (dirty.length || unsaved)) verdict = "KEEP";
+  else if (dirty.length || unsaved) verdict = "ASK";
+  else if (here.length) verdict = finished ? "CLOSE" : "KEEP";
+  else if (pids === null) verdict = finished ? "ASK" : "KEEP"; // can't see processes: never SAFE
+  else if (pids.length) verdict = "ASK";
+  else if (finished) verdict = "SAFE";
+  else verdict = "KEEP";
+
+  const notes = [label || (!branch ? "detached" : onBase ? "base branch" : `no ${reqs.host === "gitlab" ? "MR" : "PR"}`)];
+  if (landed && !state) notes.push("merged into base");
+  if (notStarted) notes.push("never committed to");
+  if (gitFailed) notes.push("git status or git log failed here");
+  if (dirty?.length) notes.push(`${dirty.length} uncommitted`);
+  if (unsaved) notes.push(`${unsaved} commit${unsaved === 1 ? "" : "s"} on no remote or base`);
+  for (const t of here) notes.push(`terminal open: ${t.title}`);
+  if (pids === null) notes.push("couldn't list processes (lsof)");
+  else if (pids.length && !here.length) notes.push(`processes: ${pids.slice(0, 3).join("; ")}`);
+  return { path, name: basename(path), branch, verdict, notes, merged: state === "MERGED" };
+}
+
+// sweep.py remove: checks again, parks ignored files that aren't build output in
+// <main checkout>/.scratch/parked/<name>/, removes the worktree and deletes its
+// branch. Throws, changing nothing, when anything would be lost.
+export async function remove(path, on) {
+  const r = runner(on);
+  path = (await r.run("realpath", [path]))?.trim() || path;
+  const repo = await mainCheckout(path, on);
+  if (!repo) throw new Error(`${path} is not a git worktree`);
+  if (repo === path) throw new Error(`${path} is the main checkout`);
+  const branch = (await r.git(path, "symbolic-ref", "--short", "-q", "HEAD"))?.trim() ?? "";
+  const [baseList, reqs, procs, terms] = await Promise.all([bases(r, repo), requests(r, repo), processes(r), terminals(r)]);
+  const dirty = await dirtyFiles(r, path);
+  const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, reqs.byBranch));
+  if (dirty === null || unsaved === null) throw new Error("git status or git log failed in this worktree");
+  if (dirty.length) throw new Error(`${dirty.length} uncommitted file(s): ${dirty.slice(0, 5).join(", ")}`);
+  if (unsaved) throw new Error(`${unsaved} commit(s) are on no remote or base branch`);
+  if (terms.some((t) => inside(t.cwd, path))) throw new Error("a terminal is still open in it; close that tab first");
+  if (procs === null) throw new Error("couldn't list running processes (lsof), so removing isn't safe");
+  const pids = processesInside(procs, path);
+  if (pids.length) throw new Error(`processes still run in it: ${pids.join("; ")}`);
+
+  // Ignored files: build output is dropped with the worktree, the rest is parked.
+  const ignoredOut = await r.git(path, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory");
+  if (ignoredOut === null) throw new Error("git ls-files failed, so the ignored files to keep are unknown");
+  const ignored = ignoredOut.split("\n").filter(Boolean).map((p) => p.replace(/\/$/, ""));
+  const park = ignored.filter((p) => p.split("/").includes(".scratch") || !isBuildOutput(p));
+  const dropped = ignored.filter((p) => !park.includes(p));
+
+  let parked = null;
+  const moves = [];
+  if (park.length) {
+    const root = `${repo}/.scratch/parked`;
+    parked = `${root}/${basename(path)}`;
+    if (await r.ok("test", ["-e", parked])) parked += `-${new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}`;
+    // Keep parked files out of the main checkout's git status.
+    if (!await r.ok("git", ["-C", repo, "check-ignore", "-q", ".scratch/parked/x"])) {
+      const exclude = (await r.git(repo, "rev-parse", "--git-path", "info/exclude"))?.trim();
+      if (exclude) await r.ok("sh", ["-c", 'cd "$1" && mkdir -p "$(dirname "$2")" && printf "%s\\n" "/.scratch/" >> "$2"', "sh", repo, exclude]);
+    }
+    try {
+      for (const rel of park) {
+        const from = `${path}/${rel}`, to = `${parked}/${rel}`;
+        if (!await r.ok("mkdir", ["-p", dirname(to)]) || !await r.ok("mv", [from, to])) throw new Error(`couldn't move ${rel}`);
+        moves.push([from, to]);
+      }
+      await r.ok("sh", ["-c", 'date -u +%Y-%m-%dT%H:%M:%SZ > "$1"', "sh", `${parked}/.parked-at`]);
+    } catch (e) {
+      await unpark(r, moves);
+      throw new Error(`${e.message}; the moved files were put back, nothing else changed`);
+    }
+  }
+
+  if (!await r.ok("git", ["-C", repo, "worktree", "remove", path])) {
+    await unpark(r, moves);
+    throw new Error("git worktree remove failed; parked files were put back");
+  }
+  const result = { removed: path, parked, parkedCount: park.length, dropped: dropped.length, branch: null, kept: null };
+  if (branch && !PROTECTED_BRANCHES.has(branch)) {
+    const sha = (await r.git(repo, "rev-parse", "--short", branch))?.trim();
+    const [state] = summary(await branchRequests(r, repo, branch, reqs.byBranch));
+    // A squash-merged branch isn't an ancestor of its base, so -d would refuse it.
+    if (await r.ok("git", ["-C", repo, "branch", state === "MERGED" ? "-D" : "-d", branch])) result.branch = `${branch} ${sha}`;
+    else result.kept = `${branch} ${sha}`;
+  }
+  return result;
+}
+
+async function unpark(r, moves) {
+  for (const [from, to] of [...moves].reverse()) await r.ok("mv", [to, from]);
+}

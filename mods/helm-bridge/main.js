@@ -6,9 +6,10 @@ import { Queue } from "./queue.js";
 import { Brief } from "./brief.js";
 import { Sources } from "./sources.js";
 import { Create } from "./create.js";
+import { Sweep } from "./sweepview.js";
 
 // One mod, several instruments; the layout picks one per block with props.view.
-const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create };
+const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep };
 
 export default class Helm extends View {
   init(p, cx) {
