@@ -2,7 +2,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
 import { ensureWorktree } from "./worktree.js";
-import { LABEL_FONT, MONO, GLYPH, PRIORITY, label, location, queue } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh } from "./common.js";
 
 const POLL_MS = 20000;
 const CLOSED_SHOWN = 20; // most recently closed beads in the folded group
@@ -30,6 +30,10 @@ function reviewTask(days) {
 }
 
 const isHuman = (b) => (b.labels ?? []).includes("human");
+const isEpic = (b) => b.issue_type === "epic";
+
+// For an epic with no child beads yet: plan them, don't build. Nothing is created unasked.
+const planTask = (b) => `Beads epic ${b.id} ("${b.title}") has no child beads yet. Plan it; don't build it. Read it with \`bd show ${b.id}\` and look at the code and docs it touches. Propose child beads as a numbered list: title, type, priority, a short description and acceptance criteria for each, plus any order between them. Ask me which to create, then create only those with \`bd create --parent ${b.id}\` and \`bd dep add\` for the order. Don't write code, and don't claim or close the epic.`;
 
 // For a bead that needs a person: the agent researches and recommends, and decides nothing.
 const researchTask = (b) => `Beads issue ${b.id} needs a person's decision: "${b.title}". Help me make it; don't make it yourself. Read it with \`bd show ${b.id}\`, research what bears on it (this repo, its docs, prior beads), then give me the options with their tradeoffs and your recommendation. Don't claim, close or change the bead: I'll answer it with \`bd human respond\`.`;
@@ -50,6 +54,8 @@ export class Queue {
     this.data = null; // { active, ready, blocked } arrays, or { error }
     this.showBlocked = false;
     this.showClosed = false;
+    this.showEpics = true;
+    this.confirmClose = null; // epic id while its Close asks to confirm
   }
 
   init(cx) {
@@ -82,21 +88,28 @@ export class Queue {
       return JSON.parse(r.stdout.trim() || "[]");
     };
     try {
-      const [ready, active, blocked, closed] = await Promise.all([
+      const [ready, active, blocked, closed, epicStatus] = await Promise.all([
         bd(["ready", "--brief", "--limit", "0"]),
         bd(["list", "--status", "in_progress", "--brief", "--limit", "0"]),
         bd(["blocked"]),
         // Newest first; a failure here shouldn't hide the queue.
         bd(["list", "--status", "closed", "--sort", "closed", "--brief", "--limit", String(CLOSED_SHOWN)]).catch(() => []),
+        // Child counts per epic; epics without children aren't listed. Optional, like closed.
+        bd(["epic", "status"]).catch(() => []),
       ]);
+      const progress = Object.fromEntries((epicStatus ?? []).map((e) => [e.epic?.id,
+        { total: e.total_children ?? 0, closed: e.closed_children ?? 0, eligible: e.eligible_for_close === true }]));
+      const withProgress = (b) => ({ ...b, progress: progress[b.id] ?? { total: 0, closed: 0, eligible: false } });
       const activeIds = new Set(active.map((b) => b.id));
       const blockedBy = Object.fromEntries(blocked.map((b) => [b.id, b.blocked_by ?? []]));
       const open = ready.filter((b) => !activeIds.has(b.id)).sort((a, b) => a.priority - b.priority);
       return {
-        active: active.map((b) => ({ ...b, blocked_by: blockedBy[b.id] ?? [] })),
+        // Epics aren't work an agent picks up: they get their own section with progress.
+        epics: [...active.filter(isEpic).map((b) => ({ ...withProgress(b), inProgress: true })), ...open.filter(isEpic).map(withProgress)],
+        active: active.filter((b) => !isEpic(b)).map((b) => ({ ...b, blocked_by: blockedBy[b.id] ?? [] })),
         // beads' "human" label: a person's call, so it waits under Needs you, not in the ready rows.
-        human: open.filter(isHuman),
-        ready: open.filter((b) => !isHuman(b)),
+        human: open.filter((b) => isHuman(b) && !isEpic(b)),
+        ready: open.filter((b) => !isHuman(b) && !isEpic(b)),
         blocked: blocked.filter((b) => !activeIds.has(b.id)),
         closed,
       };
@@ -108,7 +121,7 @@ export class Queue {
   // Counts and titles for the top bar, tab strip and brief.
   publish({ cwd, on }, data) {
     const titles = {};
-    for (const list of [data.active, data.human, data.ready, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
+    for (const list of [data.active, data.human, data.ready, data.epics, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
     const next = {
       cwd, on, error: data.error ?? null,
       ready: data.ready?.length ?? 0, active: data.active?.length ?? 0, blocked: data.blocked?.length ?? 0,
@@ -178,6 +191,76 @@ export class Queue {
       this.engaging = null;
       cx.notify();
     });
+  }
+
+  // Opens (or goes back to) the planning agent for an epic with no children: a Claude Code
+  // tab named "<id>-plan" in the current checkout. Planning writes no code, so no worktree.
+  plan(b) {
+    const name = `${b.id}${PLAN_SUFFIX}`;
+    for (const s of spaces()) {
+      const tab = s.tabs.find((x) => x.named && x.name === name);
+      if (!tab) continue;
+      if (!s.active) run("space.select", { id: s.id });
+      run("tab.select", { id: tab.id });
+      this.select(b);
+      return;
+    }
+    const { cwd } = location();
+    this.select(b);
+    run("tab.new", { space: spaces().find((s) => s.active)?.id, name, folder: cwd, argv: ["claude"], task: planTask(b) });
+  }
+
+  // Every child is closed: close the epic (asked to confirm first, in the row).
+  closeEpic(b, cx) {
+    this.confirmClose = null;
+    const loc = location();
+    cx.spawn(async (cx) => {
+      try {
+        await runBd(["close", b.id, "--reason", `All ${b.progress.total} child beads closed`], loc, { json: false });
+        notify({ title: `Closed ${b.id}`, level: "success", timeout: 4000 });
+      } catch (e) {
+        notify({ title: `Couldn't close ${b.id}`, body: String(e?.message ?? e), level: "error" });
+      }
+      requestRefresh();
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  // An epic: progress instead of ▶. Done → Close (confirmed); no children → plan them.
+  epicRow(t, b, onScreen, selectedId) {
+    const { total, closed, eligible } = b.progress;
+    const selected = b.id === selectedId;
+    const planOpen = spaces().some((s) => s.tabs.some((x) => x.named && x.name === `${b.id}${PLAN_SUFFIX}`));
+    const iconButton = (id, glyph, tip, color, onClick) => div().id(id).flex_none().size(22).rounded(4).flex().items_center().justify_center()
+      .font_family(MONO).text_size(12).text_color(color).hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
+      .tooltip(tip).on_click((_e, cx) => { cx.stop_propagation(); onClick(cx); }).child(glyph);
+    if (this.confirmClose === b.id) {
+      return h_flex().id(`epic-${b.id}`).h(30).pl(10).pr(6).gap(8).items_center().flex_none()
+        .border_l(2).border_color(t.done).bg(t.selected)
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(`Close ${b.id}? All ${total} children are closed.`))
+        .child(div().id(`ec-no-${b.id}`).px(8).h(22).rounded(4).flex().items_center().text_size(10.5).text_color(t.muted)
+          .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); this.confirmClose = null; cx.notify(); }).child("CANCEL"))
+        .child(div().id(`ec-yes-${b.id}`).px(8).h(22).rounded(4).flex().items_center().text_size(10.5).bg(t.done).text_color(t.accent_foreground)
+          .on_click((_e, cx) => { cx.stop_propagation(); this.closeEpic(b, cx); }).child("CLOSE"));
+    }
+    const color = b.inProgress ? t.working : eligible ? t.done : t.dim;
+    return h_flex().id(`epic-${b.id}`).h(30).pl(10).pr(6).gap(8).items_center().flex_none()
+      .border_l(2).border_color(selected ? t.accent : "#00000000")
+      .bg(selected ? t.selected : "#00000000").hover((s) => s.bg(t.hover))
+      .on_click(() => this.select(b))
+      .child(div().size(6).rounded(1).flex_none().border(1).border_color(color).bg(b.inProgress ? color : "#00000000"))
+      .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(b.id))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground).child(b.title))
+      .when(total > 0, (el) => el.child(h_flex().flex_none().gap(6).items_center()
+        .child(div().w(36).h(3).rounded(2).bg(t.border).child(div().h_full().rounded(2).bg(eligible ? t.done : t.accent).w(Math.round(36 * closed / total))))
+        .child(div().font_family(MONO).text_size(10.5).text_color(eligible ? t.done : t.muted).child(`${closed}/${total}`))))
+      .when(total === 0, (el) => el.child(div().flex_none().font_family(MONO).text_size(10).text_color(t.dim).child("NO CHILDREN")))
+      .when(onScreen || planOpen, (el) => el.child(div().flex_none().font_family(MONO).text_size(13).text_color(t.accent).child(GLYPH.onscreen)))
+      .when(eligible, (el) => el.child(iconButton(`eclose-${b.id}`, GLYPH.check, "All children closed: close this epic", t.done,
+        (cx) => { this.confirmClose = b.id; cx.notify(); })))
+      .when(total === 0, (el) => el.child(iconButton(`eplan-${b.id}`, planOpen ? GLYPH.chevronRight : GLYPH.engage,
+        "Plan child beads with an agent", t.dim, () => this.plan(b))));
   }
 
   row(t, b, kind, onScreen, selectedId) {
@@ -320,6 +403,13 @@ export class Queue {
         for (const b of items) groups.push(this.row(t, b, "ready", onScreen.has(b.id), selectedId));
       }
       if (!d.active.length && !d.ready.length && !d.human?.length) groups.push(this.empty(t, "Queue clear", "No ready work here."));
+      if (d.epics?.length) {
+        const flipepics = (_e, cx) => { this.showEpics = !this.showEpics; cx.notify(); };
+        const toggle = div().font_family(MONO).text_size(12).text_color(t.dim)
+          .child(this.showEpics ? GLYPH.chevronDown : GLYPH.chevronRight);
+        groups.push(this.section(t, "Epics", d.epics.length, t.muted, toggle, flipepics));
+        if (this.showEpics) for (const b of d.epics) groups.push(this.epicRow(t, b, onScreen.has(b.id), selectedId));
+      }
       if (d.blocked.length) {
         const flipblocked = (_e, cx) => { this.showBlocked = !this.showBlocked; cx.notify(); };
         const toggle = div().font_family(MONO).text_size(12).text_color(t.dim)

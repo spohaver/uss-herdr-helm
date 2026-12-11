@@ -73,9 +73,13 @@ export function location() {
 // What the queue mod last published: { ready, active, blocked, titles: {id: title}, cwd, on, at, error }.
 export const queue = () => shared("helm.queue") ?? null;
 
-// A tab belongs to a bead when its name is the bead's id.
+// A tab belongs to a bead when its name is the bead's id, or "<id>-plan" for the agent
+// planning an epic's child beads.
+export const PLAN_SUFFIX = "-plan";
 export function beadForTab(tab) {
   const q = queue();
   if (!tab?.named || !q?.titles) return null;
-  return q.titles[tab.name] !== undefined ? tab.name : null;
+  if (q.titles[tab.name] !== undefined) return tab.name;
+  const id = tab.name.endsWith(PLAN_SUFFIX) ? tab.name.slice(0, -PLAN_SUFFIX.length) : null;
+  return id && q.titles[id] !== undefined ? id : null;
 }

@@ -57,7 +57,10 @@ Propo. Body text in the brief uses Geist.
 beads labeled `human`, which wait on a person; hollow amber dot and a person
 icon instead of ▶), IN FLIGHT (in-progress
 beads, pulsing filled dot; amber if blocked), then P0 Critical … P4 Backlog
-(hollow accent dot), then BLOCKED (amber) and RECENTLY CLOSED (green hollow
+(hollow accent dot), then EPICS (open and in-progress epics, with a square
+dot, a 36 px progress bar and `closed/total` children, green when all are
+closed; NO CHILDREN when it has none; open until its header is clicked), then
+BLOCKED (amber) and RECENTLY CLOSED (green hollow
 dot, the last 20, newest first), both folded until their header row is
 clicked. A row: dot, id
 (mono, dim), title (truncated), EPIC or BUG tag, a monitor icon when a tab
@@ -109,6 +112,16 @@ an add box.
   `<bead id>`, argv `["claude"]` and a task telling the agent to `bd show`,
   claim (`bd update --claim`) and close (`bd close`) the bead. "Current
   checkout" opens a tab in the current folder instead.
+- **Epics** aren't engaged: they leave the ready and in-flight rows (and the
+  READY and IN FLIGHT counts) for the EPICS section, with child counts from
+  `bd epic status --json`. An epic whose children are all closed has a ✓:
+  it asks in the row, then `bd close <id> --reason "All N child beads
+  closed"`. An epic with no children has a ▶ that opens (or goes back to) a
+  Claude Code tab named `<id>-plan` in the current checkout, no worktree, told
+  to propose child beads, create only the ones the person picks (`bd create
+  --parent`), and write no code. The brief and the tab strip treat
+  `<id>-plan` as the epic's tab; the strip prefixes the title with "Plan ·".
+  Epics with open children have no button: their children are the work.
 - **Editing**: a pencil opens an input (title) or an auto-growing textarea
   (4–16 rows). Save re-reads the bead; if `updated_at` changed since the editor
   opened, it warns ("Save mine anyway" / "Drop my edit") instead of writing.
@@ -268,6 +281,9 @@ an add box.
 - Editing a field, changing priority, claiming, releasing, commenting, closing
   and reopening each change the bead as `bd show` reports it.
 - Delete is refused for a bead with dependents and works for a leaf.
+- No epic has ▶ Engage. An epic with every child closed closes from its ✓
+  after confirming; one with no children opens `<id>-plan` in the current
+  checkout, and the brief shows the epic for that tab.
 - A ready bead labeled `human` shows under NEEDS YOU with no ▶, is left out of
   READY and counted in the top bar's NEEDS YOU; Respond closes it with the
   answer as a comment, as `bd show` reports.

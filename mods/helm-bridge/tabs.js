@@ -1,12 +1,13 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, panes, theme, run, openOverlay } from "herdr";
-import { MONO, GLYPH, queue, beadForTab } from "./common.js";
+import { MONO, GLYPH, PLAN_SUFFIX, queue, beadForTab } from "./common.js";
 
 // A tab's name: a bead's id and title, the name someone gave it, else its program.
 function name(tab) {
   const bead = beadForTab(tab);
-  if (bead) return { id: bead, text: queue()?.titles?.[bead] ?? "" };
+  // An epic's planning tab ("<id>-plan") says so, so it isn't taken for a worker.
+  if (bead) return { id: bead, text: `${tab.name.endsWith(PLAN_SUFFIX) ? "Plan · " : ""}${queue()?.titles?.[bead] ?? ""}` };
   if (tab.named) return { id: null, text: tab.name };
   const lead = panes().find((p) => p.tab === tab.id && p.program?.agent) ?? panes().find((p) => p.tab === tab.id);
   return { id: null, text: lead?.program?.name ?? "Terminal" };
