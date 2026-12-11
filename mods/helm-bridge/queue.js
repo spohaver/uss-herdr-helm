@@ -6,6 +6,7 @@ import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shor
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed } from "./common.js";
 
 const POLL_MS = 20000;
+const FOLLOW_MS = 1000; // how often a hidden queue looks for a moved folder or a refresh request
 const CLOSED_SHOWN = 20; // most recently closed beads in the folded group
 const DAY_MS = 86400000;
 
@@ -88,6 +89,25 @@ export class Queue {
       if (window()?.visible === false) return;
       this.refresh(cx);
     });
+    // A hidden copy (another source shown in the work column) isn't drawn, so render can't
+    // notice a new folder; the top bar's counts come from here.
+    cx.timer.every(FOLLOW_MS, (cx) => {
+      if (window()?.visible === false) return;
+      this.follow(cx);
+    });
+  }
+
+  // Reloads when the folder moved or a reload was asked for (shared helm.refresh). Called
+  // from render and from the follow timer; the first of them to see a change does it.
+  follow(cx) {
+    const key = JSON.stringify(location());
+    const asked = shared("helm.refresh") ?? 0;
+    if (key === this.key && asked === this.asked) return;
+    const moved = key !== this.key;
+    this.key = key; this.asked = asked; this.refresh(cx);
+    // Each folder keeps its own filter: show its search text (outside render).
+    const want = this.filter().text;
+    if (moved && this.search && this.search.value() !== want) cx.spawn(async () => this.search.set_value(want));
   }
 
   refresh(cx) {
@@ -448,15 +468,7 @@ export class Queue {
 
   render(cx) {
     const t = theme();
-    const loc = location(), key = JSON.stringify(loc);
-    const asked = shared("helm.refresh") ?? 0;
-    if (key !== this.key || asked !== this.asked) {
-      const moved = key !== this.key;
-      this.key = key; this.asked = asked; this.refresh(cx);
-      // Each folder keeps its own filter: show its search text (outside render).
-      const want = this.filter().text;
-      if (moved && this.search && this.search.value() !== want) cx.spawn(async () => this.search.set_value(want));
-    }
+    this.follow(cx);
     // The brief asks for an agent (its "Agent to research" button): { id, title, research, at }.
     const ask = shared("helm.engage");
     if (ask?.at && ask.at !== this.engageAt) {

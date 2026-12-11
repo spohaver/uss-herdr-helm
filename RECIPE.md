@@ -33,7 +33,8 @@ Propo. Body text in the brief uses Geist.
    "Variables missing", "Jira unreachable", "Choose a connection" (amber), with
    the detail in its tooltip. Then readouts with an 8.5 px label over a 17 px
    two-digit number: READY
-   (accent), IN FLIGHT, BLOCKED (amber when nonzero), WORKING, NEEDS YOU
+   (accent), IN FLIGHT, BLOCKED (amber when nonzero; the three read `--`, dim,
+   while the queue's counts belong to another folder than the shown one), WORKING, NEEDS YOU
    (amber, pulsing opacity 0.55–1 over 1400 ms when nonzero), then the date and
    a 24 h clock. On Linux and Windows, minimize, maximize and close buttons. A
    1 px border hairline along the bottom; while any agent works, a 256 px
@@ -199,7 +200,10 @@ an add box.
 - **Queue source**: the focused pane's folder, else the space's. It runs
   `bd ready --brief --limit 0`, `bd list --status in_progress --brief --limit 0`
   and `bd blocked` (all `--json`) every 20 s while the window is visible, when
-  the folder changes, after any helm write, and on refresh. No database shows
+  the folder changes, after any helm write, and on refresh. The folder and
+  helm writes are looked for every second by a timer, not only when the panel
+  draws, so the top bar's counts follow them while another source (PRs, Jira...)
+  hides the queue. No database shows
   "No beads database" with the folder and both ways to start one: `bd init`
   (the repo's own database) and `bd init --shared-server` (one Dolt server for
   all repos). The helm doesn't assume either.
@@ -545,6 +549,12 @@ an add box.
 
 ## Watch out
 
+- A block that's the hidden child of a stack keeps its timers but isn't drawn:
+  anything the top bar or another view needs from it (the queue's counts) must
+  be followed from a timer, not only from `render`. A copy also starts the
+  first time it shows, so what it published to `shared` in an earlier session
+  can be another folder's: check what it names (`cwd`) against where the
+  window is before showing it.
 - Every bundled mod's `mod.json` must say `"place": "none"`. A mod that
   appears with `"place": "right"` (Mission Control's default) is inserted by
   Herdr into the shown layout's file: it wrapped the helm in a new row with

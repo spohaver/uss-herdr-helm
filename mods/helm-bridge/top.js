@@ -93,7 +93,10 @@ export class Top {
   render(cx) {
     const t = theme(), w = window();
     const space = spaces().find((s) => s.active);
-    const q = queue();
+    // The bead counts belong to the folder the queue last loaded; until it catches up with
+    // a moved one (or when it has never run), they read "--" rather than the old folder's.
+    const loc = location(), published = queue();
+    const q = published && published.cwd === loc.cwd && (published.on ?? null) === (loc.on ?? null) ? published : null;
     const list = agents();
     const working = list.filter((a) => a.status === "working").length;
     const needs = list.filter((a) => a.status === "blocked" || a.status === "done");
@@ -143,9 +146,9 @@ export class Top {
         // Bead readouts (a funnel when the queue's filter narrows them)
         .when(Boolean(q?.filtered), (el) => el.child(div().id("r-filtered").flex_none().font_family(MONO).text_size(13).text_color(t.accent)
           .tooltip("Counts follow the queue's filter").child(GLYPH.filter)))
-        .child(this.readout(t, "r-ready", "Ready", q?.ready ?? 0, t.accent))
-        .child(this.readout(t, "r-flight", "In flight", q?.active ?? 0, t.foreground))
-        .child(this.readout(t, "r-blocked", "Blocked", q?.blocked ?? 0, (q?.blocked ?? 0) > 0 ? t.blocked : t.dim))
+        .child(this.readout(t, "r-ready", "Ready", q ? q.ready : "--", q ? t.accent : t.dim))
+        .child(this.readout(t, "r-flight", "In flight", q ? q.active : "--", q ? t.foreground : t.dim))
+        .child(this.readout(t, "r-blocked", "Blocked", q ? q.blocked : "--", (q?.blocked ?? 0) > 0 ? t.blocked : t.dim))
         .child(sep())
         // Agent readouts
         .child(this.readout(t, "r-working", "Working", working, working ? t.working : t.dim))
