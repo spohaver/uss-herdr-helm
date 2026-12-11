@@ -82,7 +82,9 @@ an add box.
   `bd ready --brief --limit 0`, `bd list --status in_progress --brief --limit 0`
   and `bd blocked` (all `--json`) every 20 s while the window is visible, when
   the folder changes, after any helm write, and on refresh. No database shows
-  "No beads database" with the folder.
+  "No beads database" with the folder and both ways to start one: `bd init`
+  (the repo's own database) and `bd init --shared-server` (one Dolt server for
+  all repos). The helm doesn't assume either.
 - **Selecting** a row shows it in the brief (shared `helm.bead`), even while a
   tab named after another bead is shown. Switching to a tab named after a bead
   shows that bead instead: whichever happened last wins.

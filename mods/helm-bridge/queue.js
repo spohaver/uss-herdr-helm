@@ -215,6 +215,18 @@ export class Queue {
       .child(div().text_size(12).text_color(t.muted).child(body));
   }
 
+  // Names both ways to start: the helm doesn't assume a local or a shared Dolt server.
+  noDatabase(t, cwd) {
+    const way = (cmd, why) => v_flex().gap(2)
+      .child(div().font_family(MONO).text_size(11.5).text_color(t.foreground).child(cmd))
+      .child(div().text_size(11.5).text_color(t.dim).child(why));
+    return v_flex().p(16).gap(8)
+      .child(label("No beads database", t.blocked, 11))
+      .child(div().text_size(12).text_color(t.muted).child(`Nothing tracked under ${cwd ?? "this folder"}. Start one there with either:`))
+      .child(way("bd init", "a database of this repo's own"))
+      .child(way("bd init --shared-server", "one Dolt server shared by all your repos"));
+  }
+
   render(cx) {
     const t = theme();
     const loc = location(), key = JSON.stringify(loc);
@@ -260,7 +272,7 @@ export class Queue {
 
     let body;
     if (!d) body = v_flex();
-    else if (d.error === "nodb") body = this.empty(t, "No beads database", `Nothing tracked under ${loc.cwd ?? "this folder"}. Run \`bd init --shared-server\` there to start.`);
+    else if (d.error === "nodb") body = this.noDatabase(t, loc.cwd);
     else if (d.error === "nofolder") body = this.empty(t, "No folder", "Open a terminal in a repo to see its queue.");
     else if (d.error) body = this.empty(t, "bd failed", d.error);
     else {
