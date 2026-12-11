@@ -16,6 +16,8 @@ const GROUPS = [["all", "All"], ["todo", "To do"], ["progress", "In progress"], 
 // Where an unfinished issue sits, on sites with sprints.
 const PLACES = [["any", "Any"], ["sprint", "Sprint"], ["backlog", "Backlog"]];
 const NOBODY = "\u0000unassigned";   // the Who row's chip for issues with no assignee
+// An issue the default list shows: unfinished, or finished but in a current sprint.
+const listed = (x) => x.group !== "done" || Boolean(x.sprint);
 const placeOf = (x) => (x.group === "done" ? null : x.sprint ? "sprint" : "backlog");
 
 export class JiraView {
@@ -181,18 +183,26 @@ export class JiraView {
     else if (changed !== this.changed) { this.changed = changed; this.refresh(cx); }
     const d = this.data, scope = d?.scope;
     const text = (this.search?.value() ?? "").trim().toLowerCase();
-    const all = d?.issues ?? [];
-    const matching = text ? all.filter((x) => x.key.toLowerCase().includes(text) || x.title.toLowerCase().includes(text)) : all;
+    // Finished issues are listed only while they are in a current sprint: outside one they are old
+    // news (and often someone who left). The DONE chip still lists every finished issue.
+    const everything = d?.issues ?? [];
+    const all = everything.filter(listed);
+    const pool = this.group === "done" ? everything : all;
+    const textOk = (x) => !text || x.key.toLowerCase().includes(text) || x.title.toLowerCase().includes(text);
+    const matching = pool.filter(textOk);
     const sprints = d?.sprints === true;
     // The engineers on this list (not everyone in Jira), busiest first; the row shows with two or more.
     const tally = new Map();
-    for (const x of all) tally.set(x.assignee ?? NOBODY, (tally.get(x.assignee ?? NOBODY) ?? 0) + 1);
+    for (const x of pool) tally.set(x.assignee ?? NOBODY, (tally.get(x.assignee ?? NOBODY) ?? 0) + 1);
     const people = [...tally.keys()].filter((n) => n !== NOBODY).sort((a, b) => tally.get(b) - tally.get(a) || a.localeCompare(b));
     const whoRow = people.length + (tally.has(NOBODY) ? 1 : 0) >= 2;
     // A choice that left the list (a refresh, a new search) shows everyone again.
     const who = whoRow && (this.who === null || tally.has(this.who)) ? this.who : null;
     const byWho = who === null ? matching : matching.filter((x) => (x.assignee ?? NOBODY) === who);
     const placed = sprints && this.place !== "any" ? byWho.filter((x) => placeOf(x) === this.place) : byWho;
+    // Finished issues the default list leaves out, counted on the DONE chip all the same.
+    const hiddenDone = this.group === "done" ? 0 : everything.filter((x) => !listed(x) && textOk(x)
+      && (who === null || (x.assignee ?? NOBODY) === who) && (!sprints || this.place === "any")).length;
     const shown = this.group === "all" ? placed : placed.filter((x) => x.group === this.group);
     // Which applies here: this repo's own choice, or the default every other space uses.
     const where = scope?.source === "repo" ? `${scope.label} · this repo` : scope?.source === "default" ? `${scope.label} · default` : "";
@@ -220,10 +230,10 @@ export class JiraView {
             (_e, cx) => { this.who = NOBODY; cx.notify(); })] : []),
         ], 6)))
         .when(sprints, (el2) => el2.child(this.chips(t, "Where", PLACES.map(([p, name]) =>
-          this.chip(t, `jp-${p}`, name, p === "any" ? byWho.length : byWho.filter((x) => placeOf(x) === p).length, this.place === p,
+          this.chip(t, `jp-${p}`, name, p === "any" ? byWho.filter(listed).length : byWho.filter((x) => placeOf(x) === p).length, this.place === p,
             (_e, cx) => { this.place = p; cx.notify(); })), 6)))
         .child(this.chips(t, "Status", GROUPS.map(([g, name]) =>
-          this.chip(t, `jg-${g}`, name, g === "all" ? placed.length : placed.filter((x) => x.group === g).length, this.group === g,
+          this.chip(t, `jg-${g}`, name, g === "all" ? placed.filter(listed).length : placed.filter((x) => x.group === g).length + (g === "done" ? hiddenDone : 0), this.group === g,
             (_e, cx) => { this.group = g; cx.notify(); })), 8)))
       .child(div().relative().h(3).w_full().flex_none().overflow_hidden()
         .child(div().absolute().bottom(0).left(0).right(0).h(1).bg(t.border))
@@ -234,8 +244,9 @@ export class JiraView {
     if (!d) body = v_flex();
     else if (d.error) body = this.message(t, d);
     else if (!shown.length) body = v_flex().p(16).gap(6)
-      .child(label(all.length ? "Nothing matches" : "No issues", t.dim, 11))
-      .child(div().text_size(12).text_color(t.muted).child(all.length ? "No issue here matches the search and status." : `Nothing in Jira for ${scope.jql}`));
+      .child(label(everything.length ? "Nothing matches" : "No issues", t.dim, 11))
+      .child(div().text_size(12).text_color(t.muted).child(all.length ? "No issue here matches the search and status."
+        : everything.length ? "Every issue here is finished and in no sprint. The DONE filter lists them." : `Nothing in Jira for ${scope.jql}`));
     else body = v_flex().pb(10).children(shown.map((x) => this.row(t, x)))
       .when(Boolean(d.more), (el) => el.child(div().px(12).py(8).text_size(11.5).text_color(t.dim)
         .child(`Showing the ${MAX_ISSUES} most recently updated.`)));

@@ -115,7 +115,7 @@ Propo. Body text in the brief uses Geist.
      that leaves the list falls back to Everyone, and a new folder resets it;
      on sites with sprints, a WHERE row of chips ANY, SPRINT, BACKLOG with counts (where an
      unfinished issue sits); a STATUS row of chips ALL, TO DO, IN PROGRESS, DONE with counts
-     (Jira's status categories, narrowed by the who and sprint chips), each row led by its one-word label; the loading hairline. A row: status dot (to do hollow accent,
+     (Jira's status categories, narrowed by the who and sprint chips); finished issues in no current sprint are left out of the list, the count, the WHO row and ALL, and show only under DONE (whose count includes them), each row led by its one-word label; the loading hairline. A row: status dot (to do hollow accent,
      in progress working blue, done green), the key in accent, the summary, and
      a ▶ (not on done issues or epics); under it the status in its color, then
      `type · priority · assignee · age`, and at the right the issue's sprint
