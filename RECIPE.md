@@ -53,7 +53,9 @@ Propo. Body text in the brief uses Geist.
 
 **Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a `+`
 (new bead) and a refresh button, over a hairline that shows a 48 px sweep while
-`bd` runs. Sections with a label, a rule and a count: IN FLIGHT (in-progress
+`bd` runs. Sections with a label, a rule and a count: NEEDS YOU (amber: ready
+beads labeled `human`, which wait on a person; hollow amber dot and a person
+icon instead of ▶), IN FLIGHT (in-progress
 beads, pulsing filled dot; amber if blocked), then P0 Critical … P4 Backlog
 (hollow accent dot), then BLOCKED (amber) and RECENTLY CLOSED (green hollow
 dot, the last 20, newest first), both folded until their header row is
@@ -68,7 +70,8 @@ named after a bead), a pulsing "SAVING…"-style label while a write runs, and t
 id. Then a status chip (in progress accent, blocked amber, closed green), a
 priority chip, the type and an assignee chip (`@ name` or `@ UNASSIGNED`); the
 title (15 px) with a pencil; an action row (CLAIM or RELEASE, CLOSE or REOPEN,
-and a red-outlined DELETE at the right end); sections for Acceptance,
+and a red-outlined DELETE at the right end; for an open bead labeled `human`,
+RESPOND, DISMISS and AGENT TO RESEARCH instead of claim and close); sections for Acceptance,
 Description, Design and Notes, each with a pencil (missing ones offer
 "+ Acceptance" buttons); Depends on (amber dot open, green closed); Comments with
 an add box.
@@ -78,6 +81,16 @@ an add box.
 - **Agent status**: working = the top-bar sweep runs, the WORKING readout and
   the tab dot are accent, the tab dot pulses; blocked or done = NEEDS YOU counts
   and pulses amber, clicking it focuses the first such agent; idle = dim.
+- **Needs a person**: ready beads labeled `human` (beads' convention, as in
+  `bd human list`) leave the ready rows and the READY count for the queue's
+  NEEDS YOU section, and add to the top bar's NEEDS YOU. Clicking that readout
+  focuses a waiting agent first, else shows the first such bead in the brief.
+  They have no ▶: the brief's **Respond** takes an answer → `bd human respond
+  <id> --response <text>` (comment, then close), **Dismiss** an optional reason
+  → `bd human dismiss <id> [--reason]`, and **Agent to research** opens a
+  Claude Code tab named after the bead in the current checkout (no worktree;
+  shared `helm.engage`) whose task is to lay out options and recommend, never
+  to decide, claim or close.
 - **Queue source**: the focused pane's folder, else the space's. It runs
   `bd ready --brief --limit 0`, `bd list --status in_progress --brief --limit 0`
   and `bd blocked` (all `--json`) every 20 s while the window is visible, when
@@ -255,6 +268,9 @@ an add box.
 - Editing a field, changing priority, claiming, releasing, commenting, closing
   and reopening each change the bead as `bd show` reports it.
 - Delete is refused for a bead with dependents and works for a leaf.
+- A ready bead labeled `human` shows under NEEDS YOU with no ▶, is left out of
+  READY and counted in the top bar's NEEDS YOU; Respond closes it with the
+  answer as a comment, as `bd show` reports.
 - Assigning to Me, to a typed name and Unassign each change the assignee as
   `bd show` reports it. A closed bead under Recently closed can be reopened.
 - ▶ Engage on a bead makes `<worktrees>/<repo>/<id>` on branch `<id>`, opens a

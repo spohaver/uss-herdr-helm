@@ -35,6 +35,7 @@ export const GLYPH = {
   broom: "\u{f00e2}",
   review: "\u{f13b8}",
   stale: "\u{f0954}",
+  person: "\u{f0004}",
 };
 
 // The line of bd's output that explains a failure, skipping its routine warnings.

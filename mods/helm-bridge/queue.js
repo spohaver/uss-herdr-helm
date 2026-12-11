@@ -29,6 +29,11 @@ function reviewTask(days) {
   ].join("\n");
 }
 
+const isHuman = (b) => (b.labels ?? []).includes("human");
+
+// For a bead that needs a person: the agent researches and recommends, and decides nothing.
+const researchTask = (b) => `Beads issue ${b.id} needs a person's decision: "${b.title}". Help me make it; don't make it yourself. Read it with \`bd show ${b.id}\`, research what bears on it (this repo, its docs, prior beads), then give me the options with their tradeoffs and your recommendation. Don't claim, close or change the bead: I'll answer it with \`bd human respond\`.`;
+
 // First line of bd's stderr that isn't one of its routine warnings.
 function bdError(r) {
   const lines = `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -86,9 +91,12 @@ export class Queue {
       ]);
       const activeIds = new Set(active.map((b) => b.id));
       const blockedBy = Object.fromEntries(blocked.map((b) => [b.id, b.blocked_by ?? []]));
+      const open = ready.filter((b) => !activeIds.has(b.id)).sort((a, b) => a.priority - b.priority);
       return {
         active: active.map((b) => ({ ...b, blocked_by: blockedBy[b.id] ?? [] })),
-        ready: ready.filter((b) => !activeIds.has(b.id)).sort((a, b) => a.priority - b.priority),
+        // beads' "human" label: a person's call, so it waits under Needs you, not in the ready rows.
+        human: open.filter(isHuman),
+        ready: open.filter((b) => !isHuman(b)),
         blocked: blocked.filter((b) => !activeIds.has(b.id)),
         closed,
       };
@@ -100,10 +108,11 @@ export class Queue {
   // Counts and titles for the top bar, tab strip and brief.
   publish({ cwd, on }, data) {
     const titles = {};
-    for (const list of [data.active, data.ready, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
+    for (const list of [data.active, data.human, data.ready, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
     const next = {
       cwd, on, error: data.error ?? null,
       ready: data.ready?.length ?? 0, active: data.active?.length ?? 0, blocked: data.blocked?.length ?? 0,
+      human: (data.human ?? []).map((b) => b.id),
       titles,
     };
     const prev = queue();
@@ -130,7 +139,9 @@ export class Queue {
   // Goes to the tab already working this bead (in any space), else starts one: a Claude Code
   // agent told to claim it, in a fresh worktree on a branch named after the bead (or in the
   // current checkout when the layout's "Engage in" option says so).
-  engage(b, cx) {
+  // A bead that needs a person (research) gets a research agent in the current checkout:
+  // nothing to build, so no worktree.
+  engage(b, cx, { research = false } = {}) {
     for (const s of spaces()) {
       const tab = s.tabs.find((t) => t.named && t.name === b.id);
       if (!tab) continue;
@@ -140,8 +151,9 @@ export class Queue {
       return;
     }
     const { cwd, on } = location();
-    const task = `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.`;
-    if (layoutOptions().engage_in === "checkout") {
+    const task = research ? researchTask(b)
+      : `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.`;
+    if (research || layoutOptions().engage_in === "checkout") {
       this.select(b);
       run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
       return;
@@ -174,12 +186,12 @@ export class Queue {
     const idle = limit === null ? null : idleDays(b);
     const stale = idle !== null && idle >= limit;
     const dot = kind === "closed" ? t.done
-      : kind === "blocked" || (kind === "active" && b.blocked_by?.length) ? t.blocked : kind === "active" ? t.working : t.accent;
+      : kind === "blocked" || kind === "human" || (kind === "active" && b.blocked_by?.length) ? t.blocked : kind === "active" ? t.working : t.accent;
     return h_flex().id(`bead-${b.id}`).h(30).pl(10).pr(6).gap(8).items_center().flex_none()
       .border_l(2).border_color(selected ? t.accent : "#00000000")
       .bg(selected ? t.selected : "#00000000").hover((s) => s.bg(t.hover))
       .on_click(() => this.select(b))
-      .child(div().size(6).rounded(3).flex_none().bg(kind === "ready" || kind === "closed" ? "#00000000" : dot).border(1).border_color(dot)
+      .child(div().size(6).rounded(3).flex_none().bg(kind === "ready" || kind === "closed" || kind === "human" ? "#00000000" : dot).border(1).border_color(dot)
         .when(kind === "active", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 1600 })))
       .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(b.id))
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(kind === "blocked" ? t.muted : kind === "closed" ? t.dim : t.foreground).child(b.title))
@@ -190,7 +202,14 @@ export class Queue {
         .tooltip(`No change in ${idle} days`)
         .child(GLYPH.stale).child(`${idle}D`)))
       .when(onScreen, (el) => el.child(div().flex_none().font_family(MONO).text_size(13).text_color(t.accent).child(GLYPH.onscreen)))
-      .when(kind !== "blocked" && kind !== "closed", (el) => el.child(
+      // A person's call: no ▶. The brief answers it (Respond, Dismiss, or an agent to research).
+      .when(kind === "human" && !onScreen, (el) => el.child(div().id(`needs-${b.id}`).flex_none().size(22).flex().items_center().justify_center()
+        .font_family(MONO).text_size(13).text_color(t.blocked).tooltip("Needs a person: answer it in the brief").child(GLYPH.person)))
+      .when(kind === "human" && onScreen, (el) => el.child(
+        div().id(`engage-${b.id}`).flex_none().size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(12).text_color(t.dim).hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
+          .on_click((_e, cx) => { cx.stop_propagation(); this.engage(b, cx); }).child(GLYPH.chevronRight)))
+      .when(kind === "ready" || kind === "active", (el) => el.child(
         div().id(`engage-${b.id}`).flex_none().size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(12).text_color(t.dim)
           .hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
@@ -232,6 +251,15 @@ export class Queue {
     const loc = location(), key = JSON.stringify(loc);
     const asked = shared("helm.refresh") ?? 0;
     if (key !== this.key || asked !== this.asked) { this.key = key; this.asked = asked; this.refresh(cx); }
+    // The brief asks for an agent (its "Agent to research" button): { id, title, research, at }.
+    const ask = shared("helm.engage");
+    if (ask?.at && ask.at !== this.engageAt) {
+      const first = this.engageAt === undefined;
+      this.engageAt = ask.at;
+      // An old request left in shared state isn't replayed when the panel first draws.
+      // Only research requests come this way; they open a tab in place and need no cx.
+      if (ask.research === true && (!first || Date.now() - ask.at < 5000)) cx.spawn(async () => this.engage(ask, null, { research: true }));
+    }
 
     const space = spaces().find((s) => s.active);
     // Beads with a tab named after them, in any space.
@@ -277,6 +305,10 @@ export class Queue {
     else if (d.error) body = this.empty(t, "bd failed", d.error);
     else {
       const groups = [];
+      if (d.human?.length) {
+        groups.push(this.section(t, "Needs you", d.human.length, t.blocked));
+        for (const b of d.human) groups.push(this.row(t, b, "human", onScreen.has(b.id), selectedId));
+      }
       if (d.active.length) {
         groups.push(this.section(t, "In flight", d.active.length, t.working));
         for (const b of d.active) groups.push(this.row(t, b, "active", onScreen.has(b.id), selectedId));
@@ -287,7 +319,7 @@ export class Queue {
         groups.push(this.section(t, PRIORITY[p], items.length, p <= 1 ? t.foreground : t.muted));
         for (const b of items) groups.push(this.row(t, b, "ready", onScreen.has(b.id), selectedId));
       }
-      if (!d.active.length && !d.ready.length) groups.push(this.empty(t, "Queue clear", "No ready work here."));
+      if (!d.active.length && !d.ready.length && !d.human?.length) groups.push(this.empty(t, "Queue clear", "No ready work here."));
       if (d.blocked.length) {
         const flipblocked = (_e, cx) => { this.showBlocked = !this.showBlocked; cx.notify(); };
         const toggle = div().font_family(MONO).text_size(12).text_color(t.dim)

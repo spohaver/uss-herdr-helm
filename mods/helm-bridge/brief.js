@@ -28,7 +28,7 @@ export class Brief {
   // Clears what the panel shows for a bead. Text states can't be made or freed while
   // drawing, so this returns them for the caller to free outside render.
   reset() {
-    const loose = [this.edit?.state, this.closing?.state, this.assigning?.state];
+    const loose = [this.edit?.state, this.closing?.state, this.assigning?.state, this.answering?.state];
     this.bead = null;
     this.comments = [];
     this.error = null;
@@ -39,6 +39,7 @@ export class Brief {
     this.del = null;        // { preview } | { blocked }
     this.picking = false;   // the priority picker
     this.assigning = null;  // { state } while choosing an assignee
+    this.answering = null;  // { kind: "respond" | "dismiss", state } for a bead labeled "human"
     this.clearComment = true;
     return loose;
   }
@@ -55,7 +56,7 @@ export class Brief {
     if (checking()) return;
     cx.timer.every(30000, (cx) => {
       // Don't reload under someone typing.
-      if (window()?.visible === false || !this.key || this.edit || this.closing) return;
+      if (window()?.visible === false || !this.key || this.edit || this.closing || this.answering) return;
       this.load(JSON.parse(this.key), cx);
     });
   }
@@ -272,12 +273,21 @@ export class Brief {
     const status = b.status ?? "open";
     const claimed = status === "in_progress";
     const closed = status === "closed";
+    // beads' "human" label: a person answers it (bd human respond / dismiss); an agent may only research.
+    const human = !closed && (b.labels ?? []).includes("human");
     const row = h_flex().gap(6).flex_wrap()
-      .when(!closed && !claimed, (el) => el.child(this.button(t, "a-claim", "Claim", (_e, cx) =>
+      .when(human, (el) => el
+        .child(this.button(t, "a-respond", "Respond", (_e, cx) => this.startAnswer("respond", cx), { tone: "primary", glyph: GLYPH.comment }))
+        .child(this.button(t, "a-dismiss", "Dismiss", (_e, cx) => this.startAnswer("dismiss", cx)))
+        .child(this.button(t, "a-research", "Agent to research", () => {
+          const { cwd, on } = JSON.parse(this.key);
+          setShared("helm.engage", { id: b.id, title: b.title, cwd, on, research: true, at: Date.now() });
+        }, { glyph: GLYPH.engage })))
+      .when(!human && !closed && !claimed, (el) => el.child(this.button(t, "a-claim", "Claim", (_e, cx) =>
         this.act(cx, "Claim", (tgt) => bd(["update", b.id, "--claim"], tgt, { json: false })), { tone: "primary", glyph: GLYPH.engage })))
       .when(claimed, (el) => el.child(this.button(t, "a-release", "Release", (_e, cx) =>
         this.act(cx, "Release", (tgt) => bd(["update", b.id, "--status", "open", "--assignee", ""], tgt, { json: false })))))
-      .when(!closed, (el) => el.child(this.button(t, "a-close", "Close", (_e, cx) => {
+      .when(!closed && !human, (el) => el.child(this.button(t, "a-close", "Close", (_e, cx) => {
         this.closing = { state: InputState.new({ placeholder: "Reason (optional): done, won't do, duplicate…" }) };
         this.closing.state.focus(); cx.notify();
       }, { glyph: GLYPH.check })))
@@ -302,8 +312,38 @@ export class Brief {
             this.act(cx, "Close", (tgt) => bd(["close", b.id, ...(reason ? ["--reason", reason] : [])], tgt, { json: false }));
           }, { tone: "primary-solid" }))));
     }
+    if (this.answering) out = out.child(this.answerBox(t, b));
     if (this.del) out = out.child(this.deleteBox(t, b));
     return out;
+  }
+
+  startAnswer(kind, cx) {
+    this.answering?.state.release();
+    const state = kind === "respond"
+      ? TextareaState.new({ placeholder: "Your answer. It's added as a comment and the bead closes.", rows: 3 })
+      : InputState.new({ placeholder: "Reason (optional): no longer needed, decided elsewhere…" });
+    if (kind === "respond") state.set_auto_grow(3, 10);
+    this.answering = { kind, state };
+    state.focus();
+    cx.notify();
+  }
+
+  answerBox(t, b) {
+    const { kind, state } = this.answering;
+    const box = kind === "respond" ? Textarea.new(state).px(9).py(6) : Input.new(state).h(30).px(9);
+    const done = (_e, cx) => { this.answering.state.release(); this.answering = null; cx.notify(); };
+    return v_flex().gap(6)
+      .child(box.rounded(4).border_1().border_color(t.accent).bg(t.background).text_size(12.5).text_color(t.foreground).font_family("Geist"))
+      .child(h_flex().gap(6).justify_end()
+        .child(this.button(t, "an-cancel", "Cancel", done))
+        .child(this.button(t, "an-go", kind === "respond" ? "Respond and close" : `Dismiss ${b.id}`, (_e, cx) => {
+          const text = state.value().trim();
+          if (kind === "respond" && !text) return;
+          state.release(); this.answering = null;
+          this.act(cx, kind === "respond" ? "Respond" : "Dismiss", (tgt) => bd(kind === "respond"
+            ? ["human", "respond", b.id, "--response", text]
+            : ["human", "dismiss", b.id, ...(text ? ["--reason", text] : [])], tgt, { json: false }));
+        }, { tone: "primary-solid" })));
   }
 
   deleteBox(t, b) {

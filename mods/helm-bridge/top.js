@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, checking, settings } from "herdr";
+import { spaces, agents, theme, run, window, checking, settings, setShared } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, queue } from "./common.js";
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -40,6 +40,11 @@ export class Top {
     const list = agents();
     const working = list.filter((a) => a.status === "working").length;
     const needs = list.filter((a) => a.status === "blocked" || a.status === "done");
+    // Beads labeled "human" wait on the person too. Agents come first when clicked.
+    const humans = q?.human ?? [];
+    const needCount = needs.length + humans.length;
+    const goNeeds = needs.length ? () => run("agent.focus", { terminal: needs[0].address })
+      : humans.length ? () => setShared("helm.bead", { id: humans[0], cwd: q.cwd, on: q.on, at: Date.now() }) : null;
     const stop = (_e, cx) => cx.stop_propagation();
     const winButton = (id, glyph, action, danger) => div().id(id).size(26).rounded(4).flex().items_center().justify_center()
       .font_family(MONO).text_size(14).text_color(t.dim)
@@ -73,9 +78,8 @@ export class Top {
         .child(sep())
         // Agent readouts
         .child(this.readout(t, "r-working", "Working", working, working ? t.working : t.dim))
-        .child(this.readout(t, "r-needs", "Needs you", needs.length, needs.length ? t.blocked : t.dim,
-          needs.length ? () => run("agent.focus", { terminal: needs[0].address }) : null)
-          .when(needs.length > 0, (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1400 })))
+        .child(this.readout(t, "r-needs", "Needs you", needCount, needCount ? t.blocked : t.dim, goNeeds)
+          .when(needCount > 0, (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1400 })))
         .child(sep())
         .child(v_flex().justify_center().px(6).flex_none()
           .child(label(`${DAYS[this.now.getDay()]} ${MONTHS[this.now.getMonth()]} ${pad(this.now.getDate())}`, t.dim, 8.5))
