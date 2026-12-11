@@ -19,7 +19,8 @@ import { HostCreate } from "./hostcreate.js";
 class Issues extends Hosted { constructor(view) { super(view, "issues"); } }
 class Reviews extends Hosted { constructor(view) { super(view, "reviews"); } }
 class ReviewBrief extends HostBrief { constructor(view) { super(view, "reviews"); } }
-const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep, issues: Issues, reviews: Reviews, needs: Needs, jira: JiraView, jirasetup: JiraSetup, overview: Overview, reviewbrief: ReviewBrief, hostcreate: HostCreate };
+class IssueBrief extends HostBrief { constructor(view) { super(view, "issues"); } }
+const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep, issues: Issues, reviews: Reviews, needs: Needs, jira: JiraView, jirasetup: JiraSetup, overview: Overview, reviewbrief: ReviewBrief, issuebrief: IssueBrief, hostcreate: HostCreate };
 
 export default class Helm extends View {
   init(p, cx) {

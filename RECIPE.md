@@ -88,7 +88,18 @@ Propo. Body text in the brief uses Geist.
      DRAFT / APPROVED / READY / CHANGES / CONFLICTS tag, and on issues a ▶
      (Start: dim, accent on hover; ⟳ while the bead is made); under it
      `@author · age`, the branch for reviews, and up to three label chips
-     (`+n` more).
+     (`+n` more). The picked row has a 2 px accent edge.
+   - **Issues** is the issues list (weight 3) over the **issue brief**
+     (weight 2, `issuebrief`, the same view as the PR/MR brief): header ISSUE
+     BRIEF, `#n`, refresh, OPEN. Then OPEN (accent) or CLOSED (green; dim when
+     not planned) and a COMPLETED / NOT PLANNED chip (GitHub), `@author ·
+     opened|closed <age>`; the title with a pencil; the milestone; the labels
+     (× and + LABEL, as in the PR/MR brief); START (▶, makes it a bead and
+     starts an agent, as the row's ▶) and CLOSE or REOPEN; ASSIGNEES (× each,
+     + ME when you aren't one, + ADD); PULL REQUESTS / MERGE REQUESTS linked to
+     it (state dot, `#n`/`!n`, title, CLOSES for one that closes it, else its
+     state; a click shows it in the PR/MR brief); DESCRIPTION (pencil),
+     COMMENTS and a box to add one. Nothing picked: "Nothing selected".
    - **Jira**: `helm-bridge` view `jira`. Header: the Jira icon, JIRA, what
      it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
      default`, mono dim), a ⚙ (setup),
@@ -362,6 +373,22 @@ an add box.
   the repo's folder: from elsewhere glab answers 404), takes the number from
   the URL it prints, selects it in the brief and shows PRs/MRs. A failure
   shows the CLI's line in the dialog.
+- **Issue brief** (hostbrief.js draws, issue.js reads): clicking an issue
+  selects it (shared `helm.issue`); a pick from another repo is dropped when
+  the list loads, and nothing is picked by itself. GitHub: `gh issue view <n>
+  -R … --json` (title, body, state, author, labels, assignees, milestone,
+  comments, dates) and one `gh api graphql` for what gh 2.45's view lacks:
+  `stateReason`, `closedByPullRequestsReferences` (CLOSES) and the timeline's
+  cross-references from this repo's PRs. GitLab: `glab issue view <n> -R … -F
+  json`, then through `glab api` the notes (system notes left out),
+  `related_merge_requests` and `closed_by` (CLOSES); a part that fails leaves
+  its section empty. Start works as the row's ▶, from the body already read.
+  Its changes are the PR/MR brief's (comments, title and description with the
+  same check for someone else's edit, labels, close, reopen), with assignees
+  in place of reviewers (`gh api` `issues/<n>/assignees`, `glab issue update
+  --assignee +name|-name`); GitHub's Close asks Completed or Not planned (`gh
+  issue close --reason "not planned"`). Reloads like the PR/MR brief, while
+  Issues is the shown source.
 - **Merging**: the methods come from `gh repo view --json
   squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge`
   (Squash, Merge commit, Rebase) or GitLab's project (`merge_method` names the
@@ -385,8 +412,9 @@ an add box.
   [--closed|--merged]` with `-O json` (issues) or `-F json` (MRs), `-P 50`.
   Commands run on the space's machine. They load when the folder or filter
   changes, on refresh, and every 90 s while that panel is the one shown and the
-  window is visible. Clicking an issue opens it in this computer's browser
-  (`xdg-open`, `open` or `explorer.exe`). Errors say what to do: no folder,
+  window is visible. Clicking an issue or a PR/MR selects it for the brief
+  under the list, whose OPEN opens it in this computer's browser (`xdg-open`,
+  `open` or `explorer.exe`). Errors say what to do: no folder,
   not a Git repository, no origin remote, an unknown host, `gh`/`glab` not
   found (or not on Herdr's PATH), not signed in to the host (with the exact
   `gh|glab auth login --hostname <host>`, found by `auth status --hostname`
@@ -437,8 +465,9 @@ an add box.
   `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
   `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
   column of `helm-queue` + `helm-brief`; `jira`, `issues`, `reviews`,
-  `sessions`, `changes` blocks; `reviews` column of `helm-reviews` +
-  `helm-review-brief`; `jira`, `issues` and the reviews blocks are
+  `sessions`, `changes` blocks; `issues` column of `helm-issues` +
+  `helm-issue-brief`; `reviews` column of `helm-reviews` +
+  `helm-review-brief`; the jira, issues and reviews blocks are
   `helm-bridge` views).
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
@@ -450,8 +479,9 @@ an add box.
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
   (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
-  `reviewbrief` (hostbrief.js; review.js reads a PR/MR for it and hostcli.js
-  runs every `gh`/`glab` read and change for it),
+  `reviewbrief` and `issuebrief` (hostbrief.js; review.js reads a PR/MR and
+  issue.js an issue for it, and hostcli.js runs every `gh`/`glab` read and
+  change for them),
   `create` (create.js, a 560×600 dialog), `hostcreate` (hostcreate.js, a
   600×620 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
@@ -479,7 +509,7 @@ an add box.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`,
-  `helm.jira.changed`, `helm.review`, `helm.hosted.changed`), `exec`,
+  `helm.jira.changed`, `helm.review`, `helm.issue`, `helm.hosted.changed`), `exec`,
   `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira),
   `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
@@ -493,7 +523,9 @@ an add box.
   `gh label list`, `gh repo view`, `gh pr merge|create`, `gh api` and `glab
   mr view|update|approve|revoke|merge|create` / `glab api` (the PR/MR brief
   and New PR/MR), `git push -u origin <branch>` (New PR/MR, when the branch
-  or some commits aren't on origin), `gh issue list|view` and `glab
+  or some commits aren't on origin), `gh issue view|close|reopen|comment`,
+  `gh api graphql` and `glab issue view|update` / `glab api` (the issue
+  brief), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
@@ -636,6 +668,10 @@ an add box.
   NEW MR; the dialog has the bead's title (with its id) and description,
   pushes the branch (or its unpushed commits) first, and the new PR/MR is
   selected in the brief.
+- Clicking an issue in this repo and in familiar shows its brief with the
+  state, labels, assignees, milestone and comment count the website shows,
+  and the PRs/MRs linked to it; clicking one of those shows it in the PR/MR
+  brief.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

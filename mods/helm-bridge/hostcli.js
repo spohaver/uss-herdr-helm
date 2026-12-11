@@ -104,7 +104,7 @@ export async function current(kind, repo, n, where) {
 // One change. `op` and its value:
 //   comment text · title text · body text · addLabel [names] · removeLabel name ·
 //   addPerson [logins] · removePerson login (reviewers on a PR/MR, assignees on an issue) ·
-//   ready · draft · approve · unapprove (GitLab) · close · reopen ·
+//   ready · draft · approve · unapprove (GitLab) · close · closeNotPlanned (GitHub issues) · reopen ·
 //   merge { method, deleteBranch, sha }: only while the head is still `sha`, merged now
 //   (never queued as auto-merge); with -R gh leaves local branches alone.
 export function write(kind, repo, n, op, v, where) {
@@ -129,6 +129,7 @@ export function write(kind, repo, n, op, v, where) {
       case "draft": return gh("pr", "ready", N, "--undo");
       case "approve": return gh("pr", "review", N, "--approve");
       case "close": return gh(noun, "close", N);
+      case "closeNotPlanned": return gh("issue", "close", N, "--reason", "not planned");
       case "reopen": return gh(noun, "reopen", N);
       case "merge": return gh("pr", "merge", N, `--${v.method}`, ...(v.deleteBranch ? ["--delete-branch"] : []), ...(v.sha ? ["--match-head-commit", v.sha] : []));
     }

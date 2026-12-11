@@ -91,7 +91,7 @@ export function issueDescription(repo, x, body) {
     .filter(Boolean).join("\n\n");
 }
 
-const beadTypeOf = (labels) => (labels.some((l) => /bug/i.test(l)) ? "bug" : labels.some((l) => /feature|enhancement/i.test(l)) ? "feature" : "task");
+export const beadTypeOf = (labels) => (labels.some((l) => /bug/i.test(l)) ? "bug" : labels.some((l) => /feature|enhancement/i.test(l)) ? "feature" : "task");
 
 export class Hosted {
   constructor(view, kind) {
@@ -159,17 +159,18 @@ export class Hosted {
       if (token !== this.token) return;
       this.loading = false;
       this.data = data;
-      if (this.kind === "reviews") this.keepSelection(loc, where, data);
+      this.keepSelection(loc, where, data);
       cx.notify();
     });
   }
 
-  // The brief below shows shared helm.review. A pick from another repo is dropped; with
-  // none, the PR/MR for the checked-out branch is picked, so a bead's worktree shows its own.
+  // The brief below shows shared helm.review (helm.issue for Issues). A pick from another
+  // repo is dropped; with no PR/MR picked, the one for the checked-out branch is, so a
+  // bead's worktree shows its own.
   keepSelection(loc, where, data) {
-    const sel = shared("helm.review"), repo = where.repo;
-    if (sel && (!repo || sel.host !== repo.host || sel.path !== repo.path)) setShared("helm.review", null);
-    if (!repo || !data?.items || (sel && sel.host === repo.host && sel.path === repo.path)) return;
+    const key = this.kind === "reviews" ? "helm.review" : "helm.issue", sel = shared(key), repo = where.repo;
+    if (sel && (!repo || sel.host !== repo.host || sel.path !== repo.path)) setShared(key, null);
+    if (this.kind !== "reviews" || !repo || !data?.items || (sel && sel.host === repo.host && sel.path === repo.path)) return;
     const mine = where.branch && data.items.find((x) => x.branch === where.branch);
     if (mine) this.select(mine, repo, loc);
   }
@@ -182,7 +183,7 @@ export class Hosted {
   }
 
   select(x, repo, loc = location()) {
-    setShared("helm.review", { kind: repo.kind, host: repo.host, path: repo.path, n: x.n, cwd: loc.cwd, on: loc.on ?? null, at: Date.now() });
+    setShared(this.kind === "reviews" ? "helm.review" : "helm.issue", { kind: repo.kind, host: repo.host, path: repo.path, n: x.n, cwd: loc.cwd, on: loc.on ?? null, at: Date.now() });
   }
 
   async resolve({ cwd, on }) {
@@ -244,12 +245,12 @@ export class Hosted {
       : x.review === "approved" || x.review === "ready" ? (x.review === "ready" ? "READY" : "APPROVED")
       : x.review === "changes" ? "CHANGES" : x.review === "conflicts" ? "CONFLICTS" : null;
     const tagColor = tag === "APPROVED" || tag === "READY" ? t.done : tag === "CHANGES" || tag === "CONFLICTS" ? t.blocked : t.dim;
-    const sel = this.kind === "reviews" ? shared("helm.review") : null;
+    const sel = shared(this.kind === "reviews" ? "helm.review" : "helm.issue");
     const picked = sel?.n === x.n && sel.host === repo.host && sel.path === repo.path;
     return v_flex().id(`h-${x.n}`).px(12).py(6).gap(3).flex_none().hover((s) => s.bg(t.hover)).cursor_pointer()
       .border_l(2).border_color(picked ? t.accent : "#00000000").when(picked, (el) => el.bg(t.selected))
-      // Issues open in the browser; a PR/MR shows in the brief below (which has Open).
-      .on_click(() => (this.kind === "reviews" ? this.select(x, repo) : openLink(x.url)))
+      // It shows in the brief below (which has Open).
+      .on_click(() => this.select(x, repo))
       .child(h_flex().gap(8).items_center().min_w(0)
         .child(div().size(6).rounded(3).flex_none().border(1).border_color(stateColor).bg(x.state === "open" ? "#00000000" : stateColor))
         .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(n))

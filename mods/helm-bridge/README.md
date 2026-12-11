@@ -18,8 +18,9 @@ block and picks the view with `props.view`.
 | `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review and worktree sweep |
 | `brief` | Beads, bottom | The selected bead, with everything to change it: fields, priority, assignee, claim, close, comments, delete, and Respond / Dismiss for beads labeled `human` |
 | `jira` | Jira | The focused repo's Jira project, else the default every other space uses (your open issues until you choose one). ▶ makes an issue a bead and starts an agent on it |
-| `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking a PR/MR shows it in the brief |
+| `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking one shows it in the brief under the list |
 | `reviewbrief` | PRs/MRs, bottom | The PR/MR brief: state, review, checks or pipeline jobs, merge readiness, description, comments, files, and the bead it's for, with comment, edit, ready/draft, labels, reviewers, approve, close, reopen and merge |
+| `issuebrief` | Issues, bottom | The issue brief: state, labels, milestone, assignees, the PRs/MRs linked to it, description and comments, with Start, close and reopen |
 | `create` | Dialog | New bead |
 | `hostcreate` | Dialog, from PRs/MRs' + | New PR/MR for the checked-out branch, filled from its bead, pushing it first if needed |
 | `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, and what to show for this repo or every space |
@@ -43,7 +44,7 @@ block and picks the view with `props.view`.
 | `sprint.js`, `overview.js` | The top bar's Jira lanes (board, active sprint, your issues per column) and the overview of every space |
 | `jira.js`, `jiraview.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, and its setup dialog |
 | `hosted.js` | The Issues and PRs/MRs panels |
-| `review.js`, `hostbrief.js` | Reads one PR/MR into one shape for both hosts, and the brief that draws it and its controls |
+| `review.js`, `issue.js`, `hostbrief.js` | Read one PR/MR or issue into one shape for both hosts, and the brief that draws either with its controls |
 | `hostcli.js` | Runs `gh` and `glab` for the briefs: every change, who you are, the repo's labels, merge methods and default branch |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
 | `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would |

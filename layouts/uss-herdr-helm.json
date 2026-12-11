@@ -456,13 +456,42 @@
                 },
                 {
                   "id": "issues",
-                  "type": "block",
-                  "content": {
-                    "mod": "helm-bridge",
-                    "props": {
-                      "view": "issues"
+                  "type": "column",
+                  "divider": {
+                    "width": 1,
+                    "color": "border",
+                    "hover": "accent"
+                  },
+                  "children": [
+                    {
+                      "id": "helm-issues",
+                      "type": "block",
+                      "size": {
+                        "weight": 3
+                      },
+                      "min": 120,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "issues"
+                        }
+                      }
+                    },
+                    {
+                      "id": "helm-issue-brief",
+                      "type": "block",
+                      "size": {
+                        "weight": 2
+                      },
+                      "min": 100,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "issuebrief"
+                        }
+                      }
                     }
-                  }
+                  ]
                 },
                 {
                   "id": "reviews",

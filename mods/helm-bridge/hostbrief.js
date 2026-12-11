@@ -1,16 +1,19 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { theme, shared, setShared, run, window, checking, layout, exec } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, parseOrigin } from "./common.js";
+import { theme, shared, setShared, run, window, checking, layout, exec, notify } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, parseOrigin, importBead, engageBead } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { loadReview, beadCandidates } from "./review.js";
 import { write, current, whoami, repoLabels, mergeOptions, hostChanged } from "./hostcli.js";
-import { find } from "./hosted.js";
+import { find, issueRef, issueDescription, beadTypeOf } from "./hosted.js";
+import { loadIssue } from "./issue.js";
 
-// The brief under the PRs/MRs list: the pull or merge request picked there (shared
-// helm.review = { kind, host, path, n, cwd, on, at }), read and changed through gh or glab
-// (hostcli.js). State, review, checks, merge readiness, labels, reviewers, description,
-// comments, files and the bead it's for, with the actions beside them. Reloads on a new
+// The brief under the PRs/MRs list, and the one under Issues: the pull/merge request or
+// issue picked there (shared helm.review or helm.issue = { kind, host, path, n, cwd, on, at }),
+// read and changed through gh or glab (hostcli.js). For a PR/MR: state, review, checks,
+// merge readiness, labels, reviewers, description, comments, files and the bead it's for;
+// for an issue: state, labels, milestone, assignees, linked PRs/MRs, description and
+// comments. The actions sit beside them. Reloads on a new
 // pick, after each change, on refresh, and every POLL_MS while shown and nothing is being typed.
 
 const POLL_MS = 60000;
@@ -37,6 +40,7 @@ const REVIEWER = { approved: ["Approved", "done"], changes: ["Changes requested"
 // What differs between the lists this brief serves.
 const KINDS = {
   reviews: { key: "helm.review", stack: "reviews", load: loadReview, word: (host) => (host === "gitlab" ? "MR" : "PR"), people: "Reviewers" },
+  issues: { key: "helm.issue", stack: "issues", load: loadIssue, word: () => "Issue", people: "Assignees" },
 };
 
 export class HostBrief {
@@ -372,8 +376,26 @@ export class HostBrief {
         .child(this.button(t, "rb-add-go", "Add", (_e, cx) => this.addTyped(cx), { tone: "primary-solid" })));
   }
 
-  // The changes that fit where it stands: draft or ready, approve, close or reopen.
-  actions(t, r, word) {
+  // The red box with the CLI's own line, under the actions.
+  failedBox(t) {
+    return h_flex().p(8).gap(8).items_start().rounded(4).border_1().border_color(t.blocked)
+      .child(div().font_family(MONO).text_size(12).text_color(t.blocked).child(GLYPH.alert))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(label(`${this.failed.what} failed`, t.blocked, 10))
+        .child(div().font_family(MONO).text_size(11).text_color(t.muted).child(this.failed.line)))
+      .child(div().id("rb-failed-x").size(16).rounded(3).flex().items_center().justify_center().font_family(MONO).text_size(11).text_color(t.dim)
+        .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.failed = null; cx.notify(); }).child(GLYPH.close));
+  }
+
+  closeBox(t, r, text, choices) {
+    return h_flex().p(8).gap(6).items_center().flex_wrap().rounded(4).border_1().border_color(t.blocked)
+      .child(div().flex_1().min_w(120).text_size(12).text_color(t.muted).font_family("Geist").child(text))
+      .child(this.button(t, "rb-close-no", "Cancel", (_e, cx) => { this.confirm = null; cx.notify(); }))
+      .children(choices.map(([id, name, op], i) => this.button(t, id, name, (_e, cx) => { this.confirm = null; this.change(cx, "Close", op); }, { tone: i === 0 ? "danger-solid" : "danger" })));
+  }
+
+  // The changes that fit where it stands: draft or ready, approve, merge, close or reopen.
+  actions(t, r) {
     const host = this.sel()?.kind, open = r.state === "open", mine = Boolean(this.me) && this.me === r.author;
     const approvedByMe = host === "gitlab" ? r.approval?.mine : r.reviewers.some((x) => x.name === this.me && x.state === "approved");
     const canApprove = host === "gitlab" ? r.approval?.can !== false : !mine;
@@ -388,32 +410,147 @@ export class HostBrief {
       .when(r.state === "closed", (el) => el.child(this.button(t, "rb-reopen", "Reopen", (_e, cx) => this.change(cx, "Reopen", "reopen"), { tone: "primary", glyph: GLYPH.refresh })));
     let out = v_flex().gap(8).child(row);
     if (this.merging) out = out.child(this.mergeBox(t, r));
-    if (this.confirm === "close" && open) out = out.child(h_flex().p(8).gap(6).items_center().rounded(4).border_1().border_color(t.blocked)
-      .child(div().flex_1().text_size(12).text_color(t.muted).font_family("Geist").child(`Close ${r.ref} without merging? It can be reopened.`))
-      .child(this.button(t, "rb-close-no", "Cancel", (_e, cx) => { this.confirm = null; cx.notify(); }))
-      .child(this.button(t, "rb-close-go", `Close ${r.ref}`, (_e, cx) => { this.confirm = null; this.change(cx, "Close", "close"); }, { tone: "danger-solid" })));
-    if (this.failed) out = out.child(h_flex().p(8).gap(8).items_start().rounded(4).border_1().border_color(t.blocked)
-      .child(div().font_family(MONO).text_size(12).text_color(t.blocked).child(GLYPH.alert))
-      .child(v_flex().flex_1().min_w(0).gap(2)
-        .child(label(`${this.failed.what} failed`, t.blocked, 10))
-        .child(div().font_family(MONO).text_size(11).text_color(t.muted).child(this.failed.line)))
-      .child(div().id("rb-failed-x").size(16).rounded(3).flex().items_center().justify_center().font_family(MONO).text_size(11).text_color(t.dim)
-        .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.failed = null; cx.notify(); }).child(GLYPH.close)));
+    if (this.confirm === "close" && open) out = out.child(this.closeBox(t, r, `Close ${r.ref} without merging? It can be reopened.`, [["rb-close-go", `Close ${r.ref}`, "close"]]));
+    if (this.failed) out = out.child(this.failedBox(t));
     return out;
   }
 
-  body(t, r, word) {
+  // An issue's: start an agent on it, close (GitHub asks completed or not planned) or reopen.
+  issueActions(t, r) {
+    const open = r.state === "open", gh = this.sel()?.kind === "github";
+    const row = h_flex().gap(6).flex_wrap()
+      .when(open, (el) => el.child(this.button(t, "rb-start", this.busy === "Start" ? "Starting…" : "Start", (_e, cx) => this.start(cx), { tone: "primary", glyph: GLYPH.engage })))
+      .child(div().flex_1())
+      .when(open, (el) => el.child(this.button(t, "rb-close", "Close", (_e, cx) => { this.confirm = this.confirm === "close" ? null : "close"; cx.notify(); }, { tone: "danger" })))
+      .when(!open, (el) => el.child(this.button(t, "rb-reopen", "Reopen", (_e, cx) => this.change(cx, "Reopen", "reopen"), { tone: "primary", glyph: GLYPH.refresh })));
+    let out = v_flex().gap(8).child(row);
+    if (this.confirm === "close" && open) out = out.child(this.closeBox(t, r, `Close ${r.ref}? It can be reopened.`,
+      gh ? [["rb-close-go", "Completed", "close"], ["rb-close-np", "Not planned", "closeNotPlanned"]] : [["rb-close-go", `Close ${r.ref}`, "close"]]));
+    if (this.failed) out = out.child(this.failedBox(t));
+    return out;
+  }
+
+  // ▶ on an issue, as the list's: it as a bead here (reused while open), then the queue engages it.
+  start(cx) {
+    const sel = this.sel(), r = this.data;
+    if (!sel || !r) return;
+    const repo = this.repo(sel), loc = this.where(sel);
+    this.act(cx, "Start", async () => {
+      const { bead, made } = await importBead(loc, {
+        ref: issueRef(repo, r.n, r.url), title: r.title, type: beadTypeOf(r.labels),
+        description: issueDescription(repo, { n: r.n, url: r.url }, r.body),
+      });
+      if (made) notify({ title: `${bead.id} made from #${r.n}`, level: "success", timeout: 4000 });
+      engageBead(bead);
+      return "keep";
+    });
+  }
+
+  titleBlock(t, r) {
+    return this.edit?.field === "title" ? this.editor(t)
+      : h_flex().gap(6).items_start()
+        .child(div().flex_1().min_w(0).text_size(15).line_height("21px").font_weight(500).text_color(t.foreground).child(r.title))
+        .child(this.pencil(t, "rb-ed-title", "Edit the title", (_e, cx) => this.startEdit("title", cx)));
+  }
+
+  labelsRow(t, r) {
+    return v_flex().gap(6)
+      .child(h_flex().gap(4).items_center().flex_wrap()
+        .children(r.labels.map((l, i) => this.tag(t, `rb-l-${i}`, l, (_e, cx) => this.change(cx, "Label", "removeLabel", l), `Take off ${l}`)))
+        .when(this.adding?.what !== "label", (el) => el.child(this.plus(t, "rb-l-add", "LABEL", (_e, cx) => this.startAdd("label", cx)))))
+      .when(this.adding?.what === "label", (el) => el.child(this.addBox(t, r)));
+  }
+
+  // Reviewers or assignees: [{ name, state? }], each with an × when `removable`.
+  peopleBlock(t, r, people, removable, empty) {
+    const open = r.state === "open", word = this.spec.people;
+    const mine = this.me && this.kind === "issues" && !people.some((x) => x.name === this.me);
+    return v_flex().gap(4)
+      .child(this.heading(t, word, null, null, false, this.adding?.what === "person" ? null : h_flex().gap(4)
+        .when(Boolean(mine), (el) => el.child(this.plus(t, "rb-p-me", "ME", (_e, cx) => this.change(cx, "Assign", "addPerson", [this.me]))))
+        .when(open || this.kind === "issues", (el) => el.child(this.plus(t, "rb-p-add", "ADD", (_e, cx) => this.startAdd("person", cx))))))
+      .when(this.adding?.what === "person", (el) => el.child(this.addBox(t, r)))
+      .when(!people.length && this.adding?.what !== "person", (el) => el.child(div().text_size(12).text_color(t.dim).child(empty)))
+      .children(people.map((x, i) => h_flex().id(`rb-r-${i}`).gap(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11.5).text_color(t.muted).child(`@${x.name}`))
+        .when(Boolean(x.state), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t[REVIEWER[x.state]?.[1] ?? "dim"]).child((REVIEWER[x.state]?.[0] ?? x.state).toUpperCase())))
+        .when(removable(x), (el) => el.child(div().id(`rb-r-${i}-x`).size(16).rounded(3).flex().items_center().justify_center()
+          .font_family(MONO).text_size(10.5).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.blocked))
+          .tooltip(`Remove @${x.name}`).on_click((_e, cx) => this.change(cx, word.slice(0, -1), "removePerson", x.name)).child(GLYPH.close)))));
+  }
+
+  descBlock(t, r) {
+    const text = r.body.trim().length > BODY_MAX ? `${r.body.trim().slice(0, BODY_MAX)}…` : r.body.trim();
+    const editing = this.edit?.field === "body";
+    return v_flex().gap(5)
+      .child(this.heading(t, "Description", null, "rb-h-desc", false,
+        editing ? null : this.pencil(t, "rb-ed-body", "Edit the description", (_e, cx) => { this.open["rb-h-desc"] = true; this.startEdit("body", cx); })))
+      .when(editing, (e2) => e2.child(this.editor(t)))
+      .when(!editing && this.isOpen("rb-h-desc"), (e2) => e2.child(text
+        ? div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist").child(text)
+        : div().text_size(12).text_color(t.dim).child("No description")));
+  }
+
+  commentsBlock(t, r) {
+    return v_flex().gap(8)
+      .child(this.heading(t, "Comments", String(r.comments.length), "rb-h-comments"))
+      .when(this.isOpen("rb-h-comments"), (el) => el
+        .when(!r.comments.length, (e2) => e2.child(div().text_size(12).text_color(t.dim).child("No comments")))
+        .children(r.comments.map((c, i) => v_flex().id(`rb-cm-${i}`).gap(3)
+          .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@${c.author} · ${ago(c.at)}`))
+          .child(div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist")
+            .child(c.body.length > 2000 ? `${c.body.slice(0, 2000)}…` : c.body)))))
+      .child(Textarea.new(this.comment).px(9).py(6).rounded(4).border_1().border_color(t.input).bg(t.background)
+        .text_size(12.5).text_color(t.foreground).font_family("Geist"))
+      .child(h_flex().justify_end().child(this.button(t, "rb-cm-add", this.busy === "Comment" ? "Posting…" : "Comment", (_e, cx) => this.postComment(cx), { tone: "primary", glyph: GLYPH.comment })));
+  }
+
+  // A linked PR/MR shows in the PRs/MRs brief.
+  showReview(x) {
+    const sel = this.sel();
+    setShared("helm.review", { kind: sel.kind, host: sel.host, path: sel.path, n: x.n, cwd: sel.cwd, on: sel.on ?? null, at: Date.now() });
+    run("layout.select", { stack: "helm-work", child: "reviews" });
+  }
+
+  issueBody(t, r) {
+    const stateColor = r.state === "open" ? t.accent : r.reason === "not planned" ? t.dim : t.done;
+    const when = r.state === "closed" ? `closed ${ago(r.closedAt)}` : `opened ${ago(r.created)}`;
+    const word = this.sel()?.kind === "gitlab" ? "Merge requests" : "Pull requests";
+    return v_flex().p(14).gap(14)
+      .child(h_flex().gap(6).items_center().flex_wrap().flex_none()
+        .child(this.chip(t, r.state.toUpperCase(), stateColor, "rb-state"))
+        .when(Boolean(r.reason), (el) => el.child(this.chip(t, r.reason.toUpperCase(), t.dim, "rb-reason")))
+        .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@${r.author} · ${when}`)))
+      .child(this.titleBlock(t, r))
+      .child(v_flex().gap(6)
+        .when(Boolean(r.milestone), (el) => el.child(div().min_w(0).truncate().font_family(MONO).text_size(11).text_color(t.muted).child(`\u{f023b} ${r.milestone}`)))
+        .child(this.labelsRow(t, r)))
+      .child(this.issueActions(t, r))
+      .child(this.peopleBlock(t, r, r.assignees.map((name) => ({ name })), () => true, "Nobody assigned"))
+      .when(r.links.length > 0, (el) => el.child(v_flex().gap(3)
+        .child(this.heading(t, word, String(r.links.length)))
+        .children(r.links.map((x, i) => h_flex().id(`rb-lk-${i}`).gap(8).items_center().px(4).rounded(3)
+          .cursor_pointer().hover((s) => s.bg(t.hover)).tooltip(`Show ${x.ref} in its brief`).on_click(() => this.showReview(x))
+          .child(div().size(6).rounded(3).flex_none().border(1).border_color(x.state === "merged" ? t.done : x.state === "open" ? t.accent : t.dim)
+            .bg(x.state === "open" ? "#00000000" : x.state === "merged" ? t.done : t.dim))
+          .child(div().flex_none().font_family(MONO).text_size(11).text_color(t.dim).child(x.ref))
+          .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(x.state === "open" ? t.foreground : t.muted).child(x.title))
+          .child(div().flex_none().font_family(MONO).text_size(10).text_color(x.closes ? t.done : t.dim).child(x.closes ? "CLOSES" : x.state.toUpperCase()))))))
+      .child(this.descBlock(t, r))
+      .child(this.commentsBlock(t, r));
+  }
+
+  body(t, r) {
+    if (this.kind === "issues") return this.issueBody(t, r);
     const host = this.sel()?.kind;
     const stateColor = r.state === "merged" ? t.done : r.state === "closed" ? t.dim : r.draft ? t.dim : t.accent;
     const reviewChip = r.review === "approved" ? ["APPROVED", t.done] : r.review === "changes" ? ["CHANGES REQUESTED", t.blocked]
       : r.review === "required" ? ["REVIEW REQUIRED", t.dim] : null;
     const failing = r.checks.filter((c) => c.state === "fail").length, passing = r.checks.filter((c) => c.state === "pass").length;
     const when = r.state === "merged" ? `merged ${ago(r.mergedAt)}` : r.state === "closed" ? `closed ${ago(r.closedAt)}` : `opened ${ago(r.created)}`;
-    const text = r.body.trim().length > BODY_MAX ? `${r.body.trim().slice(0, BODY_MAX)}…` : r.body.trim();
     const groups = [];
     for (const c of r.checks) { const g = groups.find((x) => x.name === c.group); if (g) g.items.push(c); else groups.push({ name: c.group, items: [c] }); }
     const open = r.state === "open";
-    const editing = (f) => this.edit?.field === f;
 
     // All checks done and none failed: the list starts folded.
     const quiet = r.checks.length > 0 && !r.checks.some((c) => c.state === "fail" || c.state === "running");
@@ -427,11 +564,7 @@ export class HostBrief {
         .when(Boolean(reviewChip), (el) => el.child(this.chip(t, reviewChip[0], reviewChip[1], "rb-review")))
         .when(Boolean(merge && merge.ok === false && !r.draft), (el) => el.child(this.chip(t, /onflict/.test(merge.text) ? "CONFLICTS" : "BLOCKED", t.blocked, "rb-merge")))
         .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@${r.author} · ${when}`)))
-      // Title, editable
-      .child(editing("title") ? this.editor(t)
-        : h_flex().gap(6).items_start()
-          .child(div().flex_1().min_w(0).text_size(15).line_height("21px").font_weight(500).text_color(t.foreground).child(r.title))
-          .child(this.pencil(t, "rb-ed-title", "Edit the title", (_e, cx) => this.startEdit("title", cx))))
+      .child(this.titleBlock(t, r))
       // Branches, size, labels
       .child(v_flex().gap(6)
         .child(div().min_w(0).truncate().font_family(MONO).text_size(11).text_color(t.muted).child(`${GLYPH.branch} ${r.head} → ${r.base}`))
@@ -439,10 +572,7 @@ export class HostBrief {
           .child(div().font_family(MONO).text_size(11).text_color(r.size.additions ? t.done : t.dim).child(`+${r.size.additions}`))
           .child(div().font_family(MONO).text_size(11).text_color(r.size.deletions ? t.blocked : t.dim).child(`−${r.size.deletions}`))
           .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(`${r.size.files} file${r.size.files === 1 ? "" : "s"}`)))
-        .child(h_flex().gap(4).items_center().flex_wrap()
-          .children(r.labels.map((l, i) => this.tag(t, `rb-l-${i}`, l, (_e, cx) => this.change(cx, "Label", "removeLabel", l), `Take off ${l}`)))
-          .when(!this.adding || this.adding.what !== "label", (el) => el.child(this.plus(t, "rb-l-add", "LABEL", (_e, cx) => this.startAdd("label", cx)))))
-        .when(this.adding?.what === "label", (el) => el.child(this.addBox(t, r))))
+        .child(this.labelsRow(t, r)))
       // The bead it's for
       .when(Boolean(this.bead), (el) => el.child(h_flex().id("rb-bead").gap(8).items_center().px(8).py(5).rounded(4).border(1).border_color(t.border)
         .cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Show the bead in Beads").on_click(() => this.showBead())
@@ -451,7 +581,7 @@ export class HostBrief {
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.bead.status === "closed" ? t.muted : t.foreground).child(this.bead.title ?? ""))
         .when(this.bead.status === "closed", (el) => el.child(div().font_family(MONO).text_size(10).text_color(t.done).child("CLOSED")))))
       // What can be done to it
-      .child(this.actions(t, r, word))
+      .child(this.actions(t, r))
       // Merge readiness (open only)
       .when(Boolean(merge?.text), (el) => el.child(h_flex().gap(8).items_center()
         .child(div().font_family(MONO).text_size(12).text_color(merge.ok === true ? t.done : merge.ok === false && !r.draft ? t.blocked : t.dim)
@@ -468,38 +598,9 @@ export class HostBrief {
               .when(Boolean(c.url), (e3) => e3.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => openLink(c.url)))
               .child(div().w(14).flex_none().font_family(MONO).text_size(11.5).text_color(t[CHECK[c.state]?.tone ?? "dim"]).child(CHECK[c.state]?.glyph ?? ""))
               .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(c.state === "fail" ? t.foreground : t.muted).child(c.name))))))))
-      // Reviewers, with add and remove
-      .child(v_flex().gap(4)
-        .child(this.heading(t, "Reviewers", null, null, false,
-          open && this.adding?.what !== "person" ? this.plus(t, "rb-p-add", "ADD", (_e, cx) => this.startAdd("person", cx)) : null))
-        .when(this.adding?.what === "person", (el) => el.child(this.addBox(t, r)))
-        .when(!r.reviewers.length && this.adding?.what !== "person", (el) => el.child(div().text_size(12).text_color(t.dim).child("None requested")))
-        .children(r.reviewers.map((x, i) => h_flex().id(`rb-r-${i}`).gap(8).items_center()
-          .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11.5).text_color(t.muted).child(`@${x.name}`))
-          .child(div().font_family(MONO).text_size(10.5).text_color(t[REVIEWER[x.state]?.[1] ?? "dim"]).child((REVIEWER[x.state]?.[0] ?? x.state).toUpperCase()))
-          .when(removable(x), (el) => el.child(div().id(`rb-r-${i}-x`).size(16).rounded(3).flex().items_center().justify_center()
-            .font_family(MONO).text_size(10.5).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.blocked))
-            .tooltip(`Remove @${x.name}`).on_click((_e, cx) => this.change(cx, "Reviewer", "removePerson", x.name)).child(GLYPH.close))))))
-      // Description, editable
-      .child(v_flex().gap(5)
-        .child(this.heading(t, "Description", null, "rb-h-desc", false,
-          editing("body") ? null : this.pencil(t, "rb-ed-body", "Edit the description", (_e, cx) => { this.open["rb-h-desc"] = true; this.startEdit("body", cx); })))
-        .when(editing("body"), (e2) => e2.child(this.editor(t)))
-        .when(!editing("body") && this.isOpen("rb-h-desc"), (e2) => e2.child(text
-          ? div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist").child(text)
-          : div().text_size(12).text_color(t.dim).child("No description"))))
-      // Comments, then a box to add one
-      .child(v_flex().gap(8)
-        .child(this.heading(t, "Comments", String(r.comments.length), "rb-h-comments"))
-        .when(this.isOpen("rb-h-comments"), (el) => el
-          .when(!r.comments.length, (e2) => e2.child(div().text_size(12).text_color(t.dim).child("No comments")))
-          .children(r.comments.map((c, i) => v_flex().id(`rb-cm-${i}`).gap(3)
-            .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@${c.author} · ${ago(c.at)}`))
-            .child(div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist")
-              .child(c.body.length > 2000 ? `${c.body.slice(0, 2000)}…` : c.body)))))
-        .child(Textarea.new(this.comment).px(9).py(6).rounded(4).border_1().border_color(t.input).bg(t.background)
-          .text_size(12.5).text_color(t.foreground).font_family("Geist"))
-        .child(h_flex().justify_end().child(this.button(t, "rb-cm-add", this.busy === "Comment" ? "Posting…" : "Comment", (_e, cx) => this.postComment(cx), { tone: "primary", glyph: GLYPH.comment }))))
+      .child(this.peopleBlock(t, r, r.reviewers, removable, "None requested"))
+      .child(this.descBlock(t, r))
+      .child(this.commentsBlock(t, r))
       // Files
       .child(v_flex().gap(3)
         .child(this.heading(t, "Files", String(r.size.files), "rb-h-files"))
@@ -571,7 +672,7 @@ export class HostBrief {
       .child(label(`Couldn't read ${word === "MR" ? "!" : "#"}${sel.n}`, t.blocked, 11))
       .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(this.error));
     else if (!r) body = v_flex();
-    else body = this.body(t, r, word);
+    else body = this.body(t, r);
 
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(head)
