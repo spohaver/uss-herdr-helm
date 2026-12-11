@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { spaces, exec, theme, shared, setShared, window, checking, notify } from "herdr";
-import { LABEL_FONT, MONO, PRIORITY, GLYPH, label, location, beadForTab, bd, bdErrorLine, requestRefresh } from "./common.js";
+import { LABEL_FONT, MONO, PRIORITY, GLYPH, label, location, beadForTab, bd, bdErrorLine, requestRefresh, noteClosed } from "./common.js";
 
 // Text fields the brief shows and edits, in order, with their bd update flag.
 const FIELDS = [
@@ -309,7 +309,7 @@ export class Brief {
           .child(this.button(t, "cl-go", `Close ${b.id}`, (_e, cx) => {
             const reason = this.closing.state.value().trim();
             this.closing.state.release(); this.closing = null;
-            this.act(cx, "Close", (tgt) => bd(["close", b.id, ...(reason ? ["--reason", reason] : [])], tgt, { json: false }));
+            this.act(cx, "Close", async (tgt) => { await bd(["close", b.id, ...(reason ? ["--reason", reason] : [])], tgt, { json: false }); noteClosed(b.id); });
           }, { tone: "primary-solid" }))));
     }
     if (this.answering) out = out.child(this.answerBox(t, b));
@@ -340,9 +340,12 @@ export class Brief {
           const text = state.value().trim();
           if (kind === "respond" && !text) return;
           state.release(); this.answering = null;
-          this.act(cx, kind === "respond" ? "Respond" : "Dismiss", (tgt) => bd(kind === "respond"
-            ? ["human", "respond", b.id, "--response", text]
-            : ["human", "dismiss", b.id, ...(text ? ["--reason", text] : [])], tgt, { json: false }));
+          this.act(cx, kind === "respond" ? "Respond" : "Dismiss", async (tgt) => {
+            await bd(kind === "respond"
+              ? ["human", "respond", b.id, "--response", text]
+              : ["human", "dismiss", b.id, ...(text ? ["--reason", text] : [])], tgt, { json: false });
+            noteClosed(b.id);
+          });
         }, { tone: "primary-solid" })));
   }
 

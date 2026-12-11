@@ -3,7 +3,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
 import { ensureWorktree } from "./worktree.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
-import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed } from "./common.js";
 
 const POLL_MS = 20000;
 const CLOSED_SHOWN = 20; // most recently closed beads in the folded group
@@ -268,6 +268,7 @@ export class Queue {
     cx.spawn(async (cx) => {
       try {
         await runBd(["close", b.id, "--reason", `All ${b.progress.total} child beads closed`], loc, { json: false });
+        noteClosed(b.id);
         notify({ title: `Closed ${b.id}`, level: "success", timeout: 4000 });
       } catch (e) {
         notify({ title: `Couldn't close ${b.id}`, body: String(e?.message ?? e), level: "error" });

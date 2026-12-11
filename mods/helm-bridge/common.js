@@ -37,6 +37,7 @@ export const GLYPH = {
   stale: "\u{f0954}",
   person: "\u{f0004}",
   filter: "\u{f0232}",
+  merge: "\u{f062c}",
 };
 
 // The line of bd's output that explains a failure, skipping its routine warnings.
@@ -73,6 +74,14 @@ export async function openLink(url) {
   const platform = window()?.platform;
   const cmd = platform === "macos" ? "open" : platform === "windows" ? "explorer.exe" : "xdg-open";
   try { await exec(cmd, [url], { timeout: 10000 }); } catch { /* nothing to do: no browser */ }
+}
+
+// The helm's own closes (brief Close, Respond, Dismiss, an epic's ✓): the watcher leaves
+// these out of Needs you, which counts beads closed by agents. Kept for a week, last 100.
+export function noteClosed(id) {
+  const now = Date.now();
+  const kept = (shared("helm.closedHere") ?? []).filter((h) => h.id !== id && now - h.at < 7 * 86400000);
+  setShared("helm.closedHere", [...kept, { id, at: now }].slice(-100));
 }
 
 // Asks every queue copy to reload now (after a write).

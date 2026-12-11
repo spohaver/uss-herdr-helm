@@ -9,8 +9,10 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 
 ## What's on screen
 
-- **Top bar:** ready, in-flight and blocked bead counts; working and needs-you
-  agent counts (click Needs you to jump to that agent); the space, its branch,
+- **Top bar:** ready, in-flight and blocked bead counts; working agents and
+  Needs you: agents waiting on you, beads labeled `human`, and what happened
+  since you last looked (PRs/MRs merged and checks failed on bead branches,
+  beads closed by agents). Click it for the list; the space, its branch,
   the date and a clock. A soft cyan comet sweeps along it while any agent works.
 - **Left:** your spaces (with branch and ahead/behind) and agents by status,
   from Herdr's own sidebar.

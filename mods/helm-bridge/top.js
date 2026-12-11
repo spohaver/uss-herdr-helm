@@ -1,7 +1,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, checking, settings, setShared } from "herdr";
+import { spaces, agents, theme, run, window, checking, settings, openOverlay } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, queue } from "./common.js";
+import { Watcher } from "./watcher.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 // The sweep: segments of the accent at rising then falling strength.
@@ -14,10 +15,11 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export class Top {
-  constructor(view) { this.view = view; this.now = new Date(); }
+  constructor(view) { this.view = view; this.now = new Date(); this.watcher = new Watcher(); }
 
   init(cx) {
     if (checking()) return;
+    this.watcher.init(cx);
     // The clock shows minutes: tick on the minute, not faster.
     cx.timer.every(15000, (cx) => {
       const now = new Date();
@@ -33,18 +35,23 @@ export class Top {
       .child(div().font_family(MONO).text_size(17).line_height("19px").text_color(color).child(pad(value)));
   }
 
-  render() {
+  render(cx) {
     const t = theme(), w = window();
     const space = spaces().find((s) => s.active);
     const q = queue();
     const list = agents();
     const working = list.filter((a) => a.status === "working").length;
     const needs = list.filter((a) => a.status === "blocked" || a.status === "done");
-    // Beads labeled "human" wait on the person too. Agents come first when clicked.
+    // Beads labeled "human" wait on the person too, and so does what the watcher saw
+    // (merged, checks failed, closed by agents) until they open the list.
+    this.watcher.follow(cx);
     const humans = q?.human ?? [];
-    const needCount = needs.length + humans.length;
-    const goNeeds = needs.length ? () => run("agent.focus", { terminal: needs[0].address })
-      : humans.length ? () => setShared("helm.bead", { id: humans[0], cwd: q.cwd, on: q.on, at: Date.now() }) : null;
+    const alerts = this.watcher.alerts();
+    const needCount = needs.length + humans.length + alerts.length;
+    const goNeeds = () => {
+      openOverlay({ mod: "helm-bridge", kind: "popup", width: 400, height: 420, props: { view: "needs", alerts } });
+      this.watcher.acknowledge(alerts);
+    };
     const stop = (_e, cx) => cx.stop_propagation();
     const winButton = (id, glyph, action, danger) => div().id(id).size(26).rounded(4).flex().items_center().justify_center()
       .font_family(MONO).text_size(14).text_color(t.dim)

@@ -90,11 +90,28 @@ an add box.
 
 - **Agent status**: working = the top-bar sweep runs, the WORKING readout and
   the tab dot are accent, the tab dot pulses; blocked or done = NEEDS YOU counts
-  and pulses amber, clicking it focuses the first such agent; idle = dim.
+  and pulses amber; idle = dim.
+- **NEEDS YOU** counts waiting agents, beads labeled `human` (below) and the
+  watcher's alerts for the focused repo (watcher.js, logic in alerts.js):
+  PRs/MRs merged from a bead branch (a branch named like a bead id), failed
+  checks on a bead branch's open PR/MR (GitHub: a failed, timed-out or errored
+  check run or status; GitLab: the newest pipeline on the branch or its MR
+  failed), and beads closed by anything but the helm's own Close, Respond,
+  Dismiss and epic ✓ (they note each close in shared `helm.closedHere`), which
+  in practice means agents. Each alert counts while it is newer than the last
+  time the person opened the list; a repo seen for the first time starts from
+  then (shared `helm.watch.since`, per repo's shared git dir, so worktrees share
+  it and it survives a restart). Clicking NEEDS YOU opens a 400 px popup
+  (needs.js) listing agents (click focuses), beads needing a person (click shows
+  it in the brief) and "Since you last looked" (a PR/MR or failed check opens
+  in the browser, a closed bead shows in the brief); opening it clears the
+  alerts from the count. `bd list --status closed` runs every 30 s and gh/glab
+  every 2 min (`gh pr list` merged and open with `statusCheckRollup`; `glab mr
+  list` merged and open, `glab ci list`), only while the window is visible.
+  When gh or glab is missing or signed out, those alerts are left out silently.
 - **Needs a person**: ready beads labeled `human` (beads' convention, as in
   `bd human list`) leave the ready rows and the READY count for the queue's
-  NEEDS YOU section, and add to the top bar's NEEDS YOU. Clicking that readout
-  focuses a waiting agent first, else shows the first such bead in the brief.
+  NEEDS YOU section, and add to the top bar's NEEDS YOU and its list.
   They have no ▶: the brief's **Respond** takes an answer → `bd human respond
   <id> --response <text>` (comment, then close), **Dismiss** an optional reason
   → `bd human dismiss <id> [--reason]`, and **Agent to research** opens a
@@ -241,7 +258,8 @@ an add box.
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
-  (sources.js), `issues` and `reviews` (hosted.js), `create` (create.js, opened as a 560×600 dialog), `sweep` (sweepview.js, a
+  (sources.js), `issues` and `reviews` (hosted.js), `create` (create.js, opened as a 560×600 dialog), `needs` (needs.js, the
+  Needs you list, a 400×420 popup), `sweep` (sweepview.js, a
   720×620 dialog; its rules are in sweep.js, ported from fleet-sweep). common.js holds
   fonts, Nerd Font glyphs, the `bd` runner, the location helper, origin parsing
   and link opening; worktree.js makes worktrees; hosted.js is the `issues` and
@@ -258,14 +276,16 @@ an add box.
   Mission Control, and the launcher's preferences are kept per panel.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
-  `helm.refresh`), `exec`, `readTextFile`, `openOverlay`, `closeOverlay`,
+  `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`), `exec`, `readTextFile`, `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
   `tab.close`, `tab.rename`, `space.new`, `space.select`, `agent.focus`,
   `layout.select`, `window.*`).
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
   close, reopen, delete), `git` (rev-parse, worktree list/add, show-ref, remote get-url, status, log, reflog,
-  merge-base, ls-files, worktree remove, branch -d/-D), `glab mr list` and
-  `gh pr list` (sweep), `lsof`, `realpath`, `mv`, `mkdir` (sweep), `sh`
+  merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
+  `glab mr list` (sweep, PRs/MRs, the watcher), `gh issue list` and `glab issue
+  list` (Issues), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
+  list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep), `sh`
   (remote `$HOME`), `claude` (Engage).
 - **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
   `mods/helm-bridge/fonts/`.
@@ -334,6 +354,10 @@ an add box.
 - No epic has ▶ Engage. An epic with every child closed closes from its ✓
   after confirming; one with no children opens `<id>-plan` in the current
   checkout, and the brief shows the epic for that tab.
+- In a watched repo, a bead closed from a terminal (`bd close`) adds one to
+  NEEDS YOU within 30 s and is listed under "Since you last looked"; one closed
+  from the brief doesn't. Opening the list takes the alerts off the count. A
+  repo without gh/glab sign-in shows no error, only the other counts.
 - A ready bead labeled `human` shows under NEEDS YOU with no ▶, is left out of
   READY and counted in the top bar's NEEDS YOU; Respond closes it with the
   answer as a comment, as `bd show` reports.
