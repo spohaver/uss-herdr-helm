@@ -223,6 +223,17 @@ an add box.
 - `on_size_change` sizes are window pixels: divide by `settings().zoom` before
   using them as animation distances.
 - Nerd Fonts names Share Tech Mono "ShureTechMono".
+- Herdr started from the desktop menu gets only the desktop session's
+  environment: `exec` doesn't load `~/.zshrc`, `~/.bashrc` or any shell rc.
+  Two tracker traps follow. Node installed with nvm isn't on that PATH, so the
+  Jira, GitHub and GitLab helpers fail (Jira says "Check that Node.js 22 or
+  later is installed" even when it is); put `node` on the session PATH, e.g.
+  `ln -s ~/.nvm/versions/node/<version>/bin/node ~/.local/bin/node`. Credential
+  variables exported in a shell rc never reach the panels; export them in
+  `~/.profile` and log out and back in (restarting Herdr isn't enough). `gh`'s
+  own sign-in lives in the system keyring and is unaffected. Testing with
+  `herdr-app check` from a terminal hides both, since it inherits that
+  terminal's environment.
 - Mission Control labels the local machine "This Mac" on every platform; the
   included copies say "This computer".
 - Not yet built: reopening closed tabs, resuming agents after a restart,

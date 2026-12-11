@@ -79,7 +79,7 @@ All in Settings › Look while the helm is shown.
 |---|---|
 | [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
 | [Claude Code](https://claude.com/claude-code) | Engage and Bead review |
-| `node`, `python3` | The tracker panels' helpers (Jira, GitHub, GitLab; Sessions) |
+| `node` 22+ on the desktop session's PATH, `python3` | The tracker panels' helpers (Jira, GitHub, GitLab; Sessions) |
 | `glab` (GitLab) or `gh` (GitHub), signed in | Worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
 
@@ -90,6 +90,11 @@ scripts/install.sh --dry-run   # what would change
 scripts/install.sh             # install or update (backs up what it replaces)
 scripts/install.sh --uninstall # remove (backs up first)
 ```
+
+Herdr started from the desktop menu doesn't read your shell's rc files. If
+`node` comes from nvm, link it into `~/.local/bin`; export the tracker panels'
+credential variables in `~/.profile`, then log out and back in. See **Watch
+out** in `RECIPE.md`.
 
 Then `ctrl-shift-l` in Herdr, or `herdr-app do layout.switch --name uss-herdr-helm`.
 
