@@ -17,10 +17,10 @@ block and picks the view with `props.view`.
 | `sources` | Top of the right column | The strip that switches the work column: Beads, Jira, Issues, PRs or MRs, Sessions, Changes |
 | `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review and worktree sweep |
 | `brief` | Beads, bottom | The selected bead, with everything to change it: fields, priority, assignee, claim, close, comments, delete, and Respond / Dismiss for beads labeled `human` |
-| `jira` | Jira | The focused repo's Jira project, or your open issues anywhere else. ▶ makes an issue a bead and starts an agent on it |
+| `jira` | Jira | The focused repo's Jira project, else the default every other space uses (your open issues until you choose one). ▶ makes an issue a bead and starts an agent on it |
 | `issues`, `reviews` | Issues, PRs/MRs | The repo's issues and pull or merge requests, from `gh` or `glab` |
 | `create` | Dialog | New bead |
-| `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, project for this repo |
+| `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, and what to show for this repo or every space |
 | `needs` | Popup under NEEDS YOU | What's waiting on you: agents, `human` beads, and what happened since you last looked |
 | `sweep` | Dialog | Worktree sweep: which of the repo's worktrees are finished, and removing them safely |
 
@@ -67,8 +67,9 @@ block and picks the view with `props.view`.
   bindings). The first time it's missing, it is copied once from Mission
   Control's `mission-control/config.json`. The ⚙ in the Jira panel opens
   the setup dialog: site, the names of the two variables (each marked by
-  whether Herdr can see it), a check that signs in, and the project for this
-  repo.
+  whether Herdr can see it), a check that signs in, and what to show: a
+  project, My work or a JQL query, for this repo or as the default for every
+  space without its own (`preferences.jiraDefault`).
   A folder with no binding shows your open issues from the only connection.
 - Shared state other mods can see: `helm.queue` (the counts), `helm.bead` (the
   selected bead), `helm.refresh`, `helm.engage`, `helm.closedHere` and

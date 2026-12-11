@@ -95,8 +95,9 @@ export async function rootsOf({ cwd, on }) {
 }
 
 // { connection, binding, source: "repo" | "default", jql, label } or { none: reason }.
-// A repo's own binding wins; otherwise the only connection (or the one marked default)
-// shows "my work".
+// A repo's own binding wins. Otherwise the default: preferences.jiraDefault =
+// { connectionId?, project? | jql? } (set by setup's "Every space"), else the only
+// connection with "my work" (issues assigned to you, any project).
 export function resolve(settings, { on }, roots) {
   const connections = Object.values(settings.connections ?? {}).filter((c) => c?.kind === "api" && c.site);
   for (const root of roots) {
@@ -104,15 +105,17 @@ export function resolve(settings, { on }, roots) {
     const c = b?.jira && settings.connections?.[b.jira.connectionId];
     if (c?.kind === "api") {
       const jql = b.jira.jql?.trim() || projectJql(b.jira.project);
-      return { connection: c, binding: b, source: "repo", jql, label: b.jira.project || "JQL", root };
+      const label = b.jira.project || (jql === MY_WORK_JQL ? "My work" : "JQL");
+      return { connection: c, binding: b, source: "repo", jql, label, root };
     }
   }
   if (!connections.length) return { none: "noconnection" };
   const marked = settings.preferences?.jiraDefault?.connectionId;
   const c = connections.find((x) => x.id === marked) ?? (connections.length === 1 ? connections[0] : null);
   if (!c) return { none: "ambiguous" };
-  const jql = settings.preferences?.jiraDefault?.jql?.trim() || MY_WORK_JQL;
-  return { connection: c, binding: null, source: "default", jql, label: "My work" };
+  const d = settings.preferences?.jiraDefault ?? {};
+  const jql = d.jql?.trim() || (d.project ? projectJql(d.project) : MY_WORK_JQL);
+  return { connection: c, binding: null, source: "default", jql, label: d.jql?.trim() ? "JQL" : d.project || "My work" };
 }
 
 export const projectJql = (key) => `project = "${String(key).replace(/["\\]/g, "\\$&")}" ORDER BY updated DESC`;

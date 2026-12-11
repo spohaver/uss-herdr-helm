@@ -50,7 +50,8 @@ Propo. Body text in the brief uses Geist.
      DRAFT / APPROVED / READY / CHANGES / CONFLICTS tag; under it `@author ·
      age`, the branch for reviews, and up to three label chips (`+n` more).
    - **Jira**: `helm-bridge` view `jira`. Header: the Jira icon, JIRA, what
-     it shows (`TECHOPS · this repo`, or `My work · all projects`, mono dim),
+     it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
+     default`, mono dim), a ⚙ (setup),
      the count (`+` past 200) and refresh; a search box (keys and titles);
      chips ALL, TO DO, IN PROGRESS, DONE with counts (Jira's status
      categories); the loading hairline. A row: status dot (to do hollow accent,
@@ -198,8 +199,10 @@ an add box.
   (`printenv`, through `exec`) for each request and never stored or shown.
   What a folder shows: a binding on its checkout's top, its main repo's top
   (so a bead's worktree shows its repo's project) or the folder itself (plain
-  folders); else the only connection, or `preferences.jiraDefault`, with
-  `assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC`.
+  folders); else the default, `preferences.jiraDefault` (`{connectionId,
+  project | jql}`, set by setup's Every space), else the only connection with
+  "my work": `assignee = currentUser() AND resolution = Unresolved ORDER BY
+  updated DESC`. Two connections and no default ask which to use.
   Search is `/rest/api/3/search/jql` (50 a page, up to 200), on folder change,
   refresh, and every 2 min while the panel is shown and the window visible.
   With a `cloudId` requests go through `api.atlassian.com/ex/jira/<id>`
@@ -215,7 +218,11 @@ an add box.
   in as …"); on a 401 it reads the site's cloud ID from `/_edge/tenant_info`
   and retries through the gateway, keeping the cloud ID only when that's what
   worked (scoped tokens); 4 the site's projects (`/rest/api/3/project/search`,
-  most recently active first) with a find box, or a JQL query instead.
+  most recently active first) with a find box, MY WORK (issues assigned to
+  you, any project) first, or a JQL query instead; above them THIS REPO or
+  EVERY SPACE. This repo writes a binding; Every space writes
+  `preferences.jiraDefault` and drops this repo's own binding so it follows
+  the default too. The dialog opens on whichever applies here.
   Advanced: profile id, cloud ID override, bearer sign-in. Save writes the
   connection and this repo's binding (keyed by the main checkout's top, so
   worktrees share it; a plain folder by itself) and the panel reloads (shared
@@ -422,8 +429,10 @@ an add box.
   defaulted variables and a project pick with no other field touched; a
   variable Herdr can't see is named beside its field and in the check; a
   scoped token works without typing a cloud ID.
-- Jira shows a bound repo's project and, in an unbound folder, the
-  connection's "my work" issues, with no setup dialog; ▶ on an issue makes
+- Jira shows a bound repo's project ("· this repo") and, in an unbound
+  folder, the default ("My work · default" until one is chosen), with no setup
+  dialog; Every space with a project shows that project in unbound folders
+  while bound repos keep theirs; ▶ on an issue makes
   one bead with external ref `jira-<KEY>` and engages it, and a second ▶ reuses
   that bead.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no

@@ -178,7 +178,8 @@ export class JiraView {
     const all = d?.issues ?? [];
     const matching = text ? all.filter((x) => x.key.toLowerCase().includes(text) || x.title.toLowerCase().includes(text)) : all;
     const shown = this.group === "all" ? matching : matching.filter((x) => x.group === this.group);
-    const where = scope?.source === "repo" ? `${scope.label} · this repo` : scope?.source === "default" ? "My work · all projects" : "";
+    // Which applies here: this repo's own choice, or the default every other space uses.
+    const where = scope?.source === "repo" ? `${scope.label} · this repo` : scope?.source === "default" ? `${scope.label} · default` : "";
 
     const header = v_flex().flex_none()
       .child(h_flex().h(38).px(12).gap(8).items_center()

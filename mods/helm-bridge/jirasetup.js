@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, setShared, checking } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label } from "./common.js";
-import { readSettings, updateSettings, rootsOf, resolve, bindingRoot, bindingKeyOf, normalizeSite, hasVar, validVarName, probe, projects } from "./jira.js";
+import { readSettings, updateSettings, rootsOf, resolve, bindingRoot, bindingKeyOf, normalizeSite, hasVar, validVarName, probe, projects, MY_WORK_JQL } from "./jira.js";
 
 // Jira setup, a dialog from the Jira panel: site, the two variables (each checked for
 // whether Herdr can see it), a check that signs in (finding the cloud ID a scoped token
@@ -11,6 +11,7 @@ import { readSettings, updateSettings, rootsOf, resolve, bindingRoot, bindingKey
 
 const DEFAULT_EMAIL = "JIRA_EMAIL";
 const DEFAULT_TOKEN = "JIRA_TOKEN";
+const MY_WORK = "@mywork";   // the list's first row: issues assigned to you, any project
 
 const idFromSite = (site) => (site?.replace(/^https:\/\//, "").split(".")[0].toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^[^a-z]+/, "") || "jira").slice(0, 60);
 
@@ -20,7 +21,8 @@ export class JiraSetup {
     this.vars = { email: null, token: null };  // true / false / null (unknown or not a name)
     this.check = null;     // { state: "checking" | "ok" | "error", who?, cloudId?, message?, detail? }
     this.list = null;      // the site's projects once checked
-    this.project = null;   // picked key
+    this.project = null;   // picked key, or MY_WORK
+    this.every = false;    // true: the default for every space without its own; false: this repo
     this.advanced = false;
     this.bearer = false;
     this.saving = false;
@@ -66,9 +68,13 @@ export class JiraSetup {
       if (c.auth?.tokenEnv) this.token.set_value(c.auth.tokenEnv);
       this.id.set_value(c.id);
       if (c.cloudId) this.cloud.set_value(c.cloudId);
-      if (scope?.source === "repo") {
-        if (scope.binding.jira.jql) this.jql.set_value(scope.binding.jira.jql);
-        this.project = scope.binding.jira.project ?? null;
+      const chosen = scope?.source === "repo" ? scope.binding.jira : scope?.source === "default" ? value.preferences?.jiraDefault ?? {} : null;
+      this.every = scope?.source === "default";
+      if (chosen) {
+        const jql = chosen.jql?.trim();
+        if (jql === MY_WORK_JQL || (!jql && !chosen.project)) this.project = MY_WORK;
+        else if (jql) this.jql.set_value(jql);
+        else this.project = chosen.project;
       }
     }
     await this.checkVars(cx);
@@ -133,9 +139,17 @@ export class JiraSetup {
       try {
         const loc = { cwd: p.cwd, on: p.on ?? null };
         const root = await bindingRoot(loc);
+        const pick = jql ? { jql } : project === MY_WORK ? {} : { project };
         await updateSettings((s) => {
           s.connections[c.id] = c;
-          s.bindings[bindingKeyOf(loc.on, root)] = { machine: loc.on, repoRoot: root, jira: { connectionId: c.id, ...(jql ? { jql } : { project }) } };
+          const key = bindingKeyOf(loc.on, root);
+          if (this.every) {
+            // The default for every space without its own; this repo follows it too.
+            s.preferences.jiraDefault = { connectionId: c.id, ...pick };
+            delete s.bindings[key];
+          } else {
+            s.bindings[key] = { machine: loc.on, repoRoot: root, jira: { connectionId: c.id, ...(project === MY_WORK && !jql ? { jql: MY_WORK_JQL } : pick) } };
+          }
         });
         setShared("helm.jira.changed", Date.now());
         this.close();
@@ -194,7 +208,8 @@ export class JiraSetup {
     const site = normalizeSite(this.site.value());
     const ck = this.check;
     const find = this.find.value().trim().toLowerCase();
-    const list = (this.list ?? []).filter((x) => !find || x.key.toLowerCase().includes(find) || x.name.toLowerCase().includes(find));
+    const mine = { key: MY_WORK, name: "Issues assigned to you, in any project" };
+    const list = (this.list ? [mine, ...this.list] : []).filter((x) => !find || x.key.toLowerCase().includes(find) || x.name.toLowerCase().includes(find));
     const jql = this.jql.value().trim();
     const ready = ck?.state === "ok" && (this.project || jql);
 
@@ -204,7 +219,13 @@ export class JiraSetup {
       : v_flex().gap(2).child(div().text_size(11.5).text_color(t.blocked).child(ck.message))
         .when(Boolean(ck.detail), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(ck.detail)));
 
+    const scopeButton = (id, text, every) => this.button(t, id, text, (_e, cx) => { this.every = every; cx.notify(); }, { primary: this.every === every });
     const projectBox = v_flex().gap(6)
+      .child(h_flex().gap(6).items_center()
+        .child(scopeButton("js-repo", "This repo", false))
+        .child(scopeButton("js-every", "Every space", true))
+        .child(div().flex_1().min_w(0).text_size(11).text_color(t.dim)
+          .child(this.every ? "Spaces without their own project; this repo follows it too." : "Only this repo and its worktrees.")))
       .child(this.field(t, this.find))
       .child(v_flex().id("js-projects").h(132).rounded(4).border_1().border_color(t.border).overflow_y_scrollbar()
         .children(list.map((x) => {
@@ -213,7 +234,7 @@ export class JiraSetup {
             .bg(on ? t.raised : "#00000000").hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => { this.project = x.key; this.jql.set_value(""); cx.notify(); })
             .child(div().w(14).font_family(MONO).text_size(11).text_color(t.accent).child(on ? GLYPH.check : ""))
-            .child(div().w(84).flex_none().font_family(MONO).text_size(11.5).text_color(t.accent).child(x.key))
+            .child(div().w(84).flex_none().font_family(MONO).text_size(11.5).text_color(t.accent).child(x.key === MY_WORK ? "MY WORK" : x.key))
             .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(x.name));
         }))
         .when(!list.length, (el) => el.child(div().p(9).text_size(11.5).text_color(t.dim)
@@ -248,7 +269,7 @@ export class JiraSetup {
         .child(this.step(t, 3, "Check", h_flex().gap(10).items_center()
           .child(this.button(t, "js-check", ck?.state === "ok" ? "Check again" : "Check", (_e, cx) => this.runCheck(cx), { primary: ck?.state !== "ok", disabled: !site || ck?.state === "checking" }))
           .child(div().flex_1().min_w(0).child(checkLine))))
-        .child(this.step(t, 4, "Project for this repo", projectBox))
+        .child(this.step(t, 4, "What to show", projectBox))
         .child(v_flex().gap(6)
           .child(h_flex().id("js-adv").gap(6).items_center().cursor_pointer().on_click((_e, cx) => { this.advanced = !this.advanced; cx.notify(); })
             .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(this.advanced ? GLYPH.chevronDown : GLYPH.chevronRight))
@@ -256,7 +277,7 @@ export class JiraSetup {
           .when(this.advanced, (el) => el.child(advanced))))
       .child(h_flex().h(52).px(16).gap(8).items_center().flex_none().border_t_1().border_color(t.border)
         .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(this.error ? t.blocked : t.dim)
-          .child(this.error ?? (ready ? `Shows ${jql ? "the query" : this.project} here.` : "")))
+          .child(this.error ?? (ready ? `Shows ${jql ? "the query" : this.project === MY_WORK ? "your issues" : this.project} ${this.every ? "in every space without its own" : "here"}.` : "")))
         .child(this.button(t, "js-cancel", "Cancel", () => this.close()))
         .child(this.button(t, "js-save", this.saving ? "Saving…" : "Save", (_e, cx) => this.save(cx), { primary: true, disabled: !ready || this.saving })));
   }

@@ -23,7 +23,8 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   queue over the bead brief), Jira, Issues, PRs or MRs, previous Sessions and
   Changes. Issues and PRs/MRs follow the repo's origin: GitHub's panels in a
   GitHub repo, GitLab's (self-hosted too) in a GitLab repo. Jira shows the
-  repo's project, or your open issues anywhere else; ▶ on an issue makes it a
+  repo's own project, else a default for every other space (your open issues
+  until you pick one); ▶ on an issue makes it a
   bead and starts an agent on it.
 
 ## Working with beads
@@ -118,7 +119,7 @@ folder on the desktop session's PATH. See **Watch out** in `RECIPE.md`.
 Jira: open the Jira tab and its ⚙ (or Set up Jira). Give the site, the names
 of the variables holding your email and Jira key (`JIRA_EMAIL` and
 `JIRA_TOKEN` by default; each shows whether Herdr can see it), Check, then
-pick the repo's project. Settings live in
+pick a project (or My work) for this repo or for every space. Settings live in
 `~/.config/herdr-app/integrations/jira.json`; a Mission Control install's Jira
 connections are copied in the first time.
 
