@@ -124,6 +124,13 @@ export class JiraView {
       .child(div().font_family(MONO).text_size(10).text_color(t.dim).child(String(n)));
   }
 
+  // A filter row: a one-word label, then its chips.
+  chips(t, name, chips, pb) {
+    return h_flex().px(12).pb(pb).gap(5).items_center()
+      .child(div().w(46).flex_none().font_family(LABEL_FONT()).font_weight(600).text_size(9.5).text_color(t.dim).child(name.toUpperCase()))
+      .children(chips);
+  }
+
   row(t, x) {
     const place = this.data?.sprints ? placeOf(x) : null;
     const color = x.group === "done" ? t.done : x.group === "progress" ? t.working : t.accent;
@@ -199,12 +206,12 @@ export class JiraView {
       .when(Boolean(d?.issues), (el) => el
         .child(h_flex().px(12).pb(6).child(Input.new(this.search).h(26).px(8).rounded(4).border_1().border_color(t.border)
           .bg(t.background).text_size(12).text_color(t.foreground)))
-        .when(sprints, (el2) => el2.child(h_flex().px(12).pb(6).gap(5).children(PLACES.map(([p, name]) =>
+        .when(sprints, (el2) => el2.child(this.chips(t, "Where", PLACES.map(([p, name]) =>
           this.chip(t, `jp-${p}`, name, p === "any" ? matching.length : matching.filter((x) => placeOf(x) === p).length, this.place === p,
-            (_e, cx) => { this.place = p; cx.notify(); })))))
-        .child(h_flex().px(12).pb(8).gap(5).children(GROUPS.map(([g, name]) =>
+            (_e, cx) => { this.place = p; cx.notify(); })), 6)))
+        .child(this.chips(t, "Status", GROUPS.map(([g, name]) =>
           this.chip(t, `jg-${g}`, name, g === "all" ? placed.length : placed.filter((x) => x.group === g).length, this.group === g,
-            (_e, cx) => { this.group = g; cx.notify(); })))))
+            (_e, cx) => { this.group = g; cx.notify(); })), 8)))
       .child(div().relative().h(3).w_full().flex_none().overflow_hidden()
         .child(div().absolute().bottom(0).left(0).right(0).h(1).bg(t.border))
         .when(this.loading, (el) => el.child(div().absolute().top(0).h(3).w(48).rounded(2).bg(t.accent)
