@@ -5,6 +5,8 @@ A [Herdr](https://herdr.dev) layout for running coding agents against a
 helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 (or graphite) bezel.
 
+![USS Herdr · Helm](preview.png)
+
 ## What's on screen
 
 - **Top bar:** ready, in-flight and blocked bead counts; working and needs-you
