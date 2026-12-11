@@ -66,7 +66,8 @@ All in Settings › Look while the helm is shown.
 |---|---|---|
 | Bezel | Pearl, Graphite | Pearl |
 | Work column | On, Off (hides the right column) | On |
-| Jira, GitHub, GitLab, Previous sessions | Show or hide each in the work column | All on |
+| Jira, Previous sessions | Show or hide each in the work column | All on |
+| GitHub, GitLab | Use each host for Issues and PRs/MRs in repos whose origin is on it | All on |
 | Engage in | Fresh worktree, Current checkout | Fresh worktree |
 | Worktree sweep | On, Off | Off |
 | Stale after | 14, 30 or 60 days, Off | 30 days |
@@ -79,8 +80,8 @@ All in Settings › Look while the helm is shown.
 |---|---|
 | [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
 | [Claude Code](https://claude.com/claude-code) | Engage and Bead review |
-| `node` 22+ on the desktop session's PATH, `python3` | The tracker panels' helpers (Jira, GitHub, GitLab; Sessions) |
-| `glab` (GitLab) or `gh` (GitHub), signed in | Worktree sweep: recognizing squash-merged work |
+| `node` 22+ on the desktop session's PATH, `python3` | The Jira and Sessions panels' helpers |
+| `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
 
 ```sh
@@ -122,7 +123,7 @@ Run `herdr-app check ~/.config/herdr-app/mods/helm-bridge` after every change.
 ## License
 
 MIT, see `LICENSE`. Third-party code and fonts, with their licenses, are
-listed in `NOTICE.md`: the tracker panels (`mods/helm-jira`, `helm-github`,
-`helm-gitlab`, `helm-sessions`) are Mission Control's mods (MIT), the
+listed in `NOTICE.md`: the Jira and Sessions panels (`mods/helm-jira`,
+`helm-sessions`) are Mission Control's mods (MIT), the
 worktree sweep is ported from Coordinator's fleet-sweep (MIT), and the fonts
 are under the SIL Open Font License.

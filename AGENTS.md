@@ -14,8 +14,8 @@ panel shows, how it behaves, what it's built from, the traps already hit
 | `layouts/uss-herdr-helm.json` | The layout: panels, options (settings), theme and fonts |
 | `layouts/uss-herdr-helm.svg` | The layout picker's preview art |
 | `themes/uss-herdr-helm.json` | Terminal and chrome colors |
-| `mods/helm-bridge/` | The helm's own mod. One mod, views picked by `props.view`: `top.js`, `tabs.js`, `queue.js`, `brief.js`, `sources.js`, `create.js`, `sweepview.js`. `common.js` holds fonts, glyphs, the `bd` runner and the location helper; `worktree.js` makes worktrees; `sweep.js` holds the worktree sweep rules |
-| `mods/helm-{jira,github,gitlab,sessions}/` | Mission Control's tracker mods, copied in (see below) |
+| `mods/helm-bridge/` | The helm's own mod. One mod, views picked by `props.view`: `top.js`, `tabs.js`, `queue.js`, `brief.js`, `sources.js`, `create.js`, `sweepview.js`, `hosted.js` (Issues and PRs/MRs from `gh`/`glab`). `common.js` holds fonts, glyphs, the `bd` runner, the location helper and origin parsing; `worktree.js` makes worktrees; `sweep.js` holds the worktree sweep rules |
+| `mods/helm-{jira,sessions}/` | Mission Control's Jira and Sessions mods, copied in (see below) |
 | `scripts/install.sh` | Installs into a Herdr app home, backing up whatever it replaces |
 | `scripts/sync-from-herdr.sh` | Copies the live files from the app home back into the repo |
 | `preview.png` | The herdr.dev gallery screenshot |
@@ -41,7 +41,7 @@ have actually looked at. `herdr-app --skill` explains driving the window.
 
 ## Rules
 
-- **Third-party code.** `mods/helm-{jira,github,gitlab,sessions}` are Mission
+- **Third-party code.** `mods/helm-{jira,sessions}` are Mission
   Control's mods (MIT) and `mods/helm-bridge/sweep.js` is ported from
   Coordinator's fleet-sweep (MIT). Change them as little as possible, and list
   every change in `NOTICE.md`.

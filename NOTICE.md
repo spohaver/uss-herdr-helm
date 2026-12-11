@@ -2,11 +2,13 @@
 
 ## Mission Control's tracker mods
 
-`mods/helm-jira`, `mods/helm-github`, `mods/helm-gitlab` and
-`mods/helm-sessions` are Mission Control's `mission-control-jira`,
-`mission-control-github`, `mission-control-gitlab` and
-`mission-control-sessions` mods, by the Mission Control contributors
-(Ciprian Spiridon's project):
+`mods/helm-jira` and `mods/helm-sessions` are Mission Control's
+`mission-control-jira` and `mission-control-sessions` mods, by the Mission
+Control contributors (Ciprian Spiridon's project). Earlier versions also
+included `mission-control-github` and `mission-control-gitlab` as
+`helm-github` and `helm-gitlab`; the helm's own Issues and PRs/MRs views
+(`mods/helm-bridge/hosted.js`, written for the helm, using the `gh` and `glab`
+CLIs) replaced them, and `scripts/install.sh` removes them.
 
 - Project: https://github.com/CiprianSpiridon/herdr-mission-control
 - Original code, at the commit they were copied from:

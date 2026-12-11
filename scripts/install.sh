@@ -26,8 +26,11 @@ fi
 
 # What this package owns inside the app home.
 FILES=(layouts/uss-herdr-helm.json layouts/uss-herdr-helm.svg themes/uss-herdr-helm.json)
-# helm-jira, -github, -gitlab and -sessions are Mission Control's tracker mods (see NOTICE.md).
-MODS=(helm-bridge helm-jira helm-github helm-gitlab helm-sessions)
+# helm-jira and helm-sessions are Mission Control's tracker mods (see NOTICE.md).
+MODS=(helm-bridge helm-jira helm-sessions)
+# Mods earlier versions shipped and this one doesn't: removed on install (backed up first).
+# GitHub and GitLab are helm-bridge's own gh/glab views now.
+RETIRED=(helm-github helm-gitlab)
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$HOME_APP/backup-uss-herdr-helm-$STAMP"
@@ -40,7 +43,7 @@ backup() { # path relative to the app home
 
 if [[ "$MODE" == "uninstall" ]]; then
   for f in "${FILES[@]}"; do backup "$f"; rm -f "$HOME_APP/$f"; done
-  for m in "${MODS[@]}"; do backup "mods/$m"; rm -rf "$HOME_APP/mods/$m"; done
+  for m in "${MODS[@]}" "${RETIRED[@]}"; do backup "mods/$m"; rm -rf "$HOME_APP/mods/$m"; done
   echo "Removed. Backup: $BACKUP"
   echo "Switch layouts with ctrl-shift-l if the helm was showing."
   exit 0
@@ -60,6 +63,13 @@ for m in "${MODS[@]}"; do
   # Replace the mod's own files; Herdr's generated jsconfig.json and .d.ts files stay.
   rsync -a --delete --exclude '*.d.ts' --exclude jsconfig.json "$REPO/mods/$m/" "$HOME_APP/mods/$m/"
   echo "  copied         mods/$m/"
+done
+for m in "${RETIRED[@]}"; do
+  [[ -d "$HOME_APP/mods/$m" ]] || continue
+  backup "mods/$m"
+  if [[ "$MODE" == "dry-run" ]]; then echo "  would remove   mods/$m/ (retired)"; continue; fi
+  rm -rf "$HOME_APP/mods/$m"
+  echo "  removed        mods/$m/ (retired)"
 done
 [[ -d "$BACKUP" ]] && echo "Backup of replaced files: $BACKUP"
 

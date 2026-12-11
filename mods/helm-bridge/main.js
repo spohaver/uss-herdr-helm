@@ -7,9 +7,12 @@ import { Brief } from "./brief.js";
 import { Sources } from "./sources.js";
 import { Create } from "./create.js";
 import { Sweep } from "./sweepview.js";
+import { Hosted } from "./hosted.js";
 
 // One mod, several instruments; the layout picks one per block with props.view.
-const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep };
+class Issues extends Hosted { constructor(view) { super(view, "issues"); } }
+class Reviews extends Hosted { constructor(view) { super(view, "reviews"); } }
+const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep, issues: Issues, reviews: Reviews };
 
 export default class Helm extends View {
   init(p, cx) {

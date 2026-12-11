@@ -457,61 +457,23 @@
                 },
                 {
                   "id": "issues",
-                  "type": "stack",
-                  "active": "issues-github",
-                  "children": [
-                    {
-                      "id": "issues-github",
-                      "type": "block",
-                      "content": {
-                        "mod": "helm-github",
-                        "props": {
-                          "view": "issues",
-                          "hideHeader": true
-                        }
-                      }
-                    },
-                    {
-                      "id": "issues-gitlab",
-                      "type": "block",
-                      "content": {
-                        "mod": "helm-gitlab",
-                        "props": {
-                          "view": "issues",
-                          "hideHeader": true
-                        }
-                      }
+                  "type": "block",
+                  "content": {
+                    "mod": "helm-bridge",
+                    "props": {
+                      "view": "issues"
                     }
-                  ]
+                  }
                 },
                 {
                   "id": "reviews",
-                  "type": "stack",
-                  "active": "reviews-github",
-                  "children": [
-                    {
-                      "id": "reviews-github",
-                      "type": "block",
-                      "content": {
-                        "mod": "helm-github",
-                        "props": {
-                          "view": "pulls",
-                          "hideHeader": true
-                        }
-                      }
-                    },
-                    {
-                      "id": "reviews-gitlab",
-                      "type": "block",
-                      "content": {
-                        "mod": "helm-gitlab",
-                        "props": {
-                          "view": "merges",
-                          "hideHeader": true
-                        }
-                      }
+                  "type": "block",
+                  "content": {
+                    "mod": "helm-bridge",
+                    "props": {
+                      "view": "reviews"
                     }
-                  ]
+                  }
                 },
                 {
                   "id": "sessions",

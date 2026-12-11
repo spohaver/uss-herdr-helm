@@ -1,5 +1,5 @@
 import { div } from "gpui-kit";
-import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec } from "herdr";
+import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec, window } from "herdr";
 
 // Fonts ship in ./fonts and load with the mod. Roddenberry is optional: the person
 // installs it themselves (its license doesn't allow shipping it), and it only replaces
@@ -52,6 +52,26 @@ export async function bd(args, { cwd, on }, { json = true } = {}) {
   if (!json) return r.stdout;
   const out = r.stdout.trim();
   return out ? JSON.parse(out) : null;
+}
+
+// The repo behind an origin URL: { kind: "github" | "gitlab" | null, host, path }.
+// github.com (or GitHub Enterprise hosts with "github" in the name) is GitHub; any host
+// with "gitlab" in it, self-hosted included, is GitLab. Handles https://host/path,
+// ssh://git@host:port/path and git@host:path, with or without ".git".
+export function parseOrigin(url) {
+  const u = String(url ?? "").trim();
+  const m = u.match(/^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i) ?? u.match(/^(?:[^@]+@)?([^:/]+):(.+)$/);
+  if (!m) return { kind: null, host: null, path: null };
+  const host = m[1].toLowerCase(), path = m[2].replace(/\.git\/?$/, "").replace(/\/+$/, "");
+  const kind = host.includes("github") ? "github" : host.includes("gitlab") ? "gitlab" : null;
+  return { kind, host, path };
+}
+
+// Opens a web link in this computer's browser (never on a remote machine).
+export async function openLink(url) {
+  const platform = window()?.platform;
+  const cmd = platform === "macos" ? "open" : platform === "windows" ? "explorer.exe" : "xdg-open";
+  try { await exec(cmd, [url], { timeout: 10000 }); } catch { /* nothing to do: no browser */ }
 }
 
 // Asks every queue copy to reload now (after a write).

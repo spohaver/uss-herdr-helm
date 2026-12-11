@@ -1,11 +1,10 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, layoutOptions, exec, checking } from "herdr";
-import { LABEL_FONT, MONO, location, queue } from "./common.js";
+import { LABEL_FONT, MONO, location, queue, parseOrigin } from "./common.js";
 
-// The right column's work stack ("helm-work"). Issues and Reviews are stacks
-// themselves, with a GitHub and a GitLab child; the strip shows the one that
-// matches the focused repo's origin remote.
+// The right column's work stack ("helm-work"). Issues and Reviews show the focused
+// repo's host (helm-bridge's own gh/glab views); the strip names and marks them for it.
 const SOURCES = [
   { id: "beads", name: "Beads" },
   { id: "jira", name: "Jira", option: "source_jira" },
@@ -25,14 +24,6 @@ function find(node, id) {
   return null;
 }
 
-// github.com (or GitHub Enterprise hosts with "github" in the name) is GitHub;
-// any host with "gitlab" in it, self-hosted included, is GitLab.
-function hostOf(url) {
-  const host = (url.match(/^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)/i) ?? url.match(/^(?:[^@]+@)?([^:/]+):/))?.[1]?.toLowerCase() ?? "";
-  if (host.includes("github")) return "github";
-  if (host.includes("gitlab")) return "gitlab";
-  return null;
-}
 
 export class Sources {
   constructor(view) {
@@ -48,7 +39,7 @@ export class Sources {
     cx.spawn(async (cx) => {
       try {
         const r = await exec("git", ["remote", "get-url", "origin"], { cwd: loc.cwd, on: loc.on, timeout: 5000 });
-        this.hosts.set(key, r.code === 0 ? hostOf(r.stdout.trim()) : null);
+        this.hosts.set(key, r.code === 0 ? parseOrigin(r.stdout).kind : null);
       } catch { this.hosts.set(key, null); }
       cx.notify();
     });
@@ -65,15 +56,6 @@ export class Sources {
     if (host === "github" && !useGithub) host = null;
     if (host === "gitlab" && !useGitlab) host = null;
     host ??= useGithub ? "github" : useGitlab ? "gitlab" : null;
-
-    // Point both hosted stacks at it.
-    if (host) for (const stack of ["issues", "reviews"]) {
-      const want = `${stack}-${host}`;
-      if (find(tree, stack)?.active !== want && this.selected?.[stack] !== want) {
-        this.selected = { ...this.selected, [stack]: want };
-        run("layout.select", { stack, child: want });
-      }
-    }
 
     const shown = SOURCES.filter((s) => (s.hosted ? host !== null : !s.option || opts[s.option] !== false));
     const active = find(tree, "helm-work")?.active ?? "beads";

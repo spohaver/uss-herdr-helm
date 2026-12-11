@@ -41,10 +41,16 @@ Propo. Body text in the brief uses Geist.
    ready count, JIRA, ISSUES, PRS or MRS, SESSIONS, CHANGES; Issues and the
    review tab carry the GitHub or GitLab icon), then a stack:
    - **Beads**: the ready queue (weight 3) over the bead brief (weight 2).
-   - **Issues** and **Reviews**: each a stack of a GitHub and a GitLab child
-     (`helm-github` `issues`/`pulls`, `helm-gitlab` `issues`/`merges`).
-   - Jira (`helm-jira` `panel`), Sessions (`helm-sessions`). These four are
-     Mission Control's mods, included and renamed (see NOTICE.md); all hide
+   - **Issues** and **Reviews**: `helm-bridge` views `issues` and `reviews`,
+     for GitHub and GitLab alike. Header: the host's icon, ISSUES or PULL
+     REQUESTS / MERGE REQUESTS, the repo path (mono, dim), the count (20 px
+     accent, `+` at the 50-item cap) and refresh; filter chips OPEN, CLOSED
+     (and MERGED for reviews); the loading hairline. A row: state dot (open
+     hollow accent, merged green, closed dim), `#n` (`!n` for MRs), title, a
+     DRAFT / APPROVED / READY / CHANGES / CONFLICTS tag; under it `@author ·
+     age`, the branch for reviews, and up to three label chips (`+n` more).
+   - Jira (`helm-jira` `panel`), Sessions (`helm-sessions`). These two are
+     Mission Control's mods, included and renamed (see NOTICE.md); both hide
      their headers. Changes: Herdr's `changes`, bare.
    - Jira doesn't need Git: in a space whose terminals aren't in a Git repo
      (e.g. `~/mystuff`) it binds to the terminal's folder, so its setup asks
@@ -146,6 +152,21 @@ an add box.
   edited. Every write refreshes the queue (shared `helm.refresh`).
 - The source strip runs `layout.select {stack: "helm-work"}`; sources whose
   option is off are hidden.
+- **Issues and PRs/MRs** come from the `gh` and `glab` CLIs, with no setup and
+  no token in the helm. The repo is origin's (`git remote get-url origin`),
+  named explicitly (`gh … -R host/owner/repo`, `glab … -R
+  https://host/path`) so neither CLI guesses from the folder or
+  `GITLAB_HOST`. GitHub: `gh issue list` / `gh pr list --state
+  <filter> --limit 50 --json …`. GitLab: `glab issue list` / `glab mr list
+  [--closed|--merged]` with `-O json` (issues) or `-F json` (MRs), `-P 50`.
+  Commands run on the space's machine. They load when the folder or filter
+  changes, on refresh, and every 90 s while that panel is the one shown and the
+  window is visible. Clicking a row opens it in this computer's browser
+  (`xdg-open`, `open` or `explorer.exe`). Errors say what to do: no folder,
+  not a Git repository, no origin remote, an unknown host, `gh`/`glab` not
+  found (or not on Herdr's PATH), not signed in to the host (with the exact
+  `gh|glab auth login --hostname <host>`, found by `auth status --hostname`
+  after a failed list), rate limited, else the CLI's first line.
 - **GitHub or GitLab**: the strip reads the focused folder's
   `git remote get-url origin` (once per folder). A host containing "github"
   is GitHub, "gitlab" (self-hosted too) is GitLab; it then selects
@@ -190,10 +211,9 @@ an add box.
   (`helm-herdr-spaces` + `helm-herdr-agents`) + `helm-herdr-foot`;
   `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
   `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
-  column of `helm-queue` + `helm-brief`; `jira` block; `issues` stack of
-  `issues-github` + `issues-gitlab`; `reviews` stack of `reviews-github` +
-  `reviews-gitlab`; `sessions`, `changes` blocks). `jira`, `issues-*`,
-  `reviews-*` and `sessions` are `hidden: true` in the file.
+  column of `helm-queue` + `helm-brief`; `jira`, `issues`, `reviews`,
+  `sessions`, `changes` blocks; `issues` and `reviews` are `helm-bridge`
+  views).
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
@@ -203,14 +223,14 @@ an add box.
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
-  (sources.js), `create` (create.js, opened as a 560×600 dialog), `sweep` (sweepview.js, a
+  (sources.js), `issues` and `reviews` (hosted.js), `create` (create.js, opened as a 560×600 dialog), `sweep` (sweepview.js, a
   720×620 dialog; its rules are in sweep.js, ported from fleet-sweep). common.js holds
-  fonts, Nerd Font glyphs, the `bd` runner and the location helper; worktree.js
-  makes worktrees.
+  fonts, Nerd Font glyphs, the `bd` runner, the location helper, origin parsing
+  and link opening; worktree.js makes worktrees; hosted.js is the `issues` and
+  `reviews` views.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
   `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mods
-  `helm-jira` (`view: panel`), `helm-github` (`issues`, `pulls`), `helm-gitlab`
-  (`issues`, `merges`) and `helm-sessions`, all with `hideHeader`. They keep
+  `helm-jira` (`view: panel`) and `helm-sessions`, both with `hideHeader`. They keep
   Mission Control's setup in `<app home>/mission-control/`, so a Mission
   Control install and the helm share tracker connections.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
@@ -293,8 +313,10 @@ an add box.
   space there with a Claude Code tab named `<id>`, and a second Engage goes to
   that tab.
 - The source strip switches the right column between all six sources; in a
-  GitLab repo it shows MRS with GitLab's panels, in a GitHub repo PRS with
-  GitHub's.
+  GitLab repo it shows MRS, in a GitHub repo PRS, each with the host's icon.
+- Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
+  setup dialog; a repo whose origin is on a host nobody signed in to says so
+  with the `auth login --hostname` command; the filter chips change the list.
 - The graphite bezel option turns the frame dark with the corners intact.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
