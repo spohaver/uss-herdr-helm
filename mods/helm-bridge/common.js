@@ -36,6 +36,7 @@ export const GLYPH = {
   review: "\u{f13b8}",
   stale: "\u{f0954}",
   person: "\u{f0004}",
+  filter: "\u{f0232}",
 };
 
 // The line of bd's output that explains a failure, skipping its routine warnings.

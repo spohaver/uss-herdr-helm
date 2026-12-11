@@ -71,7 +71,9 @@ export class Top {
             .when(Boolean(space?.branch), (el) => el.child(div().truncate().font_family(MONO).text_size(11.5).text_color(t.dim)
               .child(`${GLYPH.branch} ${space.branch}`)))))
         .child(div().flex_1())
-        // Bead readouts
+        // Bead readouts (a funnel when the queue's filter narrows them)
+        .when(Boolean(q?.filtered), (el) => el.child(div().id("r-filtered").flex_none().font_family(MONO).text_size(13).text_color(t.accent)
+          .tooltip("Counts follow the queue's filter").child(GLYPH.filter)))
         .child(this.readout(t, "r-ready", "Ready", q?.ready ?? 0, t.accent))
         .child(this.readout(t, "r-flight", "In flight", q?.active ?? 0, t.foreground))
         .child(this.readout(t, "r-blocked", "Blocked", q?.blocked ?? 0, (q?.blocked ?? 0) > 0 ? t.blocked : t.dim))

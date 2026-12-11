@@ -57,8 +57,9 @@ Propo. Body text in the brief uses Geist.
      only for the Jira connection and project. Starting an agent from such an
      issue still needs Git.
 
-**Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a `+`
-(new bead) and a refresh button, over a hairline that shows a 48 px sweep while
+**Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a
+funnel (accent while a filter is set or its panel is open), a `+` (new bead)
+and a refresh button, over a hairline that shows a 48 px sweep while
 `bd` runs. Sections with a label, a rule and a count: NEEDS YOU (amber: ready
 beads labeled `human`, which wait on a person; hollow amber dot and a person
 icon instead of ▶), IN FLIGHT (in-progress
@@ -107,6 +108,18 @@ an add box.
   "No beads database" with the folder and both ways to start one: `bd init`
   (the repo's own database) and `bd init --shared-server` (one Dolt server for
   all repos). The helm doesn't assume either.
+- **Filter** (the funnel): a panel at the top of the list with a search box
+  (ids and titles, any case), then chips for EPICS (titles without the start
+  they all share, with `closed/total`), one row per label group (the part
+  before `:`, e.g. MILESTONE, ROLE; labels without one under LABELS), TYPE and
+  PRIORITY. Label chips show their count among ready and in-flight beads; the
+  label named after the beads' id prefix (on nearly every bead) isn't offered.
+  Picks combine as any-of within a group and all-of across groups. An epic
+  pick loads its children once (`bd list --parent <id> --all --limit 0`).
+  Every section follows the filter; epics hide under a type filter without
+  "epic". With the panel closed, the picks show as chips with an × under the
+  header. Each folder keeps its own filter while Herdr runs. The top bar's
+  counts follow it, with a funnel before READY. No match: "Nothing matches".
 - **Selecting** a row shows it in the brief (shared `helm.bead`), even while a
   tab named after another bead is shown. Switching to a tab named after a bead
   shows that bead instead: whichever happened last wins.
@@ -308,6 +321,11 @@ an add box.
 - Delete is refused for a bead with dependents and works for a leaf.
 - Engaging a bead labeled `role:<name>` in a repo with that project skill
   gives the agent the skill line; without the skill, the plain task.
+- The filter narrows the queue and the top bar's counts: on adventurers-guild
+  milestone m3 + role gameplay-programmer leaves its 6 matching ready beads,
+  adding m2 adds its matches, and the `adventurers-guild` label isn't offered;
+  on familiar, searching "M3" finds its M3 beads; a repo without labels shows
+  no label rows.
 - No epic has ▶ Engage. An epic with every child closed closes from its ✓
   after confirming; one with no children opens `<id>-plan` in the current
   checkout, and the brief shows the epic for that tab.

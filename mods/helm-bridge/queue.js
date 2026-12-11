@@ -1,7 +1,8 @@
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
 import { ensureWorktree } from "./worktree.js";
+import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh } from "./common.js";
 
 const POLL_MS = 20000;
@@ -69,10 +70,19 @@ export class Queue {
     this.showBlocked = false;
     this.showClosed = false;
     this.showEpics = true;
+    this.filters = new Map();   // location key -> filter, kept while Herdr runs
+    this.members = new Map();   // epic id -> Set of its children's ids, for the epic filter
+    this.showFilter = false;
     this.confirmClose = null; // epic id while its Close asks to confirm
   }
 
   init(cx) {
+    // The filter's search box lives as long as the panel.
+    this.search = InputState.new({ placeholder: "Search ids and titles" });
+    this.search.on("change", (_e, cx) => {
+      const text = this.search.value();
+      if (text !== this.filter().text) this.setFilter({ ...this.filter(), text }, cx);
+    });
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
       if (window()?.visible === false) return;
@@ -89,7 +99,7 @@ export class Queue {
       if (token !== this.token) return; // a newer refresh (another folder) won
       this.loading = false;
       this.data = data;
-      this.publish(loc, data);
+      this.publish(loc, data, this.shown(data));
       cx.notify();
     });
   }
@@ -132,14 +142,36 @@ export class Queue {
     }
   }
 
-  // Counts and titles for the top bar, tab strip and brief.
-  publish({ cwd, on }, data) {
+  filter() { return this.filters.get(this.key) ?? emptyFilter(); }
+
+  // The lists as the filter leaves them.
+  shown(data) { return applyFilter(data, this.filter(), this.members); }
+
+  setFilter(f, cx) {
+    this.filters.set(this.key, f);
+    const loc = location();
+    for (const id of f.epics) if (!this.members.has(id)) {
+      this.members.set(id, new Set());
+      cx.spawn(async (cx) => {
+        const kids = await runBd(["list", "--parent", id, "--all", "--limit", "0"], loc).catch(() => []);
+        this.members.set(id, new Set((kids ?? []).map((b) => b.id)));
+        if (this.data && !this.data.error) this.publish(loc, this.data, this.shown(this.data));
+        cx.notify();
+      });
+    }
+    if (this.data && !this.data.error) this.publish(loc, this.data, this.shown(this.data));
+    cx.notify();
+  }
+
+  // Counts (as filtered) and titles (all of them) for the top bar, tab strip and brief.
+  publish({ cwd, on }, data, shown = data) {
     const titles = {};
     for (const list of [data.active, data.human, data.ready, data.epics, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
     const next = {
       cwd, on, error: data.error ?? null,
-      ready: data.ready?.length ?? 0, active: data.active?.length ?? 0, blocked: data.blocked?.length ?? 0,
-      human: (data.human ?? []).map((b) => b.id),
+      ready: shown.ready?.length ?? 0, active: shown.active?.length ?? 0, blocked: shown.blocked?.length ?? 0,
+      human: (shown.human ?? []).map((b) => b.id),
+      filtered: isActive(this.filter()),
       titles,
     };
     const prev = queue();
@@ -321,6 +353,61 @@ export class Queue {
             : (onScreen ? GLYPH.chevronRight : GLYPH.engage))));
   }
 
+  // --- the filter --------------------------------------------------------------
+
+  chip(t, id, text, on, onClick, count) {
+    return h_flex().id(id).h(22).px(7).gap(5).rounded(3).items_center().flex_none()
+      .border_1().border_color(on ? t.accent : t.border).bg(on ? t.raised : "#00000000")
+      .hover((s) => s.bg(t.hover)).on_click(onClick)
+      .child(div().font_family(MONO).text_size(11).text_color(on ? t.foreground : t.muted).child(text))
+      .when(count !== undefined, (el) => el.child(div().font_family(MONO).text_size(10).text_color(on ? t.accent : t.dim).child(String(count))));
+  }
+
+  // The open filter: search, then epics, label groups, types and priorities.
+  filterPanel(t, all, f) {
+    const pick = (list, value) => (_e, cx) => this.setFilter(toggle(this.filter(), list, value), cx);
+    const pool = [...(all.human ?? []), ...(all.active ?? []), ...(all.ready ?? [])];
+    const everything = [...pool, ...(all.blocked ?? []), ...(all.epics ?? [])];
+    const groups = labelGroups(pool, idPrefix(everything));
+    const types = [...new Set(everything.map((b) => b.issue_type).filter(Boolean))].sort();
+    const prios = [...new Set(everything.map((b) => b.priority).filter((p) => p !== undefined))].sort();
+    const row = (name, chips) => v_flex().gap(5)
+      .child(label(name, t.dim, 9.5))
+      .child(h_flex().gap(5).flex_wrap().children(chips));
+    return v_flex().px(12).pt(8).pb(10).gap(10).flex_none().border_b(1).border_color(t.border)
+      .child(h_flex().gap(6).items_center()
+        .child(Input.new(this.search).flex_1().h(28).px(8).rounded(4).border_1().border_color(t.input).bg(t.background)
+          .text_size(12).text_color(t.foreground).font_family("Geist"))
+        .when(isActive(f), (el) => el.child(div().id("f-clear").px(8).h(28).rounded(4).flex().items_center()
+          .font_family(LABEL_FONT()).font_weight(600).text_size(10).text_color(t.muted).hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => { this.search.set_value(""); this.setFilter(emptyFilter(), cx); }).child("CLEAR"))))
+      .when((all.epics ?? []).length > 0, (el) => el.child(row("Epics", all.epics.map((e, i, list) => [e, shortTitles(list)[i]]).map(([e, name]) =>
+        this.chip(t, `fe-${e.id}`, name.length > 28 ? `${name.slice(0, 27)}…` : name, f.epics.includes(e.id), pick("epics", e.id),
+          e.progress.total ? `${e.progress.closed}/${e.progress.total}` : undefined)))))
+      .children(groups.map((g) => row(g.key === "other" ? "Labels" : g.key, g.values.map((v) =>
+        this.chip(t, `fl-${v.label}`, v.value, f.labels.includes(v.label), pick("labels", v.label), v.count)))))
+      .when(types.length > 1, (el) => el.child(row("Type", types.map((ty) =>
+        this.chip(t, `ft-${ty}`, ty, f.types.includes(ty), pick("types", ty))))))
+      .when(prios.length > 1, (el) => el.child(row("Priority", prios.map((p) =>
+        this.chip(t, `fp-${p}`, `P${p}`, f.prios.includes(p), pick("prios", p))))));
+  }
+
+  // With the panel closed: what the filter holds, each with an x to drop it.
+  filterChips(t, f) {
+    const drop = (next) => (_e, cx) => { if (next.text !== f.text) this.search?.set_value(next.text); this.setFilter(next, cx); };
+    const x = (id, text, next) => h_flex().id(id).h(22).pl(7).pr(4).gap(4).rounded(3).items_center().flex_none()
+      .border_1().border_color(t.accent).bg(t.raised).hover((s) => s.bg(t.hover)).on_click(drop(next))
+      .child(div().font_family(MONO).text_size(11).text_color(t.foreground).child(text))
+      .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(GLYPH.close));
+    const titles = queue()?.titles ?? {};
+    return h_flex().px(12).py(6).gap(5).flex_wrap().flex_none().border_b(1).border_color(t.border)
+      .when(Boolean(f.text.trim()), (el) => el.child(x("fx-text", `"${f.text.trim()}"`, { ...f, text: "" })))
+      .children(f.epics.map((e) => x(`fx-e-${e}`, titles[e] ? (titles[e].length > 24 ? `${titles[e].slice(0, 23)}…` : titles[e]) : e, toggle(f, "epics", e))))
+      .children(f.labels.map((l) => x(`fx-l-${l}`, l, toggle(f, "labels", l))))
+      .children(f.types.map((ty) => x(`fx-t-${ty}`, ty, toggle(f, "types", ty))))
+      .children(f.prios.map((p) => x(`fx-p-${p}`, `P${p}`, toggle(f, "prios", p))));
+  }
+
   section(t, title, count, color, extra, onClick) {
     return h_flex().h(26).px(12).mt(6).gap(8).items_center().flex_none()
       .when(Boolean(onClick), (el) => el.id(`sec-${title}`).cursor_pointer().on_click(onClick))
@@ -352,7 +439,13 @@ export class Queue {
     const t = theme();
     const loc = location(), key = JSON.stringify(loc);
     const asked = shared("helm.refresh") ?? 0;
-    if (key !== this.key || asked !== this.asked) { this.key = key; this.asked = asked; this.refresh(cx); }
+    if (key !== this.key || asked !== this.asked) {
+      const moved = key !== this.key;
+      this.key = key; this.asked = asked; this.refresh(cx);
+      // Each folder keeps its own filter: show its search text (outside render).
+      const want = this.filter().text;
+      if (moved && this.search && this.search.value() !== want) cx.spawn(async () => this.search.set_value(want));
+    }
     // The brief asks for an agent (its "Agent to research" button): { id, title, research, at }.
     const ask = shared("helm.engage");
     if (ask?.at && ask.at !== this.engageAt) {
@@ -367,13 +460,19 @@ export class Queue {
     // Beads with a tab named after them, in any space.
     const onScreen = new Set(spaces().flatMap((s) => s.tabs.filter((x) => x.named).map((x) => x.name)));
     const selectedId = shared("helm.bead")?.id ?? null;
-    const d = this.data;
+    const all = this.data, f = this.filter(), filtering = isActive(f);
+    const d = all && !all.error ? this.shown(all) : all;
 
     const header = v_flex().flex_none()
       .child(h_flex().h(38).px(12).gap(8).items_center()
         .child(label("Ready queue", t.muted, 11))
         .child(div().flex_1())
         .child(div().font_family(MONO).text_size(20).text_color(t.accent).child(String(d?.ready?.length ?? 0).padStart(2, "0")))
+        .when(Boolean(all && !all.error), (el) => el.child(div().id("q-filter").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(filtering || this.showFilter ? t.accent : t.dim)
+          .bg(this.showFilter ? t.raised : "#00000000").hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Filter the queue").on_click((_e, cx) => { this.showFilter = !this.showFilter; if (this.showFilter) this.search?.focus(); cx.notify(); })
+          .child(GLYPH.filter)))
         .child(div().id("q-new").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(14).text_color(t.dim).hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
           .on_click(() => {
@@ -421,7 +520,9 @@ export class Queue {
         groups.push(this.section(t, PRIORITY[p], items.length, p <= 1 ? t.foreground : t.muted));
         for (const b of items) groups.push(this.row(t, b, "ready", onScreen.has(b.id), selectedId));
       }
-      if (!d.active.length && !d.ready.length && !d.human?.length) groups.push(this.empty(t, "Queue clear", "No ready work here."));
+      if (!d.active.length && !d.ready.length && !d.human?.length) groups.push(filtering
+        ? this.empty(t, "Nothing matches", "No ready bead here matches the filter.")
+        : this.empty(t, "Queue clear", "No ready work here."));
       if (d.epics?.length) {
         const flipepics = (_e, cx) => { this.showEpics = !this.showEpics; cx.notify(); };
         const toggle = div().font_family(MONO).text_size(12).text_color(t.dim)
@@ -446,8 +547,12 @@ export class Queue {
       body = v_flex().pb(10).children(groups);
     }
 
+    const ok = all && !all.error;
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(header)
-      .child(v_flex().id("q-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+      .when(Boolean(ok && filtering && !this.showFilter), (el) => el.child(this.filterChips(t, f)))
+      .child(v_flex().id("q-scroll").flex_1().min_h(0).overflow_y_scrollbar()
+        .when(Boolean(ok && this.showFilter), (el) => el.child(this.filterPanel(t, all, f)))
+        .child(body));
   }
 }
