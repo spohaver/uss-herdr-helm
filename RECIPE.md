@@ -117,7 +117,12 @@ an add box.
   starts from the main checkout's HEAD), then `space.new` there with tab
   `<bead id>`, argv `["claude"]` and a task telling the agent to `bd show`,
   claim (`bd update --claim`) and close (`bd close`) the bead. "Current
-  checkout" opens a tab in the current folder instead.
+  checkout" opens a tab in the current folder instead. For each
+  `role:<name>` label whose `.claude/skills/<name>/SKILL.md` exists in the
+  checkout (`test -f` on the space's machine), the task adds "Use the <name>
+  skill (/<name>) for this work", the first as lead and the rest as "Also draw
+  on"; a role with no such skill adds nothing. The brief shows each role as a
+  chip after the type.
 - **Epics** aren't engaged: they leave the ready and in-flight rows (and the
   READY and IN FLIGHT counts) for the EPICS section, with child counts from
   `bd epic status --json`. An epic whose children are all closed has a ✓:
@@ -301,6 +306,8 @@ an add box.
 - Editing a field, changing priority, claiming, releasing, commenting, closing
   and reopening each change the bead as `bd show` reports it.
 - Delete is refused for a bead with dependents and works for a leaf.
+- Engaging a bead labeled `role:<name>` in a repo with that project skill
+  gives the agent the skill line; without the skill, the plain task.
 - No epic has ▶ Engage. An epic with every child closed closes from its ✓
   after confirming; one with no children opens `<id>-plan` in the current
   checkout, and the brief shows the epic for that tab.

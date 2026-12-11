@@ -460,6 +460,8 @@ export class Brief {
             .on_click((_e, cx) => { this.picking = !this.picking; cx.notify(); })
             .child(PRIORITY[b.priority] ?? `P${b.priority}`))
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child((b.issue_type ?? "").toUpperCase()))
+          .children((b.labels ?? []).filter((l) => l.startsWith("role:")).map((l, i) => div().id(`role-${i}`).px(6).py(1).rounded(3)
+            .border(1).border_color(t.border).font_family(MONO).text_size(10.5).text_color(t.muted).child(l.slice(5).toUpperCase())))
           .child(div().id("assignee").min_w(0).truncate().px(6).py(1).rounded(3).border(1)
             .border_color(this.assigning ? t.accent : "#00000000").hover((s) => s.border_color(t.input))
             .font_family(MONO).text_size(10.5).text_color(b.assignee ? t.muted : t.dim)

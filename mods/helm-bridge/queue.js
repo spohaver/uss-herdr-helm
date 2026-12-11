@@ -31,6 +31,20 @@ function reviewTask(days) {
 
 const isHuman = (b) => (b.labels ?? []).includes("human");
 const isEpic = (b) => b.issue_type === "epic";
+export const roles = (b) => (b.labels ?? []).filter((l) => l.startsWith("role:")).map((l) => l.slice(5)).filter((r) => /^[A-Za-z0-9._-]+$/.test(r));
+
+// A "role:<name>" label whose project skill exists (.claude/skills/<name>/SKILL.md) starts
+// the agent in that role; the first such role leads. No matching skill: nothing is added.
+async function roleLine(b, cwd, on) {
+  const found = [];
+  for (const r of roles(b)) {
+    const hit = await exec("test", ["-f", `${cwd}/.claude/skills/${r}/SKILL.md`], { on, timeout: 5000 }).catch(() => null);
+    if (hit?.code === 0) found.push(r);
+  }
+  if (!found.length) return "";
+  const [lead, ...rest] = found;
+  return ` Use the ${lead} skill (/${lead}) for this work.${rest.length ? ` Also draw on ${rest.map((r) => `/${r}`).join(", ")}.` : ""}`;
+}
 
 // For an epic with no child beads yet: plan them, don't build. Nothing is created unasked.
 const planTask = (b) => `Beads epic ${b.id} ("${b.title}") has no child beads yet. Plan it; don't build it. Read it with \`bd show ${b.id}\` and look at the code and docs it touches. Propose child beads as a numbered list: title, type, priority, a short description and acceptance criteria for each, plus any order between them. Ask me which to create, then create only those with \`bd create --parent ${b.id}\` and \`bd dep add\` for the order. Don't write code, and don't claim or close the epic.`;
@@ -164,11 +178,9 @@ export class Queue {
       return;
     }
     const { cwd, on } = location();
-    const task = research ? researchTask(b)
-      : `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.`;
-    if (research || layoutOptions().engage_in === "checkout") {
+    if (research) {
       this.select(b);
-      run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
+      run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task: researchTask(b) });
       return;
     }
     if (this.engaging) return;
@@ -176,6 +188,12 @@ export class Queue {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
+        const task = `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.${await roleLine(b, cwd, on)}`;
+        if (layoutOptions().engage_in === "checkout") {
+          this.select(b);
+          run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
+          return;
+        }
         const wt = await ensureWorktree({ cwd, on, branch: b.id });
         setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
         const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
@@ -187,9 +205,10 @@ export class Queue {
         }
       } catch (e) {
         notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error" });
+      } finally {
+        this.engaging = null;
+        cx.notify();
       }
-      this.engaging = null;
-      cx.notify();
     });
   }
 
