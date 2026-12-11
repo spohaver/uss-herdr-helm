@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, window, checking, layout, notify, shared, setShared } from "herdr";
+import { exec, theme, window, checking, layout, notify, shared, setShared, openOverlay } from "herdr";
+import { defaultBranch } from "./hostcli.js";
 import { LABEL_FONT, MONO, GLYPH, label, location, parseOrigin, openLink, importBead, engageBead, noDatabase } from "./common.js";
 
 // Issues and PRs/MRs for the focused repo, from the gh and glab CLIs. The repo comes
@@ -152,6 +153,9 @@ export class Hosted {
       if (token !== this.token) return;
       if (where.repo && !this.data?.items) { this.data = { repo: where.repo }; cx.notify(); }
       const data = where.repo ? await this.list(loc, where.repo, filter) : where;
+      // The checked-out branch, when it's not the default and has no open PR/MR: offer one.
+      if (this.kind === "reviews" && data.items && where.branch && where.branch !== "HEAD" && filter === "open"
+        && !data.items.some((x) => x.branch === where.branch) && where.branch !== await defaultBranch(where.repo, loc)) data.lonely = where.branch;
       if (token !== this.token) return;
       this.loading = false;
       this.data = data;
@@ -168,6 +172,13 @@ export class Hosted {
     if (!repo || !data?.items || (sel && sel.host === repo.host && sel.path === repo.path)) return;
     const mine = where.branch && data.items.find((x) => x.branch === where.branch);
     if (mine) this.select(mine, repo, loc);
+  }
+
+  // The new PR/MR (or issue) dialog, for the repo in the focused folder.
+  create(repo) {
+    const { cwd, on } = location();
+    if (cwd) openOverlay({ mod: "helm-bridge", kind: "dialog", width: 600, height: this.kind === "reviews" ? 620 : 560,
+      props: { view: "hostcreate", kind: this.kind, repo: { kind: repo.kind, host: repo.host, path: repo.path }, cwd, on } });
   }
 
   select(x, repo, loc = location()) {
@@ -291,6 +302,9 @@ export class Hosted {
         .child(label(title, t.muted, 11))
         .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(repo?.path ?? ""))
         .child(div().font_family(MONO).text_size(20).text_color(t.accent).child(`${String(count).padStart(2, "0")}${count >= LIMIT ? "+" : ""}`))
+        .when(Boolean(repo?.kind) && this.kind === "reviews", (el) => el.child(div().id("h-new").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.accent))
+          .tooltip(repo.kind === "gitlab" ? "New merge request" : "New pull request").on_click(() => this.create(repo)).child(GLYPH.plus)))
         .child(div().id("h-refresh").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click((_e, cx) => this.refresh(cx)).child(GLYPH.refresh)))
@@ -309,6 +323,13 @@ export class Hosted {
       .child(label(`No ${this.filter} ${this.kind === "issues" ? "issues" : repo.kind === "gitlab" ? "merge requests" : "pull requests"}`, t.dim, 11))
       .child(div().text_size(12).text_color(t.muted).child(`Nothing ${this.filter} in ${repo.path}.`));
     else body = v_flex().pb(10).children(d.items.map((x) => this.row(t, x, repo)));
+    if (d?.lonely && d.items) body = v_flex()
+      .child(h_flex().id("h-lonely").mx(12).my(8).px(10).py(7).gap(8).items_center().rounded(4).border_1().border_color(t.border)
+        .child(div().min_w(0).flex_1().truncate().font_family(MONO).text_size(11).text_color(t.muted).child(`${GLYPH.branch} ${d.lonely} has no ${repo.kind === "gitlab" ? "MR" : "PR"}`))
+        .child(div().id("h-lonely-go").h(22).px(8).flex().items_center().rounded(4).border_1().border_color(t.accent)
+          .font_family(LABEL_FONT()).font_weight(600).text_size(9.5).text_color(t.accent).hover((s) => s.bg(t.hover))
+          .on_click(() => this.create(repo)).child(repo.kind === "gitlab" ? "NEW MR" : "NEW PR")))
+      .child(body);
 
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(header)

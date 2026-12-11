@@ -81,7 +81,8 @@ Propo. Body text in the brief uses Geist.
    - **Issues** and **Reviews**: `helm-bridge` views `issues` and `reviews`,
      for GitHub and GitLab alike. Header: the host's icon, ISSUES or PULL
      REQUESTS / MERGE REQUESTS, the repo path (mono, dim), the count (20 px
-     accent, `+` at the 50-item cap) and refresh; filter chips OPEN, CLOSED
+     accent, `+` at the 50-item cap), + (new PR/MR, on reviews) and refresh;
+     filter chips OPEN, CLOSED
      (and MERGED for reviews); the loading hairline. A row: state dot (open
      hollow accent, merged green, closed dim), `#n` (`!n` for MRs), title, a
      DRAFT / APPROVED / READY / CHANGES / CONFLICTS tag, and on issues a ▶
@@ -341,6 +342,26 @@ an add box.
   (GitHub refuses it); GitLab says whether you may approve. Who you are comes
   from `gh api user` / `glab api user`, the label chips from `gh label list` /
   `glab api labels`.
+- **New PR/MR** (hostcreate.js, a 600×620 dialog, from the list's + or from
+  a row at the top of the open list, "⎇ <branch> has no PR · NEW PR", shown
+  when the checked-out branch isn't the default branch and has no open
+  PR/MR). It reads the branch (`git rev-parse --abbrev-ref HEAD`), its
+  upstream (`@{u}`) and unpushed commits (`rev-list --count @{u}..HEAD`), the
+  default branch (`gh repo view --json defaultBranchRef`, GitLab's
+  `default_branch`; cached an hour) as the base, which can be edited, and
+  commits ahead of `origin/<base>`. The branch's bead (as the brief finds it)
+  fills the title as `<title> (<id>)` and the description, plus `Closes #n`
+  when the bead's external ref is one of this repo's issues (`gh-<n>` on
+  github.com, `gl-<n>` on gitlab.com, or the issue's URL). With no bead, the
+  title is the last commit's subject. Notes say what will be pushed ("isn't
+  on origin yet: opening pushes it first", "N commits not pushed yet") and
+  warn when nothing is ahead of the base; the button reads PUSH AND OPEN then.
+  Open runs `git push -u origin <branch>` if needed, then `gh pr create -R …
+  --head --base --title --body [--draft]` or `glab mr create -R …
+  --source-branch --target-branch --title --description [--draft] --yes` (in
+  the repo's folder: from elsewhere glab answers 404), takes the number from
+  the URL it prints, selects it in the brief and shows PRs/MRs. A failure
+  shows the CLI's line in the dialog.
 - **Merging**: the methods come from `gh repo view --json
   squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge`
   (Squash, Merge commit, Rebase) or GitLab's project (`merge_method` names the
@@ -431,7 +452,8 @@ an add box.
   (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
   `reviewbrief` (hostbrief.js; review.js reads a PR/MR for it and hostcli.js
   runs every `gh`/`glab` read and change for it),
-  `create` (create.js, a 560×600 dialog), `jirasetup` (jirasetup.js, a
+  `create` (create.js, a 560×600 dialog), `hostcreate` (hostcreate.js, a
+  600×620 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
   list, a 400×420 popup), `overview` (overview.js, every space's beads and Jira
   lanes, a 620×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
@@ -468,8 +490,10 @@ an add box.
   config user.name, worktree list/add, show-ref, remote get-url, status, log, reflog,
   merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
   `glab mr list` (sweep, PRs/MRs, the watcher), `gh pr view|comment|ready|review|close|reopen`,
-  `gh label list`, `gh repo view`, `gh pr merge`, `gh api` and `glab mr
-  view|update|approve|revoke|merge` / `glab api` (the PR/MR brief), `gh issue list|view` and `glab
+  `gh label list`, `gh repo view`, `gh pr merge|create`, `gh api` and `glab
+  mr view|update|approve|revoke|merge|create` / `glab api` (the PR/MR brief
+  and New PR/MR), `git push -u origin <branch>` (New PR/MR, when the branch
+  or some commits aren't on origin), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
@@ -608,6 +632,10 @@ an add box.
   with the chosen method after the box, and the branch goes only when ticked;
   a draft or a conflicted one says "Can't merge." with the reason and never
   merges.
+- In a bead's branch here and in familiar, the PRs/MRs list offers NEW PR /
+  NEW MR; the dialog has the bead's title (with its id) and description,
+  pushes the branch (or its unpushed commits) first, and the new PR/MR is
+  selected in the brief.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

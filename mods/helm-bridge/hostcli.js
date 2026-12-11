@@ -78,6 +78,13 @@ export function mergeOptions(repo, where) {
   });
 }
 
+// The repo's default branch: the base a new PR/MR goes into.
+export function defaultBranch(repo, where) {
+  return cached(`default:${repo.host}/${repo.path}`, 3600000, async () => (repo.kind === "github"
+    ? (await cli("gh", ["repo", "view", ghRepo(repo), "--json", "defaultBranchRef"], where))?.defaultBranchRef?.name
+    : (await glApi(repo, "", where))?.default_branch) ?? null).catch(() => null);
+}
+
 // --- writes ------------------------------------------------------------------------
 
 const GH_NOUN = { reviews: "pr", issues: "issue" };

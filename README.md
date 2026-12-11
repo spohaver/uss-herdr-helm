@@ -31,7 +31,9 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   comments, files and the bead it's for (the branch you're on opens by
   itself), and the controls to comment, edit the title and description, mark
   it ready or draft, change labels and reviewers, approve, close or reopen,
-  and merge (after a confirmation box; never with conflicts). Jira shows the
+  and merge (after a confirmation box; never with conflicts). On a bead's
+  branch with no PR/MR yet, NEW PR opens one with the bead's title and
+  description, pushing the branch first. Jira shows the
   repo's own project, else a default for every other space (your open issues
   until you pick one).
 

@@ -21,6 +21,7 @@ block and picks the view with `props.view`.
 | `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking a PR/MR shows it in the brief |
 | `reviewbrief` | PRs/MRs, bottom | The PR/MR brief: state, review, checks or pipeline jobs, merge readiness, description, comments, files, and the bead it's for, with comment, edit, ready/draft, labels, reviewers, approve, close, reopen and merge |
 | `create` | Dialog | New bead |
+| `hostcreate` | Dialog, from PRs/MRs' + | New PR/MR for the checked-out branch, filled from its bead, pushing it first if needed |
 | `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, and what to show for this repo or every space |
 | `needs` | Popup under NEEDS YOU | What's waiting on you: agents, `human` beads, and what happened since you last looked |
 | `overview` | Popup from the Jira lanes | Every space: its ready, in-flight and blocked beads and its Jira lanes; a click goes to the space |
@@ -36,13 +37,14 @@ block and picks the view with `props.view`.
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |
 | `create.js` | The new-bead dialog |
+| `hostcreate.js` | The new PR/MR (and issue) dialog |
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |
 | `needs.js` | The NEEDS YOU list |
 | `sprint.js`, `overview.js` | The top bar's Jira lanes (board, active sprint, your issues per column) and the overview of every space |
 | `jira.js`, `jiraview.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, and its setup dialog |
 | `hosted.js` | The Issues and PRs/MRs panels |
 | `review.js`, `hostbrief.js` | Reads one PR/MR into one shape for both hosts, and the brief that draws it and its controls |
-| `hostcli.js` | Runs `gh` and `glab` for the briefs: every change, who you are, the repo's labels and merge methods |
+| `hostcli.js` | Runs `gh` and `glab` for the briefs: every change, who you are, the repo's labels, merge methods and default branch |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
 | `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would |
 | `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing, opening links |
