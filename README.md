@@ -25,8 +25,7 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   GitHub repo, GitLab's (self-hosted too) in a GitLab repo; ▶ on an issue (or
   a Jira issue) makes it a bead and starts an agent on it. Jira shows the
   repo's own project, else a default for every other space (your open issues
-  until you pick one); ▶ on an issue makes it a
-  bead and starts an agent on it.
+  until you pick one).
 
 ## Working with beads
 
@@ -47,8 +46,11 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 - **Filter:** the funnel narrows the queue (and the top bar's counts) by
   search text, epic, label (grouped by `key:` prefix, like `milestone:` or
   `role:`), type and priority.
-- **From Jira:** ▶ on a Jira issue makes it a bead (external ref
-  `jira-<KEY>`, reused next time) and engages it like any other.
+- **From an issue:** ▶ on a Jira, GitHub or GitLab issue makes it a bead
+  (external ref `jira-<KEY>`, `gh-<n>`, or the issue's link on a self-hosted
+  host; reused while it's open) and engages it like any other. The bead
+  carries the issue's text, and the agent is told to name the issue in its
+  PR/MR so merging closes it.
 - **New bead (+):** title, type, priority, description and acceptance.
 - **Bead brief:** everything about the selected bead, and the controls to
   change it:

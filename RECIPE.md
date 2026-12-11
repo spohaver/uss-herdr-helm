@@ -3,8 +3,9 @@
 A Herdr layout styled as a starship helm: dark glass instrument panels with
 ice-cyan readouts, set in a pearl bezel. Spaces and agents run down the left,
 terminals fill the middle, and a beads work queue with a full bead editor sits
-on the right. One click starts a Claude Code agent on a bead in its own git
-worktree.
+on the right, switchable to Jira, Issues, PRs/MRs, previous sessions and
+changes. One click starts a Claude Code agent on a bead, or on a Jira, GitHub
+or GitLab issue, in its own git worktree.
 
 ![USS Herdr · Helm](preview.png)
 
@@ -145,7 +146,9 @@ an add box.
   counts follow it, with a funnel before READY. No match: "Nothing matches".
 - **Selecting** a row shows it in the brief (shared `helm.bead`), even while a
   tab named after another bead is shown. Switching to a tab named after a bead
-  shows that bead instead: whichever happened last wins.
+  shows that bead instead: whichever happened last wins. A picked bead whose
+  folder is gone (its worktree swept or removed) is forgotten, and the brief
+  says no bead is selected.
 - **Engage**: if a tab named after the bead exists in any space, it goes there.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
@@ -235,8 +238,9 @@ an add box.
   Lowest→P4, the link and the description as plain text), then sets shared
   `helm.engage` and shows Beads, where the queue engages it like its own ▶
   (common.js `importBead` and `engageBead`, shared with Issues).
-  jira.js also reads the Agile API (boards, board columns, active sprint and
-  its issues) for the top bar's sprint lanes.
+  jira.js also has Agile API readers (boards, board columns, active sprint and
+  its issues) that nothing uses yet: they're for the top bar's sprint lanes,
+  not yet built.
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
@@ -343,19 +347,22 @@ an add box.
   same `jira.json`.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
-  `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`), `exec`,
+  `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`,
+  `helm.jira.changed`), `exec`,
   `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira),
   `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
   `tab.close`, `tab.rename`, `space.new`, `space.select`, `agent.focus`,
   `layout.select`, `window.*`).
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
-  close, reopen, delete, epic status, human respond/dismiss), `git` (rev-parse, worktree list/add, show-ref, remote get-url, status, log, reflog,
+  close, reopen, delete, epic status, human respond/dismiss), `git` (rev-parse,
+  config user.name, worktree list/add, show-ref, remote get-url, status, log, reflog,
   merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
-  `glab mr list` (sweep, PRs/MRs, the watcher), `gh issue list` and `glab issue
-  list` (Issues), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
+  `glab mr list` (sweep, PRs/MRs, the watcher), `gh issue list|view` and `glab
+  issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
-  `sh` (remote `$HOME`), `test` (role skills), `printenv` (Jira's variables),
+  `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
+  `printenv` (Jira's variables),
   `xdg-open`/`open`/`explorer.exe` (links), `claude` (Engage, research,
   planning, bead review).
 - **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
@@ -398,8 +405,9 @@ an add box.
 - The queue acts on `helm.engage` after its draw, never inside it: opening a
   tab or a space and redrawing while `render` runs throws (`engage` at the
   first `cx.notify`), and the request is dropped with no notice.
-- Not yet built: reopening closed tabs, resuming agents after a restart,
-  sweeping Claude Code's own `.claude/worktrees/`.
+- Not yet built: the top bar's Jira sprint lanes and beads per space,
+  reopening closed tabs, resuming agents after a restart, sweeping Claude
+  Code's own `.claude/worktrees/`.
 
 ## Done when
 

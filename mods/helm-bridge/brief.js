@@ -127,6 +127,12 @@ export class Brief {
       if (this.clearComment) { this.clearComment = false; this.comment?.set_value(""); }
       const r = await this.fetch(tgt);
       if (token !== this.token) return;
+      // A picked bead whose folder is gone (its worktree swept or removed): forget the pick,
+      // so the brief says nothing is selected instead of showing the exec error.
+      if (!tgt.fromTab && /No such file or directory/.test(String(r.error ?? "")) && shared("helm.bead")?.id === tgt.id) {
+        setShared("helm.bead", null);
+        return;
+      }
       this.show(r);
       cx.notify();
     });
