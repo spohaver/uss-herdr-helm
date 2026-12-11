@@ -17,7 +17,7 @@ block and picks the view with `props.view`.
 | `sources` | Top of the right column | The strip that switches the work column: Beads, Jira, Issues, PRs or MRs, Sessions, Changes |
 | `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review and worktree sweep |
 | `brief` | Beads, bottom | The selected bead, with everything to change it: fields, priority, assignee, claim, close, comments, delete, and Respond / Dismiss for beads labeled `human` |
-| `jira` | Jira | The focused repo's Jira project, else the default every other space uses (your open issues until you choose one). ▶ makes an issue a bead and starts an agent on it |
+| `jira` | Jira | The focused repo's Jira project, else the default every other space uses (your open issues until you choose one). ▶ makes an issue a bead and starts an agent on it. On scrum sites each issue says which sprint it is in or that it's in the backlog, with chips to narrow by it |
 | `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking one shows it in the brief under the list |
 | `reviewbrief` | PRs/MRs, bottom | The PR/MR brief: state, review, checks or pipeline jobs, merge readiness, description, comments, files, and the bead it's for, with comment, edit, ready/draft, labels, reviewers, approve, close, reopen and merge |
 | `issuebrief` | Issues, bottom | The issue brief: state, labels, milestone, assignees, the PRs/MRs linked to it, description and comments, with Start, comment, edits, labels, assignees, close and reopen |

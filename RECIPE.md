@@ -107,11 +107,14 @@ Propo. Body text in the brief uses Geist.
      it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
      default`, mono dim), a ⚙ (setup),
      the count (`+` past 200) and refresh; a search box (keys and titles);
-     chips ALL, TO DO, IN PROGRESS, DONE with counts (Jira's status
-     categories); the loading hairline. A row: status dot (to do hollow accent,
+     on sites with sprints, chips ANY, SPRINT, BACKLOG with counts (where an
+     unfinished issue sits); chips ALL, TO DO, IN PROGRESS, DONE with counts
+     (Jira's status categories, narrowed by the sprint chip); the loading hairline. A row: status dot (to do hollow accent,
      in progress working blue, done green), the key in accent, the summary, and
      a ▶ (not on done issues or epics); under it the status in its color, then
-     `type · priority · assignee · age`.
+     `type · priority · assignee · age`, and at the right the issue's sprint
+     name (accent: its active sprint, else the next planned) or BACKLOG (dim:
+     in no sprint, or only in closed ones). Done issues carry neither.
    - Sessions (`helm-sessions`), Mission Control's mod, included and renamed
      (see NOTICE.md), header hidden. Changes: Herdr's `changes`, bare.
 
@@ -277,6 +280,10 @@ an add box.
   optional `cloudId`; bindings keyed by `[machine, folder]` with a `project`
   or `jql`). The email and token are read from those environment variables
   (`printenv`, through `exec`) for each request and never stored or shown.
+  The sprint of each issue comes from the site's Sprint custom field, found once
+  per connection in `/rest/api/3/field` (the one whose `schema.custom` ends in
+  `gh-sprint`) and asked for with the search; a site without it shows no tag
+  and no sprint chips.
   What a folder shows: a binding on its checkout's top, its main repo's top
   (so a bead's worktree shows its repo's project) or the folder itself (plain
   folders); else the default, `preferences.jiraDefault` (`{connectionId,

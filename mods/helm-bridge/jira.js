@@ -241,11 +241,35 @@ export async function get(c, path, params = {}) {
   return r.json();
 }
 
-// One shape per issue for the panel.
+// The site's Sprint field (a custom field, its id differs per site), asked once per
+// connection: the id, or null when the site has none (no Jira Software). Not cached on
+// failure, so a blip doesn't hide sprints until Herdr restarts.
+const sprintFields = new Map();
+export async function sprintField(c) {
+  const key = base(c);
+  if (sprintFields.has(key)) return sprintFields.get(key);
+  try {
+    const fields = await get(c, "/rest/api/3/field");
+    const id = fields.find((f) => /gh-sprint$/.test(f.schema?.custom ?? ""))?.id ?? null;
+    sprintFields.set(key, id);
+    return id;
+  } catch { return null; }
+}
+
+// The sprint an unfinished issue is in: its active one, else the next one planned; null
+// (the backlog) when it is in none, or only in closed ones it was carried out of.
+export function currentSprint(values) {
+  const list = (Array.isArray(values) ? values : []).filter((v) => v && typeof v === "object");
+  const pick = list.find((v) => v.state === "active") ?? list.find((v) => v.state === "future");
+  return pick ? { name: pick.name ?? "", state: pick.state } : null;
+}
+
+// One shape per issue for the panel. sprintId is the site's Sprint field, if it has one.
 const GROUP = { new: "todo", indeterminate: "progress", done: "done" };
-export function normalize(c, x) {
+export function normalize(c, x, sprintId = null) {
   const f = x.fields ?? {};
   return {
+    sprint: sprintId ? currentSprint(f[sprintId]) : null,
     key: x.key, id: x.id, title: f.summary ?? "", url: `${site(c)}/browse/${x.key}`,
     status: f.status?.name ?? "", group: GROUP[f.status?.statusCategory?.key] ?? "todo",
     priority: f.priority?.name ?? null, type: f.issuetype?.name ?? null,
@@ -253,17 +277,21 @@ export function normalize(c, x) {
   };
 }
 
-// Up to MAX_ISSUES issues for a JQL query, newest pages first: { issues, more }.
+// Up to MAX_ISSUES issues for a JQL query, newest pages first: { issues, more, sprints },
+// sprints being whether the site has sprints (each issue's sprint is then a { name, state }
+// or null for the backlog).
 export async function search(c, jql) {
   const issues = [];
+  const sprintId = await sprintField(c);
+  const fields = sprintId ? `${FIELDS},${sprintId}` : FIELDS;
   let token = null;
   for (let page = 0; page < MAX_ISSUES / PAGE; page++) {
-    const r = await get(c, "/rest/api/3/search/jql", { jql, maxResults: PAGE, fields: FIELDS, nextPageToken: token });
-    for (const x of r.issues ?? []) issues.push(normalize(c, x));
+    const r = await get(c, "/rest/api/3/search/jql", { jql, maxResults: PAGE, fields, nextPageToken: token });
+    for (const x of r.issues ?? []) issues.push(normalize(c, x, sprintId));
     token = r.nextPageToken ?? null;
-    if (!token || r.isLast === true) return { issues, more: false };
+    if (!token || r.isLast === true) return { issues, more: false, sprints: Boolean(sprintId) };
   }
-  return { issues, more: true };
+  return { issues, more: true, sprints: Boolean(sprintId) };
 }
 
 // The issue's description as plain text (Atlassian Document Format), for a bead.

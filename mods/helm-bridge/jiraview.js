@@ -14,6 +14,9 @@ const POLL_MS = 120000;
 const JIRA_GLYPH = "\u{f0303}";
 const GEAR = "\u{f0493}";
 const GROUPS = [["all", "All"], ["todo", "To do"], ["progress", "In progress"], ["done", "Done"]];
+// Where an unfinished issue sits, on sites with sprints.
+const PLACES = [["any", "Any"], ["sprint", "Sprint"], ["backlog", "Backlog"]];
+const placeOf = (x) => (x.group === "done" ? null : x.sprint ? "sprint" : "backlog");
 
 const ago = (ms) => {
   if (!ms) return "";
@@ -33,6 +36,7 @@ export class JiraView {
     this.loading = false;
     this.data = null;      // { scope, issues, more } | { scope?, error, hint, detail }
     this.group = "all";
+    this.place = "any";    // any | sprint | backlog
     this.starting = null;  // issue key while its bead is being made
   }
 
@@ -67,8 +71,8 @@ export class JiraView {
       scope = resolve(value, loc, loc.cwd ? await rootsOf(loc) : []);
       if (scope.none === "noconnection") return { error: "No Jira connection", hint: "There's no Jira site set up in this Herdr yet.", setup: "Set up Jira" };
       if (scope.none) return { error: "Which Jira?", hint: "More than one Jira connection is set up and none is the default.", setup: "Choose for this repo" };
-      const { issues, more } = await search(scope.connection, scope.jql);
-      return { scope, issues, more };
+      const { issues, more, sprints } = await search(scope.connection, scope.jql);
+      return { scope, issues, more, sprints };
     } catch (e) {
       return { scope, ...this.explain(e, scope) };
     }
@@ -121,6 +125,7 @@ export class JiraView {
   }
 
   row(t, x) {
+    const place = this.data?.sprints ? placeOf(x) : null;
     const color = x.group === "done" ? t.done : x.group === "progress" ? t.working : t.accent;
     const busy = this.starting === x.key;
     return v_flex().id(`j-${x.key}`).px(12).py(6).gap(3).flex_none().hover((s) => s.bg(t.hover)).cursor_pointer()
@@ -139,7 +144,11 @@ export class JiraView {
       .child(h_flex().pl(14).gap(6).items_center().min_w(0)
         .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(color).child(x.status.toUpperCase()))
         .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim)
-          .child([x.type, x.priority, x.assignee, ago(x.updated)].filter(Boolean).join(" · "))));
+          .child([x.type, x.priority, x.assignee, ago(x.updated)].filter(Boolean).join(" · ")))
+        // Sprint (named) or backlog, on sites with sprints; finished issues carry neither.
+        .when(Boolean(place), (el) => el.child(div().flex_none().ml_auto().font_family(MONO).text_size(10.5)
+          .text_color(place === "sprint" ? t.accent : t.dim)
+          .child(place === "sprint" ? x.sprint.name : "BACKLOG"))));
   }
 
   setup() {
@@ -169,7 +178,9 @@ export class JiraView {
     const text = (this.search?.value() ?? "").trim().toLowerCase();
     const all = d?.issues ?? [];
     const matching = text ? all.filter((x) => x.key.toLowerCase().includes(text) || x.title.toLowerCase().includes(text)) : all;
-    const shown = this.group === "all" ? matching : matching.filter((x) => x.group === this.group);
+    const sprints = d?.sprints === true;
+    const placed = sprints && this.place !== "any" ? matching.filter((x) => placeOf(x) === this.place) : matching;
+    const shown = this.group === "all" ? placed : placed.filter((x) => x.group === this.group);
     // Which applies here: this repo's own choice, or the default every other space uses.
     const where = scope?.source === "repo" ? `${scope.label} · this repo` : scope?.source === "default" ? `${scope.label} · default` : "";
 
@@ -188,8 +199,11 @@ export class JiraView {
       .when(Boolean(d?.issues), (el) => el
         .child(h_flex().px(12).pb(6).child(Input.new(this.search).h(26).px(8).rounded(4).border_1().border_color(t.border)
           .bg(t.background).text_size(12).text_color(t.foreground)))
+        .when(sprints, (el2) => el2.child(h_flex().px(12).pb(6).gap(5).children(PLACES.map(([p, name]) =>
+          this.chip(t, `jp-${p}`, name, p === "any" ? matching.length : matching.filter((x) => placeOf(x) === p).length, this.place === p,
+            (_e, cx) => { this.place = p; cx.notify(); })))))
         .child(h_flex().px(12).pb(8).gap(5).children(GROUPS.map(([g, name]) =>
-          this.chip(t, `jg-${g}`, name, g === "all" ? matching.length : matching.filter((x) => x.group === g).length, this.group === g,
+          this.chip(t, `jg-${g}`, name, g === "all" ? placed.length : placed.filter((x) => x.group === g).length, this.group === g,
             (_e, cx) => { this.group = g; cx.notify(); })))))
       .child(div().relative().h(3).w_full().flex_none().overflow_hidden()
         .child(div().absolute().bottom(0).left(0).right(0).h(1).bg(t.border))
