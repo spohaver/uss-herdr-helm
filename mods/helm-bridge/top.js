@@ -9,6 +9,8 @@ const pad = (n) => String(n).padStart(2, "0");
 // The sweep: segments of the accent at rising then falling strength.
 const TAIL = ["14", "26", "40", "5c", "80", "a8", "d0", "ff", "ff", "d0", "a8", "80", "5c", "40", "26", "14"];
 const COMET = 256;
+// Where the bar's content starts on macOS: the traffic lights end near x=68; leave a gap.
+const LIGHTS_CLEAR = 84;
 const comet = (accent) => h_flex().absolute().top(0).h(3).w(COMET)
   .children(TAIL.map((a) => div().h_full().flex_1().bg(`${accent.slice(0, 7)}${a}`)));
 
@@ -114,13 +116,16 @@ export class Top {
       .on_mouse_down("left", stop).on_click(() => run(action)).child(glyph);
     const sep = () => div().w(1).h(22).bg(t.border).mx(6);
 
+    // macOS draws its traffic lights over the bar's left end (layout "traffic_lights": [16, 22],
+    // three 12 px buttons about 20 px apart): start the wordmark past them.
+    const leftPad = w?.platform === "macos" ? LIGHTS_CLEAR : 14;
     const travel = Math.max(600, this.width ?? 1800);
     return v_flex().id("helm-top-root").size_full().bg(t.chrome)
       .on_size_change((size, cx) => {
         const w = Math.round(size.width / (settings().zoom ?? 1));
         if (w !== this.width) { this.width = w; cx.notify(); }
       })
-      .child(h_flex().flex_1().min_h(0).px(14).gap(4).items_center()
+      .child(h_flex().flex_1().min_h(0).pl(leftPad).pr(14).gap(4).items_center()
         // Wordmark
         .child(h_flex().gap(7).items_baseline().flex_none()
           .child(div().font_family(LABEL_FONT()).font_weight(600).text_size(14).text_color(t.foreground).child("USS HERDR"))

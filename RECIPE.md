@@ -20,7 +20,9 @@ foreground `#cfe4f0`, chrome `#0a1119`, border `#1b2e3e`, accent and working
 Chakra Petch in uppercase; readouts, ids and icons use ShureTechMono Nerd Font
 Propo. Body text in the brief uses Geist.
 
-1. **Top bar** (48 px, drags the window). Wordmark `USS HERDR` (Chakra Petch
+1. **Top bar** (48 px, drags the window). On macOS the system's traffic lights
+   stay over its left end (layout `traffic_lights` `[16, 22]`), so the bar starts
+   its content 84 px in instead of 14. Wordmark `USS HERDR` (Chakra Petch
    600, 14 px) with `HELM` in accent. The space name and its git branch. Right
    side, when the folder has Jira: the Jira lanes, then a divider: what they
    count (SPRINT, or `<PROJECT> BOARD` on a kanban board) over the sprint's name
