@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, window, checking, layout, run, setShared, notify } from "herdr";
+import { theme, window, checking, layout, run, shared, setShared, notify, openOverlay } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, location, openLink, bd, requestRefresh } from "./common.js";
 import { find } from "./hosted.js";
 import { readSettings, rootsOf, resolve, search, description, beadType, beadPriority, MAX_ISSUES } from "./jira.js";
@@ -12,6 +12,7 @@ import { readSettings, rootsOf, resolve, search, description, beadType, beadPrio
 
 const POLL_MS = 120000;
 const JIRA_GLYPH = "\u{f0303}";
+const GEAR = "\u{f0493}";
 const GROUPS = [["all", "All"], ["todo", "To do"], ["progress", "In progress"], ["done", "Done"]];
 
 const ago = (ms) => {
@@ -64,8 +65,8 @@ export class JiraView {
     try {
       const { value } = await readSettings();
       scope = resolve(value, loc, loc.cwd ? await rootsOf(loc) : []);
-      if (scope.none === "noconnection") return { error: "No Jira connection", hint: "There's no Jira site set up in this Herdr yet." };
-      if (scope.none) return { error: "Which Jira?", hint: "More than one Jira connection is set up and none is the default." };
+      if (scope.none === "noconnection") return { error: "No Jira connection", hint: "There's no Jira site set up in this Herdr yet.", setup: "Set up Jira" };
+      if (scope.none) return { error: "Which Jira?", hint: "More than one Jira connection is set up and none is the default.", setup: "Choose for this repo" };
       const { issues, more } = await search(scope.connection, scope.jql);
       return { scope, issues, more };
     } catch (e) {
@@ -76,8 +77,8 @@ export class JiraView {
   explain(e, scope) {
     const site = scope?.connection?.site;
     switch (e?.code) {
-      case "novars": return { error: e.message, hint: "Export it in ~/.profile, then log out and back in: Herdr started from the desktop menu doesn't read shell rc files (see Watch out in RECIPE.md)." };
-      case "auth": return { error: e.message, hint: `Check the email and API token in $${scope.connection.auth?.usernameEnv ?? "?"} and $${scope.connection.auth?.tokenEnv ?? "?"} for ${site}.` };
+      case "novars": return { error: e.message, setup: "Open setup", hint: "Export it in ~/.profile, then log out and back in: Herdr started from the desktop menu doesn't read shell rc files (see Watch out in RECIPE.md)." };
+      case "auth": return { error: e.message, setup: "Open setup", hint: `Check the email and API token in $${scope.connection.auth?.usernameEnv ?? "?"} and $${scope.connection.auth?.tokenEnv ?? "?"} for ${site}.` };
       case "query": return { error: e.message, detail: e.detail || scope?.jql };
       case "network": return { error: e.message, detail: e.detail };
       case undefined: return { error: "Jira failed", detail: String(e?.message ?? e) };
@@ -149,17 +150,29 @@ export class JiraView {
           .child([x.type, x.priority, x.assignee, ago(x.updated)].filter(Boolean).join(" · "))));
   }
 
+  setup() {
+    const { cwd, on } = location();
+    openOverlay({ mod: "helm-bridge", kind: "dialog", width: 560, height: 680, props: { view: "jirasetup", cwd, on } });
+  }
+
   message(t, d) {
     return v_flex().p(16).gap(8)
       .child(label(d.error, t.blocked, 11))
       .when(Boolean(d.hint), (el) => el.child(div().text_size(12).text_color(t.muted).child(d.hint)))
-      .when(Boolean(d.detail), (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.dim).child(d.detail)));
+      .when(Boolean(d.detail), (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.dim).child(d.detail)))
+      .when(Boolean(d.setup), (el) => el.child(h_flex().pt(4).child(div().id("j-setup-go").px(12).h(28).rounded(4).flex().items_center()
+        .border_1().border_color(t.accent).bg(t.accent).hover((s) => s.opacity(0.85))
+        .font_family(LABEL_FONT()).font_weight(600).text_size(10.5).text_color(t.accent_foreground)
+        .on_click(() => this.setup()).child(d.setup.toUpperCase()))));
   }
 
   render(cx) {
     const t = theme();
     const loc = location(), key = JSON.stringify(loc);
-    if (key !== this.key) { this.key = key; this.data = null; this.refresh(cx); }
+    // A new folder, or setup saved: load again.
+    const changed = shared("helm.jira.changed") ?? 0;
+    if (key !== this.key) { this.key = key; this.changed = changed; this.data = null; this.refresh(cx); }
+    else if (changed !== this.changed) { this.changed = changed; this.refresh(cx); }
     const d = this.data, scope = d?.scope;
     const text = (this.search?.value() ?? "").trim().toLowerCase();
     const all = d?.issues ?? [];
@@ -173,6 +186,9 @@ export class JiraView {
         .child(label("Jira", t.muted, 11))
         .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(where))
         .child(div().font_family(MONO).text_size(20).text_color(t.accent).child(`${String(all.length).padStart(2, "0")}${d?.more ? "+" : ""}`))
+        .child(div().id("j-gear").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Jira setup for this repo").on_click(() => this.setup()).child(GEAR))
         .child(div().id("j-refresh").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click((_e, cx) => this.refresh(cx)).child(GLYPH.refresh)))

@@ -20,6 +20,7 @@ block and picks the view with `props.view`.
 | `jira` | Jira | The focused repo's Jira project, or your open issues anywhere else. ▶ makes an issue a bead and starts an agent on it |
 | `issues`, `reviews` | Issues, PRs/MRs | The repo's issues and pull or merge requests, from `gh` or `glab` |
 | `create` | Dialog | New bead |
+| `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, project for this repo |
 | `needs` | Popup under NEEDS YOU | What's waiting on you: agents, `human` beads, and what happened since you last looked |
 | `sweep` | Dialog | Worktree sweep: which of the repo's worktrees are finished, and removing them safely |
 
@@ -35,7 +36,7 @@ block and picks the view with `props.view`.
 | `create.js` | The new-bead dialog |
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |
 | `needs.js` | The NEEDS YOU list |
-| `jira.js`, `jiraview.js` | The Jira reader and its settings, and the Jira panel |
+| `jira.js`, `jiraview.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, and its setup dialog |
 | `hosted.js` | The Issues and PRs/MRs panels |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
 | `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would |
@@ -64,32 +65,10 @@ block and picks the view with `props.view`.
   age, bead review, worktree sweep, display font. See the repo's `README.md`.
 - Jira: `<app home>/integrations/jira.json` (connections, per-repo project
   bindings). The first time it's missing, it is copied once from Mission
-  Control's `mission-control/config.json`. There's no setup form yet. By hand,
-  one connection plus one repo shown as project `ABC` look like this. The
-  `usernameEnv` and `tokenEnv` fields hold the names of your variables, never
-  their values:
-
-  ```json
-  {
-    "v": 1,
-    "revision": 0,
-    "connections": {
-      "work": {
-        "id": "work", "kind": "api", "site": "https://example.atlassian.net",
-        "auth": { "kind": "basic", "usernameEnv": "JIRA_EMAIL", "tokenEnv": "JIRA_TOKEN" }
-      }
-    },
-    "bindings": {
-      "[null,\"/home/me/code/abc\"]": {
-        "machine": null, "repoRoot": "/home/me/code/abc",
-        "jira": { "connectionId": "work", "project": "ABC" }
-      }
-    },
-    "preferences": {},
-    "usageSources": {}
-  }
-  ```
-
+  Control's `mission-control/config.json`. The ⚙ in the Jira panel opens
+  the setup dialog: site, the names of the two variables (each marked by
+  whether Herdr can see it), a check that signs in, and the project for this
+  repo.
   A folder with no binding shows your open issues from the only connection.
 - Shared state other mods can see: `helm.queue` (the counts), `helm.bead` (the
   selected bead), `helm.refresh`, `helm.engage`, `helm.closedHere` and

@@ -1,0 +1,263 @@
+import { div } from "gpui-kit";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { theme, props, closeOverlay, setShared, checking } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label } from "./common.js";
+import { readSettings, updateSettings, rootsOf, resolve, bindingRoot, bindingKeyOf, normalizeSite, hasVar, validVarName, probe, projects } from "./jira.js";
+
+// Jira setup, a dialog from the Jira panel: site, the two variables (each checked for
+// whether Herdr can see it), a check that signs in (finding the cloud ID a scoped token
+// needs), then a project from the site's list or a JQL query. Profile id, bearer auth and
+// a cloud ID override wait under Advanced. props: { view: "jirasetup", cwd, on, overlay }.
+
+const DEFAULT_EMAIL = "JIRA_EMAIL";
+const DEFAULT_TOKEN = "JIRA_TOKEN";
+
+const idFromSite = (site) => (site?.replace(/^https:\/\//, "").split(".")[0].toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^[^a-z]+/, "") || "jira").slice(0, 60);
+
+export class JiraSetup {
+  constructor(view) {
+    this.view = view;
+    this.vars = { email: null, token: null };  // true / false / null (unknown or not a name)
+    this.check = null;     // { state: "checking" | "ok" | "error", who?, cloudId?, message?, detail? }
+    this.list = null;      // the site's projects once checked
+    this.project = null;   // picked key
+    this.advanced = false;
+    this.bearer = false;
+    this.saving = false;
+    this.error = null;
+    this.existing = null;  // the connection being edited, if any
+  }
+
+  init(cx) {
+    this.site = InputState.new({ placeholder: "yourteam.atlassian.net" });
+    this.email = InputState.new({ placeholder: DEFAULT_EMAIL, value: DEFAULT_EMAIL });
+    this.token = InputState.new({ placeholder: DEFAULT_TOKEN, value: DEFAULT_TOKEN });
+    this.jql = InputState.new({ placeholder: "Or a JQL query, e.g. project = ABC AND sprint in openSprints()" });
+    this.find = InputState.new({ placeholder: "Find a project" });
+    this.id = InputState.new({ placeholder: "jira" });
+    this.cloud = InputState.new({ placeholder: "Found when needed" });
+    const changed = (what) => (_e, cx) => {
+      if (what === "vars") this.checkVars(cx);
+      if (what !== "find" && what !== "jql") { this.check = null; this.list = null; }
+      cx.notify();
+    };
+    this.site.on("change", changed("site"));
+    this.email.on("change", changed("vars"));
+    this.token.on("change", changed("vars"));
+    this.cloud.on("change", changed("cloud"));
+    this.find.on("change", changed("find"));
+    this.jql.on("change", changed("jql"));
+    this.site.on("submit", (_e, cx) => this.runCheck(cx));
+    if (checking()) return;
+    cx.spawn(async (cx) => this.prefill(cx));
+  }
+
+  // Edit what this folder already uses, if anything; then check it at once.
+  async prefill(cx) {
+    const p = props(), loc = { cwd: p.cwd, on: p.on ?? null };
+    const { value } = await readSettings().catch(() => ({ value: null }));
+    const scope = value && loc.cwd ? resolve(value, loc, await rootsOf(loc)) : null;
+    const c = scope?.connection ?? Object.values(value?.connections ?? {}).find((x) => x?.kind === "api");
+    if (c) {
+      this.existing = c;
+      this.site.set_value(c.site.replace(/^https:\/\//, ""));
+      this.bearer = c.auth?.kind === "bearer";
+      if (c.auth?.usernameEnv) this.email.set_value(c.auth.usernameEnv);
+      if (c.auth?.tokenEnv) this.token.set_value(c.auth.tokenEnv);
+      this.id.set_value(c.id);
+      if (c.cloudId) this.cloud.set_value(c.cloudId);
+      if (scope?.source === "repo") {
+        if (scope.binding.jira.jql) this.jql.set_value(scope.binding.jira.jql);
+        this.project = scope.binding.jira.project ?? null;
+      }
+    }
+    await this.checkVars(cx);
+    if (c) this.runCheck(cx);
+    cx.notify();
+  }
+
+  async checkVars(cx) {
+    const email = this.email.value().trim(), token = this.token.value().trim();
+    const [e, t] = await Promise.all([this.bearer ? true : hasVar(email), hasVar(token)]);
+    if (email === this.email.value().trim() && token === this.token.value().trim()) {
+      this.vars = { email: e, token: t };
+      cx.notify();
+    }
+  }
+
+  connection() {
+    const site = normalizeSite(this.site.value());
+    if (!site) return null;
+    const id = this.id.value().trim() || this.existing?.id || idFromSite(site);
+    const cloudId = this.cloud.value().trim().toLowerCase();
+    return {
+      id, kind: "api", site,
+      auth: this.bearer ? { kind: "bearer", tokenEnv: this.token.value().trim() }
+        : { kind: "basic", usernameEnv: this.email.value().trim(), tokenEnv: this.token.value().trim() },
+      ...(cloudId ? { cloudId } : {}),
+    };
+  }
+
+  runCheck(cx) {
+    const c = this.connection();
+    if (!c) { this.check = { state: "error", message: "That doesn't look like a Jira site." }; cx.notify(); return; }
+    const sent = JSON.stringify(c);
+    this.check = { state: "checking" }; this.list = null; cx.notify();
+    cx.spawn(async (cx) => {
+      let result;
+      try {
+        const signed = await probe(c);
+        const withId = signed.cloudId ? { ...c, cloudId: signed.cloudId } : c;
+        const list = await projects(withId);
+        result = { state: "ok", who: signed.who, cloudId: signed.cloudId, list };
+      } catch (e) {
+        result = { state: "error", message: e?.message ?? String(e), detail: e?.detail, vars: e?.vars };
+      }
+      if (JSON.stringify(this.connection()) !== sent) return; // edited meanwhile
+      this.check = result;
+      this.list = result.list ?? null;
+      if (result.cloudId && !this.cloud.value().trim()) this.cloud.set_value(result.cloudId);
+      cx.notify();
+    });
+  }
+
+  save(cx) {
+    const c = this.connection(), p = props();
+    const jql = this.jql.value().trim(), project = this.project;
+    if (!c || this.check?.state !== "ok") return;
+    if (!project && !jql) { this.error = "Pick a project, or write a JQL query."; cx.notify(); return; }
+    if (!/^[a-z][a-z0-9-]{0,95}$/.test(c.id)) { this.error = "The profile id takes lowercase letters, digits and dashes."; cx.notify(); return; }
+    if (this.check.cloudId) c.cloudId = this.check.cloudId;
+    this.saving = true; this.error = null; cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const loc = { cwd: p.cwd, on: p.on ?? null };
+        const root = await bindingRoot(loc);
+        await updateSettings((s) => {
+          s.connections[c.id] = c;
+          s.bindings[bindingKeyOf(loc.on, root)] = { machine: loc.on, repoRoot: root, jira: { connectionId: c.id, ...(jql ? { jql } : { project }) } };
+        });
+        setShared("helm.jira.changed", Date.now());
+        this.close();
+      } catch (e) {
+        this.saving = false; this.error = String(e?.message ?? e); cx.notify();
+      }
+    });
+  }
+
+  close() {
+    for (const s of [this.site, this.email, this.token, this.jql, this.find, this.id, this.cloud]) s.release();
+    closeOverlay(props().overlay);
+  }
+
+  // --- drawing ----------------------------------------------------------------
+
+  field(t, state, mono = false) {
+    return Input.new(state).h(30).px(9).rounded(4).border_1().border_color(t.border).bg(t.background)
+      .text_size(12.5).text_color(t.foreground).font_family(mono ? MONO : "Geist");
+  }
+
+  step(t, n, title, body) {
+    return v_flex().gap(6)
+      .child(h_flex().gap(8).items_center()
+        .child(div().font_family(MONO).text_size(11).text_color(t.accent).child(String(n)))
+        .child(label(title, t.muted, 10.5)))
+      .child(body);
+  }
+
+  varRow(t, name, state, have) {
+    const text = state.value().trim();
+    const bad = text && !validVarName(text);
+    const mark = bad || have === false ? { g: GLYPH.close, c: t.blocked } : have ? { g: GLYPH.check, c: t.done } : { g: "·", c: t.dim };
+    return v_flex().gap(3)
+      .child(h_flex().gap(8).items_center()
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child(name))
+        .child(div().flex_1().child(this.field(t, state, true)))
+        .child(div().w(16).flex_none().font_family(MONO).text_size(13).text_color(mark.c).child(mark.g)))
+      .when(Boolean(bad), (el) => el.child(div().pl(100).text_size(11).text_color(t.blocked).child("Letters, digits and _ only, not starting with a digit.")))
+      .when(!bad && have === false, (el) => el.child(div().pl(100).text_size(11).text_color(t.blocked)
+        .child(`Herdr can't see ${text}. Export it in ~/.profile, then log out and back in.`)));
+  }
+
+  button(t, id, text, onClick, { primary = false, disabled = false } = {}) {
+    return div().id(id).px(12).h(28).rounded(4).flex().items_center().flex_none()
+      .border_1().border_color(primary && !disabled ? t.accent : t.border)
+      .bg(primary && !disabled ? t.accent : "#00000000")
+      .font_family(LABEL_FONT()).font_weight(600).text_size(10.5)
+      .text_color(disabled ? t.dim : primary ? t.accent_foreground : t.foreground)
+      .when(!disabled, (el) => el.hover((s) => s.opacity(0.85)).on_click(onClick))
+      .child(text.toUpperCase());
+  }
+
+  render() {
+    const t = theme();
+    const site = normalizeSite(this.site.value());
+    const ck = this.check;
+    const find = this.find.value().trim().toLowerCase();
+    const list = (this.list ?? []).filter((x) => !find || x.key.toLowerCase().includes(find) || x.name.toLowerCase().includes(find));
+    const jql = this.jql.value().trim();
+    const ready = ck?.state === "ok" && (this.project || jql);
+
+    const checkLine = !ck ? div().text_size(11.5).text_color(t.dim).child(site ? `Signs in to ${site} with the variables above.` : "Enter the site first.")
+      : ck.state === "checking" ? div().text_size(11.5).text_color(t.accent).child("Checking…")
+      : ck.state === "ok" ? div().text_size(11.5).text_color(t.done).child(`${GLYPH.check} Signed in as ${ck.who}${ck.cloudId ? " · through Atlassian's gateway (scoped token)" : ""}`)
+      : v_flex().gap(2).child(div().text_size(11.5).text_color(t.blocked).child(ck.message))
+        .when(Boolean(ck.detail), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(ck.detail)));
+
+    const projectBox = v_flex().gap(6)
+      .child(this.field(t, this.find))
+      .child(v_flex().id("js-projects").h(132).rounded(4).border_1().border_color(t.border).overflow_y_scrollbar()
+        .children(list.map((x) => {
+          const on = this.project === x.key && !jql;
+          return h_flex().id(`jp-${x.key}`).px(9).py(4).gap(8).items_center().cursor_pointer()
+            .bg(on ? t.raised : "#00000000").hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => { this.project = x.key; this.jql.set_value(""); cx.notify(); })
+            .child(div().w(14).font_family(MONO).text_size(11).text_color(t.accent).child(on ? GLYPH.check : ""))
+            .child(div().w(84).flex_none().font_family(MONO).text_size(11.5).text_color(t.accent).child(x.key))
+            .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(x.name));
+        }))
+        .when(!list.length, (el) => el.child(div().p(9).text_size(11.5).text_color(t.dim)
+          .child(this.list ? "No project matches." : "Projects appear after the check."))))
+      .child(this.field(t, this.jql, true));
+
+    const advanced = v_flex().gap(6)
+      .child(h_flex().gap(8).items_center()
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Profile id"))
+        .child(div().flex_1().child(this.field(t, this.id, true))))
+      .child(h_flex().gap(8).items_center()
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Cloud ID"))
+        .child(div().flex_1().child(this.field(t, this.cloud, true))))
+      .child(h_flex().gap(8).items_center()
+        .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Sign-in"))
+        .child(this.button(t, "ja-basic", "Email + token", (_e, cx) => { this.bearer = false; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: !this.bearer }))
+        .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => { this.bearer = true; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: this.bearer })));
+
+    return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
+      .child(h_flex().h(40).px(16).gap(8).items_center().flex_none().border_b_1().border_color(t.border)
+        .child(label("Set up Jira", t.foreground, 12))
+        .child(div().flex_1())
+        .child(div().id("js-x").size(24).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover)).on_click(() => this.close()).child(GLYPH.close)))
+      .child(v_flex().id("js-body").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).gap(14)
+        .child(this.step(t, 1, "Site", v_flex().gap(3).child(this.field(t, this.site))
+          .when(Boolean(site), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(site)))))
+        .child(this.step(t, 2, "Sign-in variables", v_flex().gap(6)
+          .when(!this.bearer, (el) => el.child(this.varRow(t, "Email in", this.email, this.vars.email)))
+          .child(this.varRow(t, this.bearer ? "Token in" : "API token in", this.token, this.vars.token))
+          .child(div().text_size(11).text_color(t.dim).child("The helm reads these when it asks Jira and never stores or shows their values."))))
+        .child(this.step(t, 3, "Check", h_flex().gap(10).items_center()
+          .child(this.button(t, "js-check", ck?.state === "ok" ? "Check again" : "Check", (_e, cx) => this.runCheck(cx), { primary: ck?.state !== "ok", disabled: !site || ck?.state === "checking" }))
+          .child(div().flex_1().min_w(0).child(checkLine))))
+        .child(this.step(t, 4, "Project for this repo", projectBox))
+        .child(v_flex().gap(6)
+          .child(h_flex().id("js-adv").gap(6).items_center().cursor_pointer().on_click((_e, cx) => { this.advanced = !this.advanced; cx.notify(); })
+            .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(this.advanced ? GLYPH.chevronDown : GLYPH.chevronRight))
+            .child(label("Advanced", t.dim, 10)))
+          .when(this.advanced, (el) => el.child(advanced))))
+      .child(h_flex().h(52).px(16).gap(8).items_center().flex_none().border_t_1().border_color(t.border)
+        .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(this.error ? t.blocked : t.dim)
+          .child(this.error ?? (ready ? `Shows ${jql ? "the query" : this.project} here.` : "")))
+        .child(this.button(t, "js-cancel", "Cancel", () => this.close()))
+        .child(this.button(t, "js-save", this.saving ? "Saving…" : "Save", (_e, cx) => this.save(cx), { primary: true, disabled: !ready || this.saving })));
+  }
+}

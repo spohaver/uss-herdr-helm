@@ -205,6 +205,21 @@ an add box.
   With a `cloudId` requests go through `api.atlassian.com/ex/jira/<id>`
   (scoped tokens). Errors name what to fix: a variable Herdr can't see (with
   the `~/.profile` note), credentials refused, a query Jira couldn't run.
+  **Setup** (the header's ⚙, or the button on the no-connection and sign-in
+  errors) is a 560×680 dialog (jirasetup.js), filled from the connection the
+  folder uses: 1 Site (`acme`, `acme.atlassian.net` or a pasted URL, shown
+  normalized), 2 the variables' names, defaulting to `JIRA_EMAIL` and
+  `JIRA_TOKEN`, each with ✓ or ✗ for whether Herdr's environment has it (asked
+  of `sh -c '[ -n "${NAME:-}" ]'`, so the value never reaches the mod) and,
+  when missing, the `~/.profile` note; 3 Check: `/rest/api/3/myself` ("Signed
+  in as …"); on a 401 it reads the site's cloud ID from `/_edge/tenant_info`
+  and retries through the gateway, keeping the cloud ID only when that's what
+  worked (scoped tokens); 4 the site's projects (`/rest/api/3/project/search`,
+  most recently active first) with a find box, or a JQL query instead.
+  Advanced: profile id, cloud ID override, bearer sign-in. Save writes the
+  connection and this repo's binding (keyed by the main checkout's top, so
+  worktrees share it; a plain folder by itself) and the panel reloads (shared
+  `helm.jira.changed`).
   Clicking a row opens the issue; its ▶ looks for a bead with external ref
   `jira-<KEY>` (`bd list --external-ref … --all`), else creates one (`<KEY>:
   <summary>`, type bug/feature/task from the issue type, priority Highest→P0 …
@@ -285,7 +300,8 @@ an add box.
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
   (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
-  `create` (create.js, a 560×600 dialog), `needs` (needs.js, the Needs you
+  `create` (create.js, a 560×600 dialog), `jirasetup` (jirasetup.js, a
+  560×680 dialog), `needs` (needs.js, the Needs you
   list, a 400×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
   are in sweep.js, ported from fleet-sweep). common.js holds fonts, Nerd Font
   glyphs, the `bd` runner, the location helper, origin parsing and link
@@ -360,9 +376,7 @@ an add box.
 - Mission Control labels the local machine "This Mac" on every platform; the
   included Sessions mod says "This computer".
 - Not yet built: reopening closed tabs, resuming agents after a restart,
-  sweeping Claude Code's own `.claude/worktrees/`, and a Jira setup form: until
-  then a connection comes over from Mission Control's settings or is added to
-  `integrations/jira.json` by hand.
+  sweeping Claude Code's own `.claude/worktrees/`.
 
 ## Done when
 
@@ -404,6 +418,10 @@ an add box.
   that tab.
 - The source strip switches the right column between all six sources; in a
   GitLab repo it shows MRS, in a GitHub repo PRS, each with the host's icon.
+- Jira setup, filled from a classic-token connection, takes the site, the
+  defaulted variables and a project pick with no other field touched; a
+  variable Herdr can't see is named beside its field and in the check; a
+  scoped token works without typing a cloud ID.
 - Jira shows a bound repo's project and, in an unbound folder, the
   connection's "my work" issues, with no setup dialog; ▶ on an issue makes
   one bead with external ref `jira-<KEY>` and engages it, and a second ▶ reuses

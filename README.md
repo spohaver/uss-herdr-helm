@@ -115,10 +115,12 @@ the Jira variables in `~/.profile`, then log out and back in, and link any
 program installed through a shell rc (like a `gh` or `glab` under your home) into a
 folder on the desktop session's PATH. See **Watch out** in `RECIPE.md`.
 
-Jira settings live in `~/.config/herdr-app/integrations/jira.json`. A Mission
-Control install's Jira connections are copied in the first time. There's no
-setup form yet, so a new connection is added to that file by hand (see
-`mods/helm-bridge/README.md`).
+Jira: open the Jira tab and its ⚙ (or Set up Jira). Give the site, the names
+of the variables holding your email and Jira key (`JIRA_EMAIL` and
+`JIRA_TOKEN` by default; each shows whether Herdr can see it), Check, then
+pick the repo's project. Settings live in
+`~/.config/herdr-app/integrations/jira.json`; a Mission Control install's Jira
+connections are copied in the first time.
 
 Then `ctrl-shift-l` in Herdr, or `herdr-app do layout.switch --name uss-herdr-helm`.
 

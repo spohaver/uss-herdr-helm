@@ -140,18 +140,67 @@ export function base64(text) {
 // A variable from Herdr's environment (exec sees the same one the old helper did). null
 // when unset or empty.
 async function envVar(name) {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name ?? "")) return null;
+  if (!validVarName(name)) return null;
   const r = await exec("printenv", [name], { timeout: 5000 }).catch(() => null);
   const v = r?.code === 0 ? r.stdout.replace(/\r?\n$/, "") : "";
   return v ? v : null;
 }
 
-// Which of the connection's variables Herdr can't see (names only).
-export async function missingVars(c) {
-  const names = [c.auth?.kind === "bearer" ? null : c.auth?.usernameEnv, c.auth?.tokenEnv].filter(Boolean);
-  const out = [];
-  for (const n of names) if (!(await envVar(n))) out.push(n);
-  return out;
+export const validVarName = (name) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name ?? "");
+
+// Whether Herdr's environment has a non-empty variable, asked of a shell so the value
+// itself never reaches the mod. null for a name that isn't a variable name.
+export async function hasVar(name) {
+  if (!validVarName(name)) return null;
+  const r = await exec("sh", ["-c", `[ -n "\${${name}:-}" ]`], { timeout: 5000 }).catch(() => null);
+  return r?.code === 0;
+}
+
+// "acme", "acme.atlassian.net" or a pasted URL -> "https://acme.atlassian.net"; null if
+// it can't be a site.
+export function normalizeSite(text) {
+  let host = String(text ?? "").trim().replace(/^https?:\/\//i, "").replace(/[/?#].*$/, "").toLowerCase();
+  if (!host) return null;
+  if (!host.includes(".")) host += ".atlassian.net";
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host) ? `https://${host}` : null;
+}
+
+// The folder a "this repo" binding is kept under: the main checkout's top (so its bead
+// worktrees share it), else the checkout's top, else the folder itself.
+export async function bindingRoot({ cwd, on }) {
+  const roots = await rootsOf({ cwd, on });
+  const git = async (args) => {
+    const r = await exec("git", args, { cwd, on, timeout: 5000 }).catch(() => null);
+    return r?.code === 0 ? r.stdout.trim() : null;
+  };
+  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  if (common?.endsWith("/.git")) return common.slice(0, -5);
+  return roots[0];
+}
+export const bindingKeyOf = (machine, root) => bindingKey(machine, root);
+
+// Checks a connection: who it signs in as, and its cloud ID when only Atlassian's gateway
+// accepts the token (scoped tokens). { who, cloudId } or throws a JiraError.
+export async function probe(c) {
+  try {
+    const me = await get(c, "/rest/api/3/myself");
+    return { who: me.displayName ?? me.emailAddress ?? "you", cloudId: c.cloudId ?? null };
+  } catch (e) {
+    if (e.code !== "auth" || c.cloudId) throw e;
+    // A scoped token is refused by the site itself; the gateway takes it, by cloud ID.
+    let info;
+    try { info = await (await fetch(`${site(c)}/_edge/tenant_info`)).json(); } catch { throw e; }
+    if (!/^[0-9a-f-]{36}$/i.test(info?.cloudId ?? "")) throw e;
+    const through = { ...c, cloudId: info.cloudId.toLowerCase() };
+    const me = await get(through, "/rest/api/3/myself");
+    return { who: me.displayName ?? me.emailAddress ?? "you", cloudId: through.cloudId };
+  }
+}
+
+// The site's projects the account can see, most recently active first.
+export async function projects(c, query = "") {
+  const r = await get(c, "/rest/api/3/project/search", { maxResults: 100, orderBy: "-lastIssueUpdatedTime", query: query || undefined });
+  return (r.values ?? []).map((p) => ({ key: p.key, name: p.name }));
 }
 
 async function authHeader(c) {
