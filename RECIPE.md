@@ -672,6 +672,10 @@ an add box.
   state, labels, assignees, milestone and comment count the website shows,
   and the PRs/MRs linked to it; clicking one of those shows it in the PR/MR
   brief.
+- On a throwaway issue here and in familiar, a comment, title and description
+  edits, adding and removing labels, assigning (+ ME) and unassigning, close
+  (GitHub: completed or not planned) and reopen each change it as `gh issue
+  view` / `glab api` then show; an unknown assignee shows the CLI's line.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

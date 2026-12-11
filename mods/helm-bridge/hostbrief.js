@@ -667,7 +667,7 @@ export class HostBrief {
     let body;
     if (!sel?.n) body = v_flex().p(16).gap(6)
       .child(label("Nothing selected", t.dim, 11))
-      .child(div().text_size(12).text_color(t.muted).font_family("Geist").child(`Pick a ${what} in the list above.`));
+      .child(div().text_size(12).text_color(t.muted).font_family("Geist").child(`Pick ${what === "issue" ? "an" : "a"} ${what} in the list above.`));
     else if (this.error) body = v_flex().p(16).gap(6)
       .child(label(`Couldn't read ${word === "MR" ? "!" : "#"}${sel.n}`, t.blocked, 11))
       .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(this.error));
