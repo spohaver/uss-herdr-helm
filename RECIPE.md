@@ -109,9 +109,13 @@ Propo. Body text in the brief uses Geist.
      it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
      default`, mono dim), a ⚙ (setup),
      the count (`+` past 200) and refresh; a search box (keys and titles);
+     when the list has two or more assignees (Unassigned counts as one), a WHO row of chips
+     EVERYONE, one per person on that list (busiest first, with counts) and UNASSIGNED,
+     wrapping under the label; it never lists people who have no issue in the list, a choice
+     that leaves the list falls back to Everyone, and a new folder resets it;
      on sites with sprints, a WHERE row of chips ANY, SPRINT, BACKLOG with counts (where an
      unfinished issue sits); a STATUS row of chips ALL, TO DO, IN PROGRESS, DONE with counts
-     (Jira's status categories, narrowed by the sprint chip), each row led by its one-word label; the loading hairline. A row: status dot (to do hollow accent,
+     (Jira's status categories, narrowed by the who and sprint chips), each row led by its one-word label; the loading hairline. A row: status dot (to do hollow accent,
      in progress working blue, done green), the key in accent, the summary, and
      a ▶ (not on done issues or epics); under it the status in its color, then
      `type · priority · assignee · age`, and at the right the issue's sprint

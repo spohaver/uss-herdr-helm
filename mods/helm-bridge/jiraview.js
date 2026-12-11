@@ -15,6 +15,7 @@ const GEAR = "\u{f0493}";
 const GROUPS = [["all", "All"], ["todo", "To do"], ["progress", "In progress"], ["done", "Done"]];
 // Where an unfinished issue sits, on sites with sprints.
 const PLACES = [["any", "Any"], ["sprint", "Sprint"], ["backlog", "Backlog"]];
+const NOBODY = "\u0000unassigned";   // the Who row's chip for issues with no assignee
 const placeOf = (x) => (x.group === "done" ? null : x.sprint ? "sprint" : "backlog");
 
 export class JiraView {
@@ -26,6 +27,7 @@ export class JiraView {
     this.data = null;      // { scope, issues, more } | { scope?, error, hint, detail }
     this.group = "all";
     this.place = "any";    // any | sprint | backlog
+    this.who = null;       // null (everyone) | an assignee's name | NOBODY
     this.starting = null;  // issue key while its bead is being made
   }
 
@@ -120,6 +122,13 @@ export class JiraView {
       .children(chips);
   }
 
+  // The same, for a row that can be long (one chip per engineer): the chips wrap under the label.
+  wrapChips(t, name, chips, pb) {
+    return h_flex().px(12).pb(pb).gap(5).items_start()
+      .child(div().w(46).h(20).flex().items_center().flex_none().font_family(LABEL_FONT()).font_weight(600).text_size(9.5).text_color(t.dim).child(name.toUpperCase()))
+      .child(h_flex().flex_1().min_w(0).gap(5).flex_wrap().children(chips));
+  }
+
   row(t, x) {
     const place = this.data?.sprints ? placeOf(x) : null;
     const color = x.group === "done" ? t.done : x.group === "progress" ? t.working : t.accent;
@@ -168,14 +177,22 @@ export class JiraView {
     const loc = location(), key = JSON.stringify(loc);
     // A new folder, or setup saved: load again.
     const changed = shared("helm.jira.changed") ?? 0;
-    if (key !== this.key) { this.key = key; this.changed = changed; this.data = null; this.refresh(cx); }
+    if (key !== this.key) { this.key = key; this.changed = changed; this.data = null; this.who = null; this.refresh(cx); }
     else if (changed !== this.changed) { this.changed = changed; this.refresh(cx); }
     const d = this.data, scope = d?.scope;
     const text = (this.search?.value() ?? "").trim().toLowerCase();
     const all = d?.issues ?? [];
     const matching = text ? all.filter((x) => x.key.toLowerCase().includes(text) || x.title.toLowerCase().includes(text)) : all;
     const sprints = d?.sprints === true;
-    const placed = sprints && this.place !== "any" ? matching.filter((x) => placeOf(x) === this.place) : matching;
+    // The engineers on this list (not everyone in Jira), busiest first; the row shows with two or more.
+    const tally = new Map();
+    for (const x of all) tally.set(x.assignee ?? NOBODY, (tally.get(x.assignee ?? NOBODY) ?? 0) + 1);
+    const people = [...tally.keys()].filter((n) => n !== NOBODY).sort((a, b) => tally.get(b) - tally.get(a) || a.localeCompare(b));
+    const whoRow = people.length + (tally.has(NOBODY) ? 1 : 0) >= 2;
+    // A choice that left the list (a refresh, a new search) shows everyone again.
+    const who = whoRow && (this.who === null || tally.has(this.who)) ? this.who : null;
+    const byWho = who === null ? matching : matching.filter((x) => (x.assignee ?? NOBODY) === who);
+    const placed = sprints && this.place !== "any" ? byWho.filter((x) => placeOf(x) === this.place) : byWho;
     const shown = this.group === "all" ? placed : placed.filter((x) => x.group === this.group);
     // Which applies here: this repo's own choice, or the default every other space uses.
     const where = scope?.source === "repo" ? `${scope.label} · this repo` : scope?.source === "default" ? `${scope.label} · default` : "";
@@ -195,8 +212,15 @@ export class JiraView {
       .when(Boolean(d?.issues), (el) => el
         .child(h_flex().px(12).pb(6).child(Input.new(this.search).h(26).px(8).rounded(4).border_1().border_color(t.border)
           .bg(t.background).text_size(12).text_color(t.foreground)))
+        .when(whoRow, (el2) => el2.child(this.wrapChips(t, "Who", [
+          this.chip(t, "jw-all", "Everyone", matching.length, who === null, (_e, cx) => { this.who = null; cx.notify(); }),
+          ...people.map((n) => this.chip(t, `jw-${n}`, n, matching.filter((x) => x.assignee === n).length, who === n,
+            (_e, cx) => { this.who = n; cx.notify(); })),
+          ...(tally.has(NOBODY) ? [this.chip(t, "jw-none", "Unassigned", matching.filter((x) => !x.assignee).length, who === NOBODY,
+            (_e, cx) => { this.who = NOBODY; cx.notify(); })] : []),
+        ], 6)))
         .when(sprints, (el2) => el2.child(this.chips(t, "Where", PLACES.map(([p, name]) =>
-          this.chip(t, `jp-${p}`, name, p === "any" ? matching.length : matching.filter((x) => placeOf(x) === p).length, this.place === p,
+          this.chip(t, `jp-${p}`, name, p === "any" ? byWho.length : byWho.filter((x) => placeOf(x) === p).length, this.place === p,
             (_e, cx) => { this.place = p; cx.notify(); })), 6)))
         .child(this.chips(t, "Status", GROUPS.map(([g, name]) =>
           this.chip(t, `jg-${g}`, name, g === "all" ? placed.length : placed.filter((x) => x.group === g).length, this.group === g,
