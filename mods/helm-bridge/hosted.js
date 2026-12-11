@@ -1,8 +1,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, window, checking, layout, notify, shared, setShared, openOverlay } from "herdr";
+import { exec, theme, checking, notify, shared, setShared, openOverlay } from "herdr";
 import { defaultBranch } from "./hostcli.js";
-import { LABEL_FONT, MONO, GLYPH, label, location, parseOrigin, openLink, importBead, engageBead, noDatabase } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, label, location, parseOrigin, openLink, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
 
 // Issues and PRs/MRs for the focused repo, from the gh and glab CLIs. The repo comes
 // from origin and the login from gh or glab, so there's nothing to set up, and the helm
@@ -19,25 +19,6 @@ const KINDS = {
   reviews: { title: { github: "Pull requests", gitlab: "Merge requests" }, filters: ["open", "merged", "closed"] },
 };
 
-export function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
-const ago = (iso) => {
-  const t = Date.parse(iso ?? "");
-  if (!Number.isFinite(t)) return "";
-  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (m < 60) return `${m}m`;
-  const h = Math.round(m / 60);
-  if (h < 48) return `${h}h`;
-  const d = Math.round(h / 24);
-  return d < 60 ? `${d}d` : `${Math.round(d / 30)}mo`;
-};
 
 // The command for a list, with the repo named explicitly so neither CLI guesses from
 // the folder or from GITLAB_HOST.
@@ -141,7 +122,7 @@ export class Hosted {
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
       // Only while this panel is the one shown: each refresh is an API call.
-      if (window()?.visible === false || find(layout(), "helm-work")?.active !== this.kind) return;
+      if (!workShown(this.kind)) return;
       this.refresh(cx);
     });
   }

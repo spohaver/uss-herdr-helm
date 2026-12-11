@@ -18,13 +18,13 @@ import { exec, appHome, readTextFile, writeTextFile } from "herdr";
 const GATEWAY = "https://api.atlassian.com";
 export const MY_WORK_JQL = "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC";
 const FIELDS = "summary,status,priority,updated,issuetype,assignee";
-export const PAGE = 50;
+const PAGE = 100;
 export const MAX_ISSUES = 200;
 
-export const settingsPath = () => `${appHome().replace(/\/+$/, "")}/integrations/jira.json`;
+const settingsPath = () => `${appHome().replace(/\/+$/, "")}/integrations/jira.json`;
 const empty = () => ({ v: 1, revision: 0, connections: {}, bindings: {}, preferences: {}, usageSources: {} });
 
-export async function readSettings() {
+async function readSettings() {
   let raw = await readTextFile(settingsPath());
   if (raw === null) {
     await migrate();
@@ -72,28 +72,40 @@ export async function updateSettings(edit) {
   throw new JiraError("settings", "Jira settings kept changing; try again.");
 }
 
-export class JiraError extends Error {
+class JiraError extends Error {
   constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
 }
 
 // --- which project a folder shows ------------------------------------------------
 
-const bindingKey = (machine, root) => JSON.stringify([machine ?? null, root]);
+export const bindingKey = (machine, root) => JSON.stringify([machine ?? null, root]);
+
+// A folder's checkout top and its main repo's top (a bead's worktree shares its repo's),
+// each null outside git. One git call, remembered for 30 s per folder: the top bar, the
+// panel and the overview all ask on every folder change.
+const gitRoots = new Map();
+async function rootsAt({ cwd, on }) {
+  const key = `${on ?? ""}|${cwd}`, hit = gitRoots.get(key);
+  if (hit && Date.now() - hit.at < 30000) return hit.value;
+  const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on, timeout: 5000 }).catch(() => null);
+  const [top, common] = r?.code === 0 ? r.stdout.trim().split("\n") : [];
+  const value = { top: top || null, main: common?.endsWith("/.git") ? common.slice(0, -5) : null };
+  gitRoots.set(key, { at: Date.now(), value });
+  return value;
+}
+const plainRoot = (cwd) => cwd.replace(/\/+$/, "") || "/";
 
 // The folders a binding could be keyed by: the checkout's top, the main repo's top (so
 // a bead's worktree shows its repo's project), and the folder itself (plain folders).
-export async function rootsOf({ cwd, on }) {
-  const roots = [];
-  const git = async (args) => {
-    const r = await exec("git", args, { cwd, on, timeout: 5000 }).catch(() => null);
-    return r?.code === 0 ? r.stdout.trim() : null;
-  };
-  const top = await git(["rev-parse", "--show-toplevel"]);
-  if (top) roots.push(top);
-  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  if (common?.endsWith("/.git")) roots.push(common.slice(0, -5));
-  roots.push(cwd.replace(/\/+$/, "") || "/");
-  return [...new Set(roots)];
+async function rootsOf(loc) {
+  const { top, main } = await rootsAt(loc);
+  return [...new Set([top, main, plainRoot(loc.cwd)].filter(Boolean))];
+}
+
+// The settings and what they show for a folder: { scope: resolve(...), value }.
+export async function scopeFor(loc) {
+  const { value } = await readSettings();
+  return { scope: resolve(value, loc, loc.cwd ? await rootsOf(loc) : []), value };
 }
 
 // { connection, binding, source: "repo" | "default", jql, label, project } or { none: reason };
@@ -101,7 +113,7 @@ export async function rootsOf({ cwd, on }) {
 // A repo's own binding wins. Otherwise the default: preferences.jiraDefault =
 // { connectionId?, project? | jql? } (set by setup's "Every space"), else the only
 // connection with "my work" (issues assigned to you, any project).
-export function resolve(settings, { on }, roots) {
+function resolve(settings, { on }, roots) {
   const connections = Object.values(settings.connections ?? {}).filter(usable);
   for (const root of roots) {
     const b = settings.bindings?.[bindingKey(on, root)];
@@ -125,12 +137,12 @@ export function resolve(settings, { on }, roots) {
 export const usable = (c) => (c?.kind === "api" || c?.kind === "twg") && Boolean(c.site);
 export const isTwg = (c) => c?.kind === "twg";
 
-export const projectJql = (key) => `project = "${String(key).replace(/["\\]/g, "\\$&")}" ORDER BY updated DESC`;
+const projectJql = (key) => `project = "${String(key).replace(/["\\]/g, "\\$&")}" ORDER BY updated DESC`;
 
 // --- requests --------------------------------------------------------------------
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-export function base64(text) {
+function base64(text) {
   const bytes = [];
   for (const ch of String(text)) {
     const n = ch.codePointAt(0);
@@ -177,24 +189,17 @@ export function normalizeSite(text) {
 
 // The folder a "this repo" binding is kept under: the main checkout's top (so its bead
 // worktrees share it), else the checkout's top, else the folder itself.
-export async function bindingRoot({ cwd, on }) {
-  const roots = await rootsOf({ cwd, on });
-  const git = async (args) => {
-    const r = await exec("git", args, { cwd, on, timeout: 5000 }).catch(() => null);
-    return r?.code === 0 ? r.stdout.trim() : null;
-  };
-  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  if (common?.endsWith("/.git")) return common.slice(0, -5);
-  return roots[0];
+export async function bindingRoot(loc) {
+  const { top, main } = await rootsAt(loc);
+  return main ?? top ?? plainRoot(loc.cwd);
 }
-export const bindingKeyOf = (machine, root) => bindingKey(machine, root);
 
 // --- twg (Atlassian's Teamwork Graph CLI) ----------------------------------------
 
 // Where the twg program is: on Herdr's PATH, else where its installers put it (a Herdr
 // started from the Dock or the desktop menu has no shell PATH). Remembered once found.
 let twgBin = null;
-export async function twgPath() {
+async function twgPath() {
   if (twgBin) return twgBin;
   const find = 'for p in "$(command -v twg)" "$HOME/.local/bin/twg" /opt/homebrew/bin/twg /usr/local/bin/twg; do [ -n "$p" ] && [ -x "$p" ] && { printf %s "$p"; exit 0; }; done; exit 1';
   const r = await exec("sh", ["-c", find], { timeout: 5000 }).catch(() => null);
@@ -206,7 +211,7 @@ export async function twgPath() {
 // is the program's own; only the site is passed.
 async function twg(c, args) {
   const bin = await twgPath();
-  const argv = ["--output", "json", "--output-summary", "none", "--site", site(c).replace(/^https?:\/\//, ""), ...args];
+  const argv = ["--output", "json", "--output-summary", "none", "--site", host(c), ...args];
   const r = await exec(bin, argv, { timeout: 45000 }).catch((e) => {
     throw new JiraError("network", "Couldn't run twg.", { detail: String(e?.message ?? e) });
   });
@@ -231,31 +236,30 @@ export async function probe(c) {
     // twg has no "who am I"; reading the person's own issues proves the sign-in works.
     const r = await twg(c, ["jira", "workitem", "query", "--jql", "assignee = currentUser()", "--fields", "assignee", "--limit", "1"]);
     const mine = r.data?.issues?.[0]?.assignee?.displayName;
-    return { who: mine ?? site(c).replace(/^https?:\/\//, ""), cloudId: null };
+    return { who: mine ?? host(c), cloudId: null };
   }
+  const myself = async (conn) => {
+    const me = await get(conn, "/rest/api/3/myself");
+    return { who: me.displayName ?? me.emailAddress ?? "you", cloudId: conn.cloudId ?? null };
+  };
   try {
-    const me = await get(c, "/rest/api/3/myself");
-    return { who: me.displayName ?? me.emailAddress ?? "you", cloudId: c.cloudId ?? null };
+    return await myself(c);
   } catch (e) {
     if (e.code !== "auth" || c.cloudId) throw e;
     // A scoped token is refused by the site itself; the gateway takes it, by cloud ID.
     let info;
     try { info = await (await fetch(`${site(c)}/_edge/tenant_info`)).json(); } catch { throw e; }
     if (!/^[0-9a-f-]{36}$/i.test(info?.cloudId ?? "")) throw e;
-    const through = { ...c, cloudId: info.cloudId.toLowerCase() };
-    const me = await get(through, "/rest/api/3/myself");
-    return { who: me.displayName ?? me.emailAddress ?? "you", cloudId: through.cloudId };
+    return myself({ ...c, cloudId: info.cloudId.toLowerCase() });
   }
 }
 
 // The site's projects the account can see, most recently active first.
 export async function projects(c, query = "") {
-  if (isTwg(c)) {
-    const r = await twg(c, ["jira", "space", "query", ...(query ? ["--query", query] : [])]);
-    return (r.data?.projects ?? []).map((p) => ({ key: p.key, name: p.name }));
-  }
-  const r = await get(c, "/rest/api/3/project/search", { maxResults: 100, orderBy: "-lastIssueUpdatedTime", query: query || undefined });
-  return (r.values ?? []).map((p) => ({ key: p.key, name: p.name }));
+  const list = isTwg(c)
+    ? (await twg(c, ["jira", "space", "query", ...(query ? ["--query", query] : [])])).data?.projects
+    : (await get(c, "/rest/api/3/project/search", { maxResults: 100, orderBy: "-lastIssueUpdatedTime", query: query || undefined })).values;
+  return (list ?? []).map((p) => ({ key: p.key, name: p.name }));
 }
 
 async function authHeader(c) {
@@ -268,10 +272,11 @@ async function authHeader(c) {
 }
 
 const site = (c) => String(c.site).replace(/\/+$/, "");
+const host = (c) => site(c).replace(/^https?:\/\//, "");
 // Scoped tokens only work through Atlassian's gateway, addressed by the site's cloud ID.
 const base = (c) => (c.cloudId ? `${GATEWAY}/ex/jira/${c.cloudId.toLowerCase()}` : site(c));
 
-export async function get(c, path, params = {}) {
+async function get(c, path, params = {}) {
   const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
   const url = `${base(c)}${path}${qs ? `?${qs}` : ""}`;
@@ -296,36 +301,26 @@ export async function get(c, path, params = {}) {
 // connection: the id, or null when the site has none (no Jira Software). Not cached on
 // failure, so a blip doesn't hide sprints until Herdr restarts.
 const sprintFields = new Map();
-export async function sprintField(c) {
-  const key = base(c);
-  if (isTwg(c)) {
-    // twg has no field list: find the field by what it holds, the sprints of an issue that
-    // is or was in one. None found is remembered for 10 min only (a site may get sprints).
-    const hit = sprintFields.get(`twg|${key}`);
-    if (hit && (hit.id || Date.now() - hit.at < 600000)) return hit.id;
-    try {
-      const r = await twg(c, ["jira", "workitem", "query", "--jql", "sprint is not EMPTY ORDER BY updated DESC", "--fields", "*all", "--limit", "5"]);
-      let id = null;
-      for (const x of r.data?.issues ?? []) {
-        id = Object.keys(x).find((k) => Array.isArray(x[k]) && x[k][0] && typeof x[k][0] === "object" && "state" in x[k][0] && "name" in x[k][0] && "id" in x[k][0]) ?? null;
-        if (id) break;
-      }
-      sprintFields.set(`twg|${key}`, { id, at: Date.now() });
-      return id;
-    } catch { return null; }
-  }
-  if (sprintFields.has(key)) return sprintFields.get(key);
+// twg has no field list: the field is found by what it holds, the sprints of an issue that
+// is or was in one.
+const sprintKey = (x) => Object.keys(x).find((k) => Array.isArray(x[k]) && x[k][0] && typeof x[k][0] === "object" && "state" in x[k][0] && "name" in x[k][0] && "id" in x[k][0]) ?? null;
+const findSprintField = async (c) => isTwg(c)
+  ? ((await twg(c, ["jira", "workitem", "query", "--jql", "sprint is not EMPTY ORDER BY updated DESC", "--fields", "*all", "--limit", "5"])).data?.issues ?? []).map(sprintKey).find(Boolean) ?? null
+  : (await get(c, "/rest/api/3/field")).find((f) => /gh-sprint$/.test(f.schema?.custom ?? ""))?.id ?? null;
+async function sprintField(c) {
+  const key = `${c.kind}|${base(c)}`, hit = sprintFields.get(key);
+  // None found is asked again after 10 min (a site may get sprints); a failure isn't remembered.
+  if (hit && (hit.id || Date.now() - hit.at < 600000)) return hit.id;
   try {
-    const fields = await get(c, "/rest/api/3/field");
-    const id = fields.find((f) => /gh-sprint$/.test(f.schema?.custom ?? ""))?.id ?? null;
-    sprintFields.set(key, id);
+    const id = await findSprintField(c);
+    sprintFields.set(key, { id, at: Date.now() });
     return id;
   } catch { return null; }
 }
 
 // The sprint an unfinished issue is in: its active one, else the next one planned; null
 // (the backlog) when it is in none, or only in closed ones it was carried out of.
-export function currentSprint(values) {
+function currentSprint(values) {
   const list = (Array.isArray(values) ? values : []).filter((v) => v && typeof v === "object");
   const pick = list.find((v) => v.state === "active") ?? list.find((v) => v.state === "future");
   return pick ? { name: pick.name ?? "", state: pick.state } : null;
@@ -333,7 +328,7 @@ export function currentSprint(values) {
 
 // One shape per issue for the panel. sprintId is the site's Sprint field, if it has one.
 const GROUP = { new: "todo", indeterminate: "progress", done: "done" };
-export function normalize(c, x, sprintId = null) {
+function normalize(c, x, sprintId = null) {
   const f = x.fields ?? x;   // the REST API nests fields; twg's query lists them on the issue
   return {
     sprint: sprintId ? currentSprint(f[sprintId]) : null,
@@ -351,28 +346,29 @@ export async function search(c, jql) {
   const issues = [];
   const sprintId = await sprintField(c);
   const fields = sprintId ? `${FIELDS},${sprintId}` : FIELDS;
-  let token = null;
-  for (let page = 0; page < MAX_ISSUES / PAGE; page++) {
+  // One page, and the cursor for the next (null at the end), for either kind.
+  const page = async (token) => {
     if (isTwg(c)) {
       const r = await twg(c, ["jira", "workitem", "query", "--jql", jql, "--fields", fields, "--limit", String(PAGE), ...(token ? ["--after", token] : [])]);
-      for (const x of r.data?.issues ?? []) issues.push(normalize(c, x, sprintId));
-      token = r.pageInfo?.hasNextPage ? r.pageInfo.nextCursor ?? null : null;
-      if (!token) return { issues, more: false, sprints: Boolean(sprintId) };
-      continue;
+      return { list: r.data?.issues, next: r.pageInfo?.hasNextPage ? r.pageInfo.nextCursor ?? null : null };
     }
     const r = await get(c, "/rest/api/3/search/jql", { jql, maxResults: PAGE, fields, nextPageToken: token });
-    for (const x of r.issues ?? []) issues.push(normalize(c, x, sprintId));
-    token = r.nextPageToken ?? null;
-    if (!token || r.isLast === true) return { issues, more: false, sprints: Boolean(sprintId) };
+    return { list: r.issues, next: r.isLast === true ? null : r.nextPageToken ?? null };
+  };
+  let token = null;
+  for (let i = 0; i < MAX_ISSUES / PAGE; i++) {
+    const { list, next } = await page(token);
+    for (const x of list ?? []) issues.push(normalize(c, x, sprintId));
+    if (!(token = next)) break;
   }
-  return { issues, more: true, sprints: Boolean(sprintId) };
+  return { issues, more: Boolean(token), sprints: Boolean(sprintId) };
 }
 
 // The issue's description as plain text (Atlassian Document Format), for a bead.
 export async function description(c, key) {
-  const r = isTwg(c)
-    ? { fields: { description: (await twg(c, ["jira", "workitem", "get", key, "--fields", "description"])).data?.[0]?.description } }
-    : await get(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: "description" });
+  const doc = isTwg(c)
+    ? (await twg(c, ["jira", "workitem", "get", key, "--fields", "description"])).data?.[0]?.description
+    : (await get(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: "description" })).fields?.description;
   const parts = [];
   const walk = (n) => {
     if (!n || typeof n !== "object") return;
@@ -381,7 +377,7 @@ export async function description(c, key) {
     for (const k of n.content ?? []) walk(k);
     if (["paragraph", "heading", "listItem", "codeBlock", "blockquote"].includes(n.type)) parts.push("\n");
   };
-  walk(r.fields?.description);
+  walk(doc);
   return parts.join("").replace(/\n{3,}/g, "\n\n").trim();
 }
 
@@ -389,28 +385,37 @@ export async function description(c, key) {
 
 // The project's boards, scrum first.
 export async function boards(c, project) {
-  if (isTwg(c)) {
-    const r = await twg(c, ["jira", "board", "query", "--project", project]);
-    return (r.data?.boards ?? []).sort((a, b) => (a.type === "scrum" ? 0 : 1) - (b.type === "scrum" ? 0 : 1));
-  }
-  const r = await get(c, "/rest/agile/1.0/board", { projectKeyOrId: project, maxResults: 50 });
-  return (r.values ?? []).sort((a, b) => (a.type === "scrum" ? 0 : 1) - (b.type === "scrum" ? 0 : 1));
+  const list = isTwg(c)
+    ? (await twg(c, ["jira", "board", "query", "--project", project])).data?.boards
+    : (await get(c, "/rest/agile/1.0/board", { projectKeyOrId: project, maxResults: 50 })).values;
+  return (list ?? []).sort((a, b) => (a.type === "scrum" ? 0 : 1) - (b.type === "scrum" ? 0 : 1));
+}
+
+// twg's board scope: the board's configuration (columnConfig, as the REST API's) and its
+// saved filter. Boards change rarely, and a kanban's lanes need it twice (columns, then
+// the filter's issues every refresh): remembered for 30 min.
+const boardScopes = new Map();
+async function boardScope(c, boardId) {
+  const key = `${site(c)}|${boardId}`, hit = boardScopes.get(key);
+  if (hit && Date.now() - hit.at < 1800000) return hit.value;
+  const value = (await twg(c, ["jira", "board", "scope", "query", "--id", String(boardId)])).data ?? {};
+  boardScopes.set(key, { at: Date.now(), value });
+  return value;
 }
 
 // A board's columns: [{ name, statuses: [status id] }].
 export async function columns(c, boardId) {
-  // twg's board scope carries the board's configuration: the same columnConfig.
-  const r = isTwg(c) ? (await twg(c, ["jira", "board", "scope", "query", "--id", String(boardId)])).data
-    : await get(c, `/rest/agile/1.0/board/${boardId}/configuration`);
+  const r = isTwg(c) ? await boardScope(c, boardId) : await get(c, `/rest/agile/1.0/board/${boardId}/configuration`);
   return (r.columnConfig?.columns ?? []).map((col) => ({ name: col.name, statuses: (col.statuses ?? []).map((s) => String(s.id)) }));
 }
 
 // The board's active sprint, or null (kanban boards have none).
 export async function activeSprint(c, boardId) {
   try {
-    if (isTwg(c)) return (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(boardId), "--state", "active"])).data?.sprints?.[0] ?? null;
-    const r = await get(c, `/rest/agile/1.0/board/${boardId}/sprint`, { state: "active" });
-    return r.values?.[0] ?? null;
+    const list = isTwg(c)
+      ? (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(boardId), "--state", "active"])).data?.sprints
+      : (await get(c, `/rest/agile/1.0/board/${boardId}/sprint`, { state: "active" })).values;
+    return list?.[0] ?? null;
   } catch (e) {
     if (e.code === "query" || e.code === "notfound") return null;
     throw e;
@@ -432,7 +437,7 @@ export async function sprintIssues(c, sprintId, jql) {
 export async function boardIssues(c, boardId, jql) {
   if (isTwg(c)) {
     // The board is its saved filter: ask for the filter's issues, narrowed by the query.
-    const filter = (await twg(c, ["jira", "board", "scope", "query", "--id", String(boardId)])).data?.filter?.id;
+    const filter = (await boardScope(c, boardId)).filter?.id;
     if (!filter) return [];
     const q = jql ? `filter = ${filter} AND (${jql})` : `filter = ${filter}`;
     return agileIssues((await twg(c, ["jira", "workitem", "query", "--jql", q, "--fields", "summary,status", "--limit", "100"])).data ?? {});

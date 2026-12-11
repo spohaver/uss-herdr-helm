@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, setShared, checking } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label } from "./common.js";
-import { readSettings, updateSettings, rootsOf, resolve, bindingRoot, bindingKeyOf, normalizeSite, hasVar, validVarName, probe, projects, usable, MY_WORK_JQL } from "./jira.js";
+import { scopeFor, updateSettings, bindingRoot, bindingKey, normalizeSite, hasVar, validVarName, probe, projects, usable, MY_WORK_JQL } from "./jira.js";
 
 // Jira setup, a dialog from the Jira panel: site, how to sign in (Atlassian's twg program,
 // which has its own sign-in and needs no variables; or an API token, with two variables
@@ -60,8 +60,8 @@ export class JiraSetup {
   // Edit what this folder already uses, if anything; then check it at once.
   async prefill(cx) {
     const p = props(), loc = { cwd: p.cwd, on: p.on ?? null };
-    const { value } = await readSettings().catch(() => ({ value: null }));
-    const scope = value && loc.cwd ? resolve(value, loc, await rootsOf(loc)) : null;
+    const got = await scopeFor(loc).catch(() => null);
+    const value = got?.value ?? null, scope = loc.cwd ? got?.scope ?? null : null;
     const c = scope?.connection ?? Object.values(value?.connections ?? {}).find(usable);
     if (c) {
       this.existing = c;
@@ -81,8 +81,15 @@ export class JiraSetup {
         else this.project = chosen.project;
       }
     }
-    await this.checkVars(cx);
+    if (this.mode === "api") await this.checkVars(cx);
     if (c) this.runCheck(cx);
+    cx.notify();
+  }
+
+  // Another way to sign in: what was checked no longer applies.
+  setMode(mode, cx) {
+    this.mode = mode; this.check = null; this.list = null;
+    if (mode === "api") this.checkVars(cx);
     cx.notify();
   }
 
@@ -99,8 +106,8 @@ export class JiraSetup {
     const site = normalizeSite(this.site.value());
     if (!site) return null;
     const id = this.id.value().trim() || this.existing?.id || idFromSite(site);
-    const cloudId = this.cloud.value().trim().toLowerCase();
     if (this.mode === "twg") return { id, kind: "twg", site };
+    const cloudId = this.cloud.value().trim().toLowerCase();
     return {
       id, kind: "api", site,
       auth: this.bearer ? { kind: "bearer", tokenEnv: this.token.value().trim() }
@@ -147,7 +154,7 @@ export class JiraSetup {
         const pick = jql ? { jql } : project === MY_WORK ? {} : { project };
         await updateSettings((s) => {
           s.connections[c.id] = c;
-          const key = bindingKeyOf(loc.on, root);
+          const key = bindingKey(loc.on, root);
           if (this.every) {
             // The default for every space without its own; this repo follows it too.
             s.preferences.jiraDefault = { connectionId: c.id, ...pick };
@@ -250,13 +257,14 @@ export class JiraSetup {
       .child(h_flex().gap(8).items_center()
         .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Profile id"))
         .child(div().flex_1().child(this.field(t, this.id, true))))
-      .when(this.mode === "api", (el) => el.child(h_flex().gap(8).items_center()
-        .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Cloud ID"))
-        .child(div().flex_1().child(this.field(t, this.cloud, true)))))
-      .when(this.mode === "api", (el) => el.child(h_flex().gap(8).items_center()
-        .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Sign-in"))
-        .child(this.button(t, "ja-basic", "Email + token", (_e, cx) => { this.bearer = false; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: !this.bearer }))
-        .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => { this.bearer = true; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: this.bearer }))));
+      .when(this.mode === "api", (el) => el
+        .child(h_flex().gap(8).items_center()
+          .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Cloud ID"))
+          .child(div().flex_1().child(this.field(t, this.cloud, true))))
+        .child(h_flex().gap(8).items_center()
+          .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Sign-in"))
+          .child(this.button(t, "ja-basic", "Email + token", (_e, cx) => { this.bearer = false; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: !this.bearer }))
+          .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => { this.bearer = true; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: this.bearer }))));
 
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(h_flex().h(40).px(16).gap(8).items_center().flex_none().border_b_1().border_color(t.border)
@@ -269,8 +277,8 @@ export class JiraSetup {
           .when(Boolean(site), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(site)))))
         .child(this.step(t, 2, "Sign in with", v_flex().gap(8)
           .child(h_flex().gap(6)
-            .child(this.button(t, "jm-twg", "twg", (_e, cx) => { this.mode = "twg"; this.check = null; this.list = null; cx.notify(); }, { primary: this.mode === "twg" }))
-            .child(this.button(t, "jm-api", "API token", (_e, cx) => { this.mode = "api"; this.check = null; this.list = null; this.checkVars(cx); cx.notify(); }, { primary: this.mode === "api" })))
+            .child(this.button(t, "jm-twg", "twg", (_e, cx) => this.setMode("twg", cx), { primary: this.mode === "twg" }))
+            .child(this.button(t, "jm-api", "API token", (_e, cx) => this.setMode("api", cx), { primary: this.mode === "api" })))
           .when(this.mode === "twg", (el) => el.child(div().text_size(11).text_color(t.dim)
             .child("Atlassian's twg program keeps your sign-in itself, so no variables are needed. Install it from developer.atlassian.com/cloud/twg-cli and run twg login once.")))
           .when(this.mode === "api", (el) => el

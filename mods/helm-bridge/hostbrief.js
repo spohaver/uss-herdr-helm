@@ -1,11 +1,11 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { theme, shared, setShared, run, window, checking, layout, exec, notify } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, parseOrigin, importBead, engageBead } from "./common.js";
+import { theme, shared, setShared, run, checking, exec, notify } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, parseOrigin, importBead, engageBead, workShown } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { loadReview, beadCandidates } from "./review.js";
 import { write, current, whoami, repoLabels, mergeOptions, hostChanged } from "./hostcli.js";
-import { find, issueRef, issueDescription, beadTypeOf } from "./hosted.js";
+import { issueRef, issueDescription, beadTypeOf } from "./hosted.js";
 import { loadIssue } from "./issue.js";
 
 // The brief under the PRs/MRs list, and the one under Issues: the pull/merge request or
@@ -62,7 +62,7 @@ export class HostBrief {
     this.comment.set_auto_grow(2, 10);
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
-      if (window()?.visible === false || find(layout(), "helm-work")?.active !== this.spec.stack) return;
+      if (!workShown(this.spec.stack)) return;
       if (this.edit || this.adding || this.busy || this.merging) return;   // not under someone typing or choosing
       this.load(cx);
     });

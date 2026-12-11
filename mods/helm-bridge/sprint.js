@@ -1,4 +1,4 @@
-import { readSettings, resolve, rootsOf, boards, columns, activeSprint, sprintIssues, boardIssues } from "./jira.js";
+import { scopeFor, boards, columns, activeSprint, sprintIssues, boardIssues } from "./jira.js";
 
 // The top bar's Jira lanes: for a folder, the project it shows (its repo's binding, else
 // the default, as in the Jira panel), that project's board, the board's active sprint
@@ -45,8 +45,7 @@ export async function lanesFor(loc) {
   if (!loc?.cwd) return { state: "off" };
   let scope;
   try {
-    const { value } = await readSettings();
-    scope = resolve(value, loc, await rootsOf(loc));
+    scope = (await scopeFor(loc)).scope;
   } catch (e) {
     return { state: "error", code: e.code ?? "settings", message: String(e?.message ?? e), project: null };
   }

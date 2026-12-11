@@ -1,9 +1,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, window, checking, layout, run, shared, setShared, notify, openOverlay } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, location, openLink, importBead, engageBead, noDatabase } from "./common.js";
-import { find } from "./hosted.js";
-import { readSettings, rootsOf, resolve, search, description, beadType, beadPriority, MAX_ISSUES } from "./jira.js";
+import { theme, checking, shared, notify, openOverlay } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label, location, openLink, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
+import { scopeFor, search, description, beadType, beadPriority, isTwg, MAX_ISSUES } from "./jira.js";
 
 // The Jira panel: issues for the focused folder's project (its repo binding), else the
 // install's "my work" query. A row opens the issue in the browser; its ▶ makes the issue a
@@ -17,16 +16,6 @@ const GROUPS = [["all", "All"], ["todo", "To do"], ["progress", "In progress"], 
 // Where an unfinished issue sits, on sites with sprints.
 const PLACES = [["any", "Any"], ["sprint", "Sprint"], ["backlog", "Backlog"]];
 const placeOf = (x) => (x.group === "done" ? null : x.sprint ? "sprint" : "backlog");
-
-const ago = (ms) => {
-  if (!ms) return "";
-  const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
-  if (m < 60) return `${m}m`;
-  const h = Math.round(m / 60);
-  if (h < 48) return `${h}h`;
-  const d = Math.round(h / 24);
-  return d < 60 ? `${d}d` : `${Math.round(d / 30)}mo`;
-};
 
 export class JiraView {
   constructor(view) {
@@ -46,7 +35,7 @@ export class JiraView {
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
       // Only while this panel is the one shown: each refresh is an API call.
-      if (window()?.visible === false || find(layout(), "helm-work")?.active !== "jira") return;
+      if (!workShown("jira")) return;
       this.refresh(cx);
     });
   }
@@ -67,8 +56,7 @@ export class JiraView {
   async load(loc) {
     let scope;
     try {
-      const { value } = await readSettings();
-      scope = resolve(value, loc, loc.cwd ? await rootsOf(loc) : []);
+      scope = (await scopeFor(loc)).scope;
       if (scope.none === "noconnection") return { error: "No Jira connection", hint: "There's no Jira site set up in this Herdr yet.", setup: "Set up Jira" };
       if (scope.none) return { error: "Which Jira?", hint: "More than one Jira connection is set up and none is the default.", setup: "Choose for this repo" };
       const { issues, more, sprints } = await search(scope.connection, scope.jql);
@@ -79,15 +67,13 @@ export class JiraView {
   }
 
   explain(e, scope) {
-    const site = scope?.connection?.site;
     switch (e?.code) {
       case "novars": return { error: e.message, setup: "Open setup", hint: "Export it in ~/.profile, then log out and back in: Herdr started from the desktop menu doesn't read shell rc files (see Watch out in RECIPE.md)." };
       case "notwg": return { error: e.message, setup: "Open setup", hint: "twg is Atlassian's command line tool (developer.atlassian.com/cloud/twg-cli). Setup can use an API token instead." };
-      case "auth": return scope?.connection?.kind === "twg"
+      case "auth": return isTwg(scope?.connection)
         ? { error: e.message, setup: "Open setup", hint: `Run twg login in a terminal, then refresh. ${e.detail ?? ""}`.trim() }
-        : { error: e.message, setup: "Open setup", hint: `Check the email and API token in $${scope.connection.auth?.usernameEnv ?? "?"} and $${scope.connection.auth?.tokenEnv ?? "?"} for ${site}.` };
+        : { error: e.message, setup: "Open setup", hint: `Check the email and API token in $${scope.connection.auth?.usernameEnv ?? "?"} and $${scope.connection.auth?.tokenEnv ?? "?"} for ${scope.connection.site}.` };
       case "query": return { error: e.message, detail: e.detail || scope?.jql };
-      case "network": return { error: e.message, detail: e.detail };
       case undefined: return { error: "Jira failed", detail: String(e?.message ?? e) };
       default: return { error: e.message, detail: e.detail };
     }

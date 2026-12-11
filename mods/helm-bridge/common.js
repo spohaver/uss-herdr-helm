@@ -1,5 +1,5 @@
 import { div } from "gpui-kit";
-import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec, window, run } from "herdr";
+import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec, window, run, layout } from "herdr";
 
 // Fonts ship in ./fonts and load with the mod. Roddenberry is optional: the person
 // installs it themselves (its license doesn't allow shipping it), and it only replaces
@@ -27,7 +27,6 @@ export const GLYPH = {
   winClose: "\u{f05ad}",
   branch: "\u{e725}",
   pencil: "\u{f03eb}",
-  dots: "\u{f01d8}",
   trash: "\u{f01b4}",
   check: "\u{f012c}",
   comment: "\u{f0188}",
@@ -124,6 +123,40 @@ export function location() {
 
 // What the queue mod last published: { ready, active, blocked, titles: {id: title}, cwd, on, at, error }.
 export const queue = () => shared("helm.queue") ?? null;
+
+// The queue's published counts, only when they are for the folder shown now (they lag a
+// moved folder, and Herdr keeps them across restarts); else null. Titles may be read
+// from queue() freely: worktrees of one repo share a database.
+export function queueHere(loc = location()) {
+  const q = queue();
+  return q && q.cwd === loc.cwd && (q.on ?? null) === (loc.on ?? null) ? q : null;
+}
+
+// A node of the layout tree by id.
+export function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Whether the window is visible and the work column shows this source, for pollers that
+// cost an API call and only matter while their panel is on screen.
+export const workShown = (id) => window()?.visible !== false && find(layout(), "helm-work")?.active === id;
+
+// "5m", "3h", "12d", "4mo" since a time (ms, or an ISO string); "" when it isn't one.
+export function ago(when) {
+  const t = typeof when === "number" ? when : Date.parse(when ?? "");
+  if (!t || !Number.isFinite(t)) return "";
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h}h`;
+  const d = Math.round(h / 24);
+  return d < 60 ? `${d}d` : `${Math.round(d / 30)}mo`;
+}
 
 // Any space's working folder, as location() is for the shown one: a pane of its shown tab
 // that has a folder, else the space's own folder.

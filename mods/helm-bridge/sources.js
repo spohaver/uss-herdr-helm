@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, layoutOptions, exec, checking } from "herdr";
-import { LABEL_FONT, MONO, location, queue, parseOrigin } from "./common.js";
+import { LABEL_FONT, MONO, location, queueHere, find, parseOrigin } from "./common.js";
 
 // The right column's work stack ("helm-work"). Issues and Reviews show the focused
 // repo's host (helm-bridge's own gh/glab views); the strip names and marks them for it.
@@ -14,15 +14,6 @@ const SOURCES = [
   { id: "changes", name: "Changes" },
 ];
 const HOST_GLYPH = { github: "\u{f09b}", gitlab: "\u{f296}" };
-
-function find(node, id) {
-  if (node?.id === id) return node;
-  for (const child of node?.children ?? []) {
-    const found = find(child, id);
-    if (found) return found;
-  }
-  return null;
-}
 
 
 export class Sources {
@@ -63,7 +54,7 @@ export class Sources {
       this.fellBackFrom = active;
       run("layout.select", { stack: "helm-work", child: "beads" });
     }
-    const ready = queue()?.ready ?? 0;
+    const ready = queueHere()?.ready ?? 0;
     return h_flex().id("src-strip").size_full().min_w(0).bg(t.chrome).border_b(1).border_color(t.border)
       .overflow_x_scrollbar()
       .children(shown.map((s) => {

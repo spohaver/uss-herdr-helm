@@ -33,7 +33,7 @@ function reviewTask(days) {
 
 const isHuman = (b) => (b.labels ?? []).includes("human");
 const isEpic = (b) => b.issue_type === "epic";
-export const roles = (b) => (b.labels ?? []).filter((l) => l.startsWith("role:")).map((l) => l.slice(5)).filter((r) => /^[A-Za-z0-9._-]+$/.test(r));
+const roles = (b) => (b.labels ?? []).filter((l) => l.startsWith("role:")).map((l) => l.slice(5)).filter((r) => /^[A-Za-z0-9._-]+$/.test(r));
 
 // A "role:<name>" label whose project skill exists (.claude/skills/<name>/SKILL.md) starts
 // the agent in that role; the first such role leads. No matching skill: nothing is added.
@@ -184,7 +184,7 @@ export class Queue {
   }
 
   // Counts (as filtered) and titles (all of them) for the top bar, tab strip and brief.
-  publish({ cwd, on }, data, shown = data) {
+  publish({ cwd, on }, data, shown) {
     const titles = {};
     for (const list of [data.active, data.human, data.ready, data.epics, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
     const next = {
@@ -488,7 +488,6 @@ export class Queue {
       });
     }
 
-    const space = spaces().find((s) => s.active);
     // Beads with a tab named after them, in any space.
     const onScreen = new Set(spaces().flatMap((s) => s.tabs.filter((x) => x.named).map((x) => x.name)));
     const selectedId = shared("helm.bead")?.id ?? null;
@@ -533,7 +532,7 @@ export class Queue {
 
     let body;
     if (!d) body = v_flex();
-    else if (d.error === "nodb") body = this.noDatabase(t, loc.cwd);
+    else if (d.error === "nodb") body = this.noDatabase(t, location().cwd);
     else if (d.error === "nofolder") body = this.empty(t, "No folder", "Open a terminal in a repo to see its queue.");
     else if (d.error) body = this.empty(t, "bd failed", d.error);
     else {

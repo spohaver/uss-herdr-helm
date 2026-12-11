@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, theme, run, window, checking, settings, openOverlay, shared, layoutOptions } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, queue, location } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, label, queueHere, location } from "./common.js";
 import { Watcher } from "./watcher.js";
 import { lanesFor, lanesNote, forget, LANES_MS } from "./sprint.js";
 
@@ -95,8 +95,7 @@ export class Top {
     const space = spaces().find((s) => s.active);
     // The bead counts belong to the folder the queue last loaded; until it catches up with
     // a moved one (or when it has never run), they read "--" rather than the old folder's.
-    const loc = location(), published = queue();
-    const q = published && published.cwd === loc.cwd && (published.on ?? null) === (loc.on ?? null) ? published : null;
+    const q = queueHere();
     const list = agents();
     const working = list.filter((a) => a.status === "working").length;
     const needs = list.filter((a) => a.status === "blocked" || a.status === "done");
