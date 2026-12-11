@@ -1,8 +1,9 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, checking, settings, openOverlay } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, queue } from "./common.js";
+import { spaces, agents, theme, run, window, checking, settings, openOverlay, shared, layoutOptions } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label, queue, location } from "./common.js";
 import { Watcher } from "./watcher.js";
+import { lanesFor, lanesNote, forget, LANES_MS } from "./sprint.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 // The sweep: segments of the accent at rising then falling strength.
@@ -20,11 +21,63 @@ export class Top {
   init(cx) {
     if (checking()) return;
     this.watcher.init(cx);
+    // Jira lanes: the focused folder's, every LANES_MS while the window is visible.
+    cx.timer.every(LANES_MS, (cx) => {
+      if (window()?.visible === false) return;
+      this.loadLanes(cx);
+    });
     // The clock shows minutes: tick on the minute, not faster.
     cx.timer.every(15000, (cx) => {
       const now = new Date();
       if (now.getMinutes() !== this.now.getMinutes()) { this.now = now; cx.notify(); }
     });
+  }
+
+  // From render: a new folder, or changed Jira settings, loads at once.
+  followLanes(cx) {
+    if (layoutOptions()?.source_jira === false) { this.lanes = null; this.lanesKey = null; return; }
+    const changed = shared("helm.jira.changed") ?? 0;
+    const key = JSON.stringify([location(), changed]);
+    if (key === this.lanesKey) return;
+    if (this.lanesKey && changed !== this.jiraChanged) forget();
+    this.lanesKey = key; this.jiraChanged = changed;
+    this.loadLanes(cx);
+  }
+
+  loadLanes(cx) {
+    if (checking() || !this.lanesKey) return;
+    const key = this.lanesKey, loc = location();
+    cx.spawn(async (cx) => {
+      const lanes = await lanesFor(loc);
+      if (key !== this.lanesKey) return;
+      if (JSON.stringify(lanes) === JSON.stringify(this.lanes)) return;
+      this.lanes = lanes;
+      cx.notify();
+    });
+  }
+
+  // The Jira lanes: what they count (sprint or board) over its name, then one readout per
+  // board column. Anything else is a short state. Clicking opens the overview.
+  lanesGroup(t) {
+    const l = this.lanes;
+    if (!l || l.state === "off") return null;
+    const open = () => openOverlay({ mod: "helm-bridge", kind: "popup", width: 620, height: 420, props: { view: "overview" } });
+    const note = lanesNote(l);
+    const what = l.state === "ok" ? (l.sprint ? "Sprint" : `${l.project} board`) : "Jira";
+    const name = l.state === "ok" ? (l.sprint ?? "Mine") : note.text;
+    const head = v_flex().justify_center().px(8).max_w(150).flex_none()
+      .child(label(what, t.dim, 8.5))
+      .child(div().truncate().font_family(LABEL_FONT()).text_size(12).line_height("19px")
+        .text_color(note?.warn ? t.blocked : l.state === "ok" ? t.muted : t.dim).child(name));
+    const last = (l.lanes?.length ?? 0) - 1;
+    return h_flex().id("r-jira").h_full().gap(0).items_center().rounded(4).flex_none()
+      .hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(open)
+      .tooltip(note?.tip ?? `${l.sprint ? `${l.sprint} on ${l.board}` : l.board}: your issues per column. Click for every space.`)
+      .child(head)
+      .children((l.lanes ?? []).map((x, i) => v_flex().px(7).gap(0).justify_center().h_full().max_w(90)
+        .child(div().truncate().child(label(x.name, t.dim, 8.5)))
+        .child(div().font_family(MONO).text_size(17).line_height("19px")
+          .text_color(x.count ? (i === last ? t.done : t.foreground) : t.dim).child(pad(x.count)))));
   }
 
   readout(t, id, name, value, color, onClick) {
@@ -45,6 +98,8 @@ export class Top {
     // Beads labeled "human" wait on the person too, and so does what the watcher saw
     // (merged, checks failed, closed by agents) until they open the list.
     this.watcher.follow(cx);
+    this.followLanes(cx);
+    const lanes = this.lanesGroup(t);
     const humans = q?.human ?? [];
     const alerts = this.watcher.alerts();
     const needCount = needs.length + humans.length + alerts.length;
@@ -78,6 +133,8 @@ export class Top {
             .when(Boolean(space?.branch), (el) => el.child(div().truncate().font_family(MONO).text_size(11.5).text_color(t.dim)
               .child(`${GLYPH.branch} ${space.branch}`)))))
         .child(div().flex_1())
+        // Jira lanes for this space, then the overview of every space on click
+        .when(Boolean(lanes), (el) => el.child(lanes).child(sep()))
         // Bead readouts (a funnel when the queue's filter narrows them)
         .when(Boolean(q?.filtered), (el) => el.child(div().id("r-filtered").flex_none().font_family(MONO).text_size(13).text_color(t.accent)
           .tooltip("Counts follow the queue's filter").child(GLYPH.filter)))

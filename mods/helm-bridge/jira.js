@@ -94,7 +94,8 @@ export async function rootsOf({ cwd, on }) {
   return [...new Set(roots)];
 }
 
-// { connection, binding, source: "repo" | "default", jql, label } or { none: reason }.
+// { connection, binding, source: "repo" | "default", jql, label, project } or { none: reason };
+// project is the one project shown, null for My work or a query.
 // A repo's own binding wins. Otherwise the default: preferences.jiraDefault =
 // { connectionId?, project? | jql? } (set by setup's "Every space"), else the only
 // connection with "my work" (issues assigned to you, any project).
@@ -106,7 +107,7 @@ export function resolve(settings, { on }, roots) {
     if (c?.kind === "api") {
       const jql = b.jira.jql?.trim() || projectJql(b.jira.project);
       const label = b.jira.project || (jql === MY_WORK_JQL ? "My work" : "JQL");
-      return { connection: c, binding: b, source: "repo", jql, label, root };
+      return { connection: c, binding: b, source: "repo", jql, label, root, project: b.jira.jql?.trim() ? null : b.jira.project ?? null };
     }
   }
   if (!connections.length) return { none: "noconnection" };
@@ -115,7 +116,7 @@ export function resolve(settings, { on }, roots) {
   if (!c) return { none: "ambiguous" };
   const d = settings.preferences?.jiraDefault ?? {};
   const jql = d.jql?.trim() || (d.project ? projectJql(d.project) : MY_WORK_JQL);
-  return { connection: c, binding: null, source: "default", jql, label: d.jql?.trim() ? "JQL" : d.project || "My work" };
+  return { connection: c, binding: null, source: "default", jql, label: d.jql?.trim() ? "JQL" : d.project || "My work", project: d.jql?.trim() ? null : d.project ?? null };
 }
 
 export const projectJql = (key) => `project = "${String(key).replace(/["\\]/g, "\\$&")}" ORDER BY updated DESC`;
@@ -305,10 +306,16 @@ export async function activeSprint(c, boardId) {
   }
 }
 
+const agileIssues = (r) => (r.issues ?? []).map((x) => ({ key: x.key, title: x.fields?.summary ?? "", statusId: String(x.fields?.status?.id ?? ""), status: x.fields?.status?.name ?? "" }));
+
 // A sprint's issues (optionally narrowed by JQL), with their status ids.
 export async function sprintIssues(c, sprintId, jql) {
-  const r = await get(c, `/rest/agile/1.0/sprint/${sprintId}/issue`, { jql, fields: "summary,status,assignee", maxResults: 100 });
-  return (r.issues ?? []).map((x) => ({ key: x.key, title: x.fields?.summary ?? "", statusId: String(x.fields?.status?.id ?? ""), status: x.fields?.status?.name ?? "" }));
+  return agileIssues(await get(c, `/rest/agile/1.0/sprint/${sprintId}/issue`, { jql, fields: "summary,status", maxResults: 100 }));
+}
+
+// A board's issues (kanban boards, which have no sprints), narrowed by JQL.
+export async function boardIssues(c, boardId, jql) {
+  return agileIssues(await get(c, `/rest/agile/1.0/board/${boardId}/issue`, { jql, fields: "summary,status", maxResults: 100 }));
 }
 
 // Bead fields for a Jira issue.

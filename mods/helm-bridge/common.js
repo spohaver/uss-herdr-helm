@@ -125,6 +125,15 @@ export function location() {
 // What the queue mod last published: { ready, active, blocked, titles: {id: title}, cwd, on, at, error }.
 export const queue = () => shared("helm.queue") ?? null;
 
+// Any space's working folder, as location() is for the shown one: a pane of its shown tab
+// that has a folder, else the space's own folder.
+export function spaceLocation(s) {
+  const tab = s.tabs?.find((t) => t.active) ?? s.tabs?.[0];
+  const mine = tab ? panes().filter((p) => p.tab === tab.id && p.cwd) : [];
+  const pane = mine.find((p) => p.focused) ?? mine[0];
+  return { cwd: pane?.cwd || s.folder || null, on: s.machine ?? null };
+}
+
 // A tab belongs to a bead when its name is the bead's id, or "<id>-plan" for the agent
 // planning an epic's child beads.
 export const PLAN_SUFFIX = "-plan";

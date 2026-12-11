@@ -22,7 +22,15 @@ Propo. Body text in the brief uses Geist.
 
 1. **Top bar** (48 px, drags the window). Wordmark `USS HERDR` (Chakra Petch
    600, 14 px) with `HELM` in accent. The space name and its git branch. Right
-   side: readouts with an 8.5 px label over a 17 px two-digit number: READY
+   side, when the folder has Jira: the Jira lanes, then a divider: what they
+   count (SPRINT, or `<PROJECT> BOARD` on a kanban board) over the sprint's name
+   (or "Mine", muted, 12 px, at most 150 px), then one readout per board column
+   (label truncated at 90 px; the count foreground, the last column green, 0
+   dim). Instead of lanes, a short state: "My work" or "A query" (the folder
+   shows no single project), "No board", "No sprint" (dim), "Sign-in failed",
+   "Variables missing", "Jira unreachable", "Choose a connection" (amber), with
+   the detail in its tooltip. Then readouts with an 8.5 px label over a 17 px
+   two-digit number: READY
    (accent), IN FLIGHT, BLOCKED (amber when nonzero), WORKING, NEEDS YOU
    (amber, pulsing opacity 0.55–1 over 1400 ms when nonzero), then the date and
    a 24 h clock. On Linux and Windows, minimize, maximize and close buttons. A
@@ -95,6 +103,27 @@ an add box.
 
 ## How it behaves
 
+- **Jira lanes** (sprint.js; the top bar draws them): the focused folder's
+  project, as the Jira panel picks it (the repo's binding, else the default);
+  a folder showing My work or a query has no single project, so no board. The
+  project's first board (scrum first, `/rest/agile/1.0/board?projectKeyOrId=`)
+  and its columns (`/board/<id>/configuration`, kept 30 min). A scrum board
+  counts its active sprint's issues assigned to the person (`/board/<id>/sprint
+  ?state=active`, `/sprint/<id>/issue` with `assignee = currentUser()`); a
+  kanban (simple) board, which has no sprints, counts the board's (`/board/<id>
+  /issue` with `assignee = currentUser() AND (statusCategory != Done OR resolved
+  >= -14d)`, as done issues stay on a kanban board). An issue counts in the
+  column holding its status. Loaded when the folder or the Jira settings change
+  (shared `helm.jira.changed`) and every 5 min while the window is visible;
+  results are cached per connection and project for that long, so spaces on
+  the same project and the overview share one request. Errors aren't cached.
+  Hidden when there's no Jira connection or the Jira option is off. Clicking
+  the lanes opens the **overview** (overview.js, a 620×420 popup): one row per
+  space with its name and branch, READY, FLIGHT and BLOCKED (counted as the
+  queue counts them: `bd ready`, `bd list --status in_progress`, `bd blocked`;
+  epics and `human` beads aside) and its Jira lanes or state, for the space's
+  working folder (a pane of its shown tab, else the space's folder). The shown
+  space is highlighted; clicking a row selects that space.
 - **Agent status**: working = the top-bar sweep runs, the WORKING readout and
   the tab dot are accent, the tab dot pulses; blocked or done = NEEDS YOU counts
   and pulses amber; idle = dim.
@@ -238,9 +267,8 @@ an add box.
   Lowest→P4, the link and the description as plain text), then sets shared
   `helm.engage` and shows Beads, where the queue engages it like its own ▶
   (common.js `importBead` and `engageBead`, shared with Issues).
-  jira.js also has Agile API readers (boards, board columns, active sprint and
-  its issues) that nothing uses yet: they're for the top bar's sprint lanes,
-  not yet built.
+  jira.js also reads the Agile API (boards, board columns, active sprint, sprint
+  and board issues) for the top bar's Jira lanes.
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
@@ -326,11 +354,13 @@ an add box.
   (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
   `create` (create.js, a 560×600 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
-  list, a 400×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
+  list, a 400×420 popup), `overview` (overview.js, every space's beads and Jira
+  lanes, a 620×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
   are in sweep.js, ported from fleet-sweep). common.js holds fonts, Nerd Font
   glyphs, the `bd` runner, the location helper, origin parsing and link
   opening; worktree.js makes worktrees; filter.js is the queue filter's logic;
-  jira.js is the Jira reader and settings; watcher.js and alerts.js are Needs
+  jira.js is the Jira reader and settings; sprint.js works out the top bar's
+  Jira lanes; watcher.js and alerts.js are Needs
   you's watcher. Each bundled mod has a README.md saying what it does for the
   layout.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
@@ -405,8 +435,9 @@ an add box.
 - The queue acts on `helm.engage` after its draw, never inside it: opening a
   tab or a space and redrawing while `render` runs throws (`engage` at the
   first `cx.notify`), and the request is dropped with no notice.
-- Not yet built: the top bar's Jira sprint lanes and beads per space,
-  reopening closed tabs, resuming agents after a restart, sweeping Claude
+- In a mod, `spaces()`'s tabs carry a pane count, not their panes: find a
+  tab's panes with `panes()` by their `tab` id.
+- Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
   Code's own `.claude/worktrees/`.
 
 ## Done when
@@ -464,6 +495,13 @@ an add box.
   view` command and "Closes #n", and engages it in its own worktree; a second
   ▶ goes to that tab; in a folder with no beads database it says to run `bd
   init` and makes nothing.
+- In a repo bound to a project on a kanban board, the top bar shows `<PROJECT>
+  BOARD` and the board's columns with the person's issues counted in each,
+  matching the Jira panel's My work; a scrum board with an active sprint shows
+  SPRINT, its name and the sprint's issues per column; an unbound folder shows
+  "My work"; with no connection, nothing. The overview lists every space with
+  its bead counts (the shown space's match the top bar) and lanes, and a row
+  click selects that space.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

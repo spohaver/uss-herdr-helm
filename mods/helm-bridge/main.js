@@ -11,11 +11,12 @@ import { Hosted } from "./hosted.js";
 import { Needs } from "./needs.js";
 import { JiraView } from "./jiraview.js";
 import { JiraSetup } from "./jirasetup.js";
+import { Overview } from "./overview.js";
 
 // One mod, several instruments; the layout picks one per block with props.view.
 class Issues extends Hosted { constructor(view) { super(view, "issues"); } }
 class Reviews extends Hosted { constructor(view) { super(view, "reviews"); } }
-const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep, issues: Issues, reviews: Reviews, needs: Needs, jira: JiraView, jirasetup: JiraSetup };
+const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep, issues: Issues, reviews: Reviews, needs: Needs, jira: JiraView, jirasetup: JiraSetup, overview: Overview };
 
 export default class Helm extends View {
   init(p, cx) {

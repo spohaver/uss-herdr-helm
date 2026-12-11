@@ -9,11 +9,14 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 
 ## What's on screen
 
-- **Top bar:** the space and its branch; ready, in-flight and blocked bead
-  counts; working agents; **Needs you**: agents waiting on you, beads labeled
+- **Top bar:** the space and its branch; the repo's Jira board (the active
+  sprint on a scrum board) with your issues counted per column; ready,
+  in-flight and blocked bead counts; working agents; **Needs you**: agents waiting on you, beads labeled
   `human`, and what happened since you last looked (PRs/MRs merged and checks
   failed on bead branches, beads closed by agents). Click Needs you for the
-  list; opening it clears what you've seen. Then the date and a clock. A soft
+  list; opening it clears what you've seen. Click the Jira lanes for an
+  overview of every space: its beads and its lanes, and a click goes there.
+  Then the date and a clock. A soft
   cyan comet sweeps along the bar while any agent works.
 - **Left:** your spaces (with branch and ahead/behind) and agents by status,
   from Herdr's own sidebar.

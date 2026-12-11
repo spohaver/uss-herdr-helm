@@ -12,7 +12,7 @@ block and picks the view with `props.view`.
 
 | View | Where | What it does |
 |---|---|---|
-| `topbar` | Across the top | Wordmark, space and branch, the READY / IN FLIGHT / BLOCKED bead counts, WORKING agents, NEEDS YOU, date and clock, window buttons, and the comet that runs while agents work |
+| `topbar` | Across the top | Wordmark, space and branch, the Jira lanes (your issues per board column, the active sprint on a scrum board), the READY / IN FLIGHT / BLOCKED bead counts, WORKING agents, NEEDS YOU, date and clock, window buttons, and the comet that runs while agents work |
 | `tabs` | Above the terminals | The tab strip. A tab named after a bead shows the bead's title |
 | `sources` | Top of the right column | The strip that switches the work column: Beads, Jira, Issues, PRs or MRs, Sessions, Changes |
 | `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review and worktree sweep |
@@ -22,6 +22,7 @@ block and picks the view with `props.view`.
 | `create` | Dialog | New bead |
 | `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, and what to show for this repo or every space |
 | `needs` | Popup under NEEDS YOU | What's waiting on you: agents, `human` beads, and what happened since you last looked |
+| `overview` | Popup from the Jira lanes | Every space: its ready, in-flight and blocked beads and its Jira lanes; a click goes to the space |
 | `sweep` | Dialog | Worktree sweep: which of the repo's worktrees are finished, and removing them safely |
 
 ## Files
@@ -36,11 +37,12 @@ block and picks the view with `props.view`.
 | `create.js` | The new-bead dialog |
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |
 | `needs.js` | The NEEDS YOU list |
+| `sprint.js`, `overview.js` | The top bar's Jira lanes (board, active sprint, your issues per column) and the overview of every space |
 | `jira.js`, `jiraview.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, and its setup dialog |
 | `hosted.js` | The Issues and PRs/MRs panels |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
 | `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would |
-| `common.js` | Fonts, glyphs, the `bd` runner, the focused folder, origin parsing, opening links |
+| `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing, opening links |
 | `fonts/` | Chakra Petch and ShureTechMono Nerd Font, with their licenses |
 
 ## What it needs
