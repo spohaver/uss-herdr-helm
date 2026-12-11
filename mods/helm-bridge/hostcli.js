@@ -27,7 +27,7 @@ export async function cli(cmd, args, where, { json = true, timeout = 30000 } = {
 // GitLab's REST API through glab, for the parts its subcommands change between versions.
 export function glApi(repo, path, where, { method = null, fields = {} } = {}) {
   const f = Object.entries(fields).flatMap(([k, v]) => ["-f", `${k}=${v}`]);
-  return cli("glab", ["api", "--hostname", repo.host, ...(method ? ["-X", method] : []), ...f, `${glProject(repo)}/${path}`], where);
+  return cli("glab", ["api", "--hostname", repo.host, ...(method ? ["-X", method] : []), ...f, path ? `${glProject(repo)}/${path}` : glProject(repo)], where);
 }
 
 // Tells the lists to reload: something was written.
@@ -60,6 +60,24 @@ export function repoLabels(repo, where) {
   }).catch(() => []);
 }
 
+// How the repo lets a PR/MR merge: the methods (first is the default) and whether the
+// branch goes afterwards by default.
+export function mergeOptions(repo, where) {
+  return cached(`merge:${repo.host}/${repo.path}`, 600000, async () => {
+    if (repo.kind === "github") {
+      const x = await cli("gh", ["repo", "view", ghRepo(repo), "--json", "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge"], where);
+      const methods = [["squash", "Squash", x.squashMergeAllowed], ["merge", "Merge commit", x.mergeCommitAllowed], ["rebase", "Rebase", x.rebaseMergeAllowed]]
+        .filter((m) => m[2]).map(([id, name]) => ({ id, name }));
+      return { methods, deleteBranch: x.deleteBranchOnMerge === true };
+    }
+    const x = await glApi(repo, "", where);
+    const plain = { id: "merge", name: { ff: "Fast-forward", rebase_merge: "Merge (semi-linear)" }[x.merge_method] ?? "Merge commit" };
+    const squash = { id: "squash", name: "Squash" };
+    const methods = { always: [squash], never: [plain], default_on: [squash, plain] }[x.squash_option] ?? [plain, squash];
+    return { methods, deleteBranch: x.remove_source_branch_after_merge === true };
+  });
+}
+
 // --- writes ------------------------------------------------------------------------
 
 const GH_NOUN = { reviews: "pr", issues: "issue" };
@@ -79,7 +97,9 @@ export async function current(kind, repo, n, where) {
 // One change. `op` and its value:
 //   comment text · title text · body text · addLabel [names] · removeLabel name ·
 //   addPerson [logins] · removePerson login (reviewers on a PR/MR, assignees on an issue) ·
-//   ready · draft · approve · unapprove (GitLab) · close · reopen
+//   ready · draft · approve · unapprove (GitLab) · close · reopen ·
+//   merge { method, deleteBranch, sha }: only while the head is still `sha`, merged now
+//   (never queued as auto-merge); with -R gh leaves local branches alone.
 export function write(kind, repo, n, op, v, where) {
   const N = String(n);
   if (repo.kind === "github") {
@@ -103,6 +123,7 @@ export function write(kind, repo, n, op, v, where) {
       case "approve": return gh("pr", "review", N, "--approve");
       case "close": return gh(noun, "close", N);
       case "reopen": return gh(noun, "reopen", N);
+      case "merge": return gh("pr", "merge", N, `--${v.method}`, ...(v.deleteBranch ? ["--delete-branch"] : []), ...(v.sha ? ["--match-head-commit", v.sha] : []));
     }
   } else {
     const noun = GL_NOUN[kind], path = `${GL_PATH[kind]}/${N}`, who = kind === "reviews" ? "--reviewer" : "--assignee";
@@ -122,6 +143,9 @@ export function write(kind, repo, n, op, v, where) {
       case "unapprove": return gl("mr", "revoke", N);
       case "close": return put({ state_event: "close" });
       case "reopen": return put({ state_event: "reopen" });
+      // The MR's own remove-source-branch setting wins over a missing flag, so set it first.
+      case "merge": return put({ remove_source_branch: String(v.deleteBranch) }).then(() => gl("mr", "merge", N, "--yes", "--auto-merge=false",
+        ...(v.method === "squash" ? ["--squash"] : []), ...(v.deleteBranch ? ["--remove-source-branch"] : []), ...(v.sha ? ["--sha", v.sha] : [])));
     }
   }
   return Promise.reject(new Error(`Unknown change ${op}`));

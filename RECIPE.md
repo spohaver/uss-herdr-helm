@@ -60,8 +60,15 @@ Propo. Body text in the brief uses Geist.
      + LABEL (a name box over the repo's labels as chips, filtered as you
      type); the bead it's for (BEAD, id, title, CLOSED), which shows it in
      Beads; an action row: READY FOR REVIEW or MAKE DRAFT, APPROVE (not on your
-     own GitHub PR) or REVOKE APPROVAL (GitLab), and at the right CLOSE (asks
-     "Close #n without merging?" first) or REOPEN; a failed change shows a red
+     own GitHub PR) or REVOKE APPROVAL (GitLab), MERGE (not on a draft), and at
+     the right CLOSE (asks "Close #n without merging?" first) or REOPEN. MERGE
+     opens a box, MERGE #n INTO <base>: the methods the repo allows as chips
+     (the first is the default), "Delete <branch> afterwards" (checked when the
+     repo or MR says so), any warnings (failed or running checks, blocked,
+     behind, not known yet) with "Merge anyway; the host may still refuse",
+     which must be ticked before MERGE #n lights; a draft, a closed one or one
+     with conflicts gets "Can't merge." and the reason instead. A failed change
+     shows a red
      box with the CLI's own line; merge readiness for open ones (green merge
      glyph, amber when blocked, a draft says to mark it ready); folding
      sections CHECKS (`p/n passed · f failed`; each check or job with its state
@@ -334,7 +341,20 @@ an add box.
   (GitHub refuses it); GitLab says whether you may approve. Who you are comes
   from `gh api user` / `glab api user`, the label chips from `gh label list` /
   `glab api labels`.
-  Read-only so far: OPEN goes to the browser for anything else.
+- **Merging**: the methods come from `gh repo view --json
+  squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge`
+  (Squash, Merge commit, Rebase) or GitLab's project (`merge_method` names the
+  plain merge: Merge commit, Merge (semi-linear) or Fast-forward;
+  `squash_option` decides whether Squash is offered and first;
+  `remove_source_branch_after_merge`), cached 10 min. `gh pr merge <n> -R …
+  --squash|--merge|--rebase [--delete-branch] --match-head-commit <sha>`
+  (with `-R`, gh leaves local branches alone); GitLab first sets the MR's own
+  `remove_source_branch` (it wins over a missing flag), then `glab mr merge
+  <n> -R … --yes --auto-merge=false [--squash] [--remove-source-branch] --sha
+  <sha>`. The head SHA is the one the brief showed, so a push since then makes
+  the host refuse; `--auto-merge=false` merges now or fails rather than
+  queueing. Conflicts, a draft or a closed one are refused in the brief, with
+  no way past; anything else the host would block on asks for Merge anyway.
 - **Issues and PRs/MRs** come from the `gh` and `glab` CLIs, with no setup and
   no token in the helm. The repo is origin's (`git remote get-url origin`),
   named explicitly (`gh … -R host/owner/repo`, `glab … -R
@@ -448,8 +468,8 @@ an add box.
   config user.name, worktree list/add, show-ref, remote get-url, status, log, reflog,
   merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
   `glab mr list` (sweep, PRs/MRs, the watcher), `gh pr view|comment|ready|review|close|reopen`,
-  `gh label list`, `gh api` and `glab mr view|update|approve|revoke` / `glab
-  api` (the PR/MR brief), `gh issue list|view` and `glab
+  `gh label list`, `gh repo view`, `gh pr merge`, `gh api` and `glab mr
+  view|update|approve|revoke|merge` / `glab api` (the PR/MR brief), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
@@ -584,6 +604,10 @@ an add box.
   view` / `glab mr view` then show; an edit someone else made meanwhile is
   caught; a refused change (your own PR's approval, an unknown user) shows
   the CLI's line.
+- MERGE on a throwaway PR and MR (into a throwaway base branch) merges it
+  with the chosen method after the box, and the branch goes only when ticked;
+  a draft or a conflicted one says "Can't merge." with the reason and never
+  merges.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

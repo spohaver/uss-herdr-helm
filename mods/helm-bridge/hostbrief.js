@@ -4,7 +4,7 @@ import { theme, shared, setShared, run, window, checking, layout, exec } from "h
 import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, parseOrigin } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { loadReview, beadCandidates } from "./review.js";
-import { write, current, whoami, repoLabels, hostChanged } from "./hostcli.js";
+import { write, current, whoami, repoLabels, mergeOptions, hostChanged } from "./hostcli.js";
 import { find } from "./hosted.js";
 
 // The brief under the PRs/MRs list: the pull or merge request picked there (shared
@@ -50,6 +50,7 @@ export class HostBrief {
     this.conflict = null;   // { value }: the field as someone else saved it meanwhile
     this.adding = null;     // { what: "label" | "person", state, labels }
     this.confirm = null;    // "close" while asking
+    this.merging = null;    // { opts, method, deleteBranch, override } while the merge box is open
   }
 
   init(cx) {
@@ -58,7 +59,7 @@ export class HostBrief {
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
       if (window()?.visible === false || find(layout(), "helm-work")?.active !== this.spec.stack) return;
-      if (this.edit || this.adding || this.busy) return;   // not under someone typing
+      if (this.edit || this.adding || this.busy || this.merging) return;   // not under someone typing or choosing
       this.load(cx);
     });
   }
@@ -203,6 +204,86 @@ export class HostBrief {
 
   addTyped(cx) { this.add(cx, (this.adding?.state.value() ?? "").split(",")); }
 
+  // --- merging ---------------------------------------------------------------
+
+  startMerge(cx) {
+    if (this.merging) { this.merging = null; cx.notify(); return; }
+    const sel = this.sel(), r = this.data;
+    const m = this.merging = { opts: null, method: null, deleteBranch: false, override: false };
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        m.opts = await mergeOptions(this.repo(sel), this.where(sel));
+        m.method = m.opts.methods[0]?.id ?? null;
+        m.deleteBranch = m.opts.deleteBranch || r?.removeBranch === true;
+      } catch (e) { m.opts = { error: String(e?.message ?? e) }; }
+      cx.notify();
+    });
+  }
+
+  // Why it can't merge at all, and what to know before merging anyway.
+  mergeCheck(r) {
+    const conflict = /onflict/i.test(r.merge?.text ?? "");
+    const refused = r.state !== "open" ? "It isn't open." : r.draft ? "It's a draft: mark it ready for review first."
+      : conflict ? `${r.merge.text}: resolve the conflicts, then merge.` : null;
+    const failing = r.checks.filter((c) => c.state === "fail").length;
+    const running = r.checks.filter((c) => c.state === "running" || c.state === "pending").length;
+    const warnings = [...new Set([
+      failing ? `${failing} check${failing === 1 ? "" : "s"} failed` : null,
+      running ? `${running} check${running === 1 ? "" : "s"} still running` : null,
+      r.merge?.ok === false ? r.merge.text : null,
+      r.merge?.ok === null && r.merge.text ? `${r.merge.text}: not known yet` : null,
+    ].filter(Boolean))];
+    return { refused, warnings };
+  }
+
+  doMerge(cx) {
+    const m = this.merging, r = this.data;
+    if (!m?.method || !r) return;
+    const { refused, warnings } = this.mergeCheck(r);
+    if (refused || (warnings.length && !m.override)) return;
+    this.merging = null;
+    this.act(cx, "Merge", (repo, n, where) => write(this.kind, repo, n, "merge", { method: m.method, deleteBranch: m.deleteBranch, sha: r.sha }, where));
+  }
+
+  checkbox(t, id, on, text, action) {
+    return h_flex().id(id).gap(7).items_center().cursor_pointer().on_click(action)
+      .child(div().size(14).rounded(3).border_1().border_color(on ? t.accent : t.input).bg(on ? t.accent : "#00000000").flex().items_center().justify_center()
+        .font_family(MONO).text_size(10).text_color(t.accent_foreground).child(on ? GLYPH.check : ""))
+      .child(div().text_size(12).text_color(t.muted).font_family("Geist").child(text));
+  }
+
+  mergeBox(t, r) {
+    const m = this.merging, o = m.opts;
+    const { refused, warnings } = this.mergeCheck(r);
+    const go = !refused && o && !o.error && m.method && (!warnings.length || m.override);
+    const close = (_e, cx) => { this.merging = null; cx.notify(); };
+    let box = v_flex().p(10).gap(9).rounded(4).border_1().border_color(refused ? t.blocked : t.accent)
+      .child(h_flex().gap(6).items_center()
+        .child(div().font_family(MONO).text_size(13).text_color(refused ? t.blocked : t.accent).child(refused ? GLYPH.blocked : GLYPH.merge))
+        .child(label(`Merge ${r.ref} into ${r.base}`, refused ? t.blocked : t.foreground, 10.5)));
+    if (refused) return box
+      .child(div().text_size(12).text_color(t.muted).font_family("Geist").child(`Can't merge. ${refused}`))
+      .child(h_flex().justify_end().child(this.button(t, "rb-m-ok", "OK", close)));
+    if (!o) return box.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child("Reading how this repo merges…"));
+    if (o.error) return box.child(div().font_family(MONO).text_size(11).text_color(t.blocked).child(o.error))
+      .child(h_flex().justify_end().child(this.button(t, "rb-m-ok", "OK", close)));
+    return box
+      .child(h_flex().gap(5).flex_wrap().children(o.methods.map((x) =>
+        this.button(t, `rb-m-${x.id}`, x.name, (_e, cx) => { m.method = x.id; cx.notify(); }, { tone: m.method === x.id ? "primary" : "plain" }))))
+      .child(this.checkbox(t, "rb-m-del", m.deleteBranch, `Delete ${r.head} afterwards`, (_e, cx) => { m.deleteBranch = !m.deleteBranch; cx.notify(); }))
+      .when(warnings.length > 0, (el) => el.child(v_flex().gap(4).p(8).rounded(4).border_1().border_color(t.blocked)
+        .children(warnings.map((w, i) => h_flex().id(`rb-m-w-${i}`).gap(6).items_center()
+          .child(div().font_family(MONO).text_size(11).text_color(t.blocked).child(GLYPH.alert))
+          .child(div().text_size(12).text_color(t.muted).font_family("Geist").child(w))))
+        .child(this.checkbox(t, "rb-m-over", m.override, "Merge anyway; the host may still refuse", (_e, cx) => { m.override = !m.override; cx.notify(); }))))
+      .child(h_flex().gap(6).justify_end()
+        .child(this.button(t, "rb-m-cancel", "Cancel", close))
+        .child(go ? this.button(t, "rb-m-go", `Merge ${r.ref}`, (_e, cx) => this.doMerge(cx), { tone: "primary-solid", glyph: GLYPH.merge })
+          : h_flex().h(24).px(8).items_center().rounded(4).border_1().border_color(t.border)
+            .child(div().font_family(LABEL_FONT()).font_weight(600).text_size(10).text_color(t.dim).child(`MERGE ${r.ref}`))));
+  }
+
   // --- drawing ----------------------------------------------------------------
 
   button(t, id, text, action, { tone = "plain", glyph = null } = {}) {
@@ -301,10 +382,12 @@ export class HostBrief {
       .when(open && !r.draft, (el) => el.child(this.button(t, "rb-draft", "Make draft", (_e, cx) => this.change(cx, "Draft", "draft"))))
       .when(open && !approvedByMe && canApprove, (el) => el.child(this.button(t, "rb-approve", "Approve", (_e, cx) => this.change(cx, "Approve", "approve"), { glyph: GLYPH.check })))
       .when(open && approvedByMe && host === "gitlab", (el) => el.child(this.button(t, "rb-revoke", "Revoke approval", (_e, cx) => this.change(cx, "Revoke", "unapprove"))))
+      .when(open && !r.draft, (el) => el.child(this.button(t, "rb-merge-go", "Merge", (_e, cx) => this.startMerge(cx), { tone: this.merging ? "primary-solid" : "primary", glyph: GLYPH.merge })))
       .child(div().flex_1())
       .when(open, (el) => el.child(this.button(t, "rb-close", "Close", (_e, cx) => { this.confirm = this.confirm === "close" ? null : "close"; cx.notify(); }, { tone: "danger" })))
       .when(r.state === "closed", (el) => el.child(this.button(t, "rb-reopen", "Reopen", (_e, cx) => this.change(cx, "Reopen", "reopen"), { tone: "primary", glyph: GLYPH.refresh })));
     let out = v_flex().gap(8).child(row);
+    if (this.merging) out = out.child(this.mergeBox(t, r));
     if (this.confirm === "close" && open) out = out.child(h_flex().p(8).gap(6).items_center().rounded(4).border_1().border_color(t.blocked)
       .child(div().flex_1().text_size(12).text_color(t.muted).font_family("Geist").child(`Close ${r.ref} without merging? It can be reopened.`))
       .child(this.button(t, "rb-close-no", "Cancel", (_e, cx) => { this.confirm = null; cx.notify(); }))
@@ -451,7 +534,7 @@ export class HostBrief {
     if (key !== this.key) {
       // Text states can't be freed while drawing: let go of them after.
       const loose = [this.edit?.state, this.adding?.state];
-      this.edit = null; this.conflict = null; this.adding = null; this.confirm = null; this.failed = null;
+      this.edit = null; this.conflict = null; this.adding = null; this.confirm = null; this.failed = null; this.merging = null;
       cx.spawn(async () => { for (const st of loose) st?.release(); });
       if (this.key !== null) this.clearComment = true;
       this.key = key; this.data = null; this.error = null; this.bead = null; this.open = {};
