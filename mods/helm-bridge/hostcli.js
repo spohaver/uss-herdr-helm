@@ -1,0 +1,128 @@
+import { exec, setShared } from "herdr";
+
+// gh and glab for the Issues and PRs/MRs briefs: every read and write goes through the
+// CLI's own sign-in, so the helm never holds a token. `repo` is parseOrigin's
+// { kind, host, path }; `where` is { cwd, on } (the CLI runs on the space's machine);
+// `kind` is the list: "reviews" (pull/merge requests) or "issues". A failure throws the
+// CLI's own first line, which the brief shows as it is.
+
+export const ghRepo = (repo) => `${repo.host}/${repo.path}`;
+export const glRepo = (repo) => `https://${repo.host}/${repo.path}`;
+const glProject = (repo) => `projects/${encodeURIComponent(repo.path)}`;
+
+export function errorLine(r, cmd) {
+  return `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter((l) => l && !/^error$/i.test(l))[0] ?? `${cmd} failed`;
+}
+
+export async function cli(cmd, args, where, { json = true, timeout = 30000 } = {}) {
+  let r;
+  try { r = await exec(cmd, args, { cwd: where.cwd, on: where.on, timeout }); } catch { r = null; }
+  if (!r || r.code === 127) throw new Error(`${cmd} not found`);
+  if (r.code !== 0) throw new Error(errorLine(r, cmd));
+  const out = r.stdout.trim();
+  if (!json) return out;
+  return out ? JSON.parse(out) : null;
+}
+
+// GitLab's REST API through glab, for the parts its subcommands change between versions.
+export function glApi(repo, path, where, { method = null, fields = {} } = {}) {
+  const f = Object.entries(fields).flatMap(([k, v]) => ["-f", `${k}=${v}`]);
+  return cli("glab", ["api", "--hostname", repo.host, ...(method ? ["-X", method] : []), ...f, `${glProject(repo)}/${path}`], where);
+}
+
+// Tells the lists to reload: something was written.
+export const hostChanged = (kind) => setShared("helm.hosted.changed", { kind, at: Date.now() });
+
+// --- small cached reads ------------------------------------------------------------
+
+const cache = new Map();
+function cached(key, ms, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ms) return hit.value;
+  const value = fn().catch((e) => { cache.delete(key); throw e; });
+  cache.set(key, { at: Date.now(), value });
+  return value;
+}
+
+// The signed-in user's login on the host.
+export function whoami(repo, where) {
+  return cached(`me:${repo.kind}:${repo.host}`, 3600000, async () => {
+    const u = await cli(repo.kind === "github" ? "gh" : "glab", ["api", "--hostname", repo.host, "user"], where);
+    return u?.login ?? u?.username ?? null;
+  }).catch(() => null);
+}
+
+// The repo's labels, for the label picker.
+export function repoLabels(repo, where) {
+  return cached(`labels:${repo.host}/${repo.path}`, 300000, async () => {
+    if (repo.kind === "github") return ((await cli("gh", ["label", "list", "-R", ghRepo(repo), "--json", "name", "--limit", "200"], where)) ?? []).map((l) => l.name);
+    return ((await glApi(repo, "labels?per_page=100", where)) ?? []).map((l) => l.name);
+  }).catch(() => []);
+}
+
+// --- writes ------------------------------------------------------------------------
+
+const GH_NOUN = { reviews: "pr", issues: "issue" };
+const GL_NOUN = { reviews: "mr", issues: "issue" };
+const GL_PATH = { reviews: "merge_requests", issues: "issues" };
+
+// The title and body as the host has them now, to catch someone else's edit.
+export async function current(kind, repo, n, where) {
+  if (repo.kind === "github") {
+    const x = await cli("gh", [GH_NOUN[kind], "view", String(n), "-R", ghRepo(repo), "--json", "title,body"], where);
+    return { title: x?.title ?? "", body: x?.body ?? "" };
+  }
+  const x = await glApi(repo, `${GL_PATH[kind]}/${n}`, where);
+  return { title: x?.title ?? "", body: x?.description ?? "" };
+}
+
+// One change. `op` and its value:
+//   comment text · title text · body text · addLabel [names] · removeLabel name ·
+//   addPerson [logins] · removePerson login (reviewers on a PR/MR, assignees on an issue) ·
+//   ready · draft · approve · unapprove (GitLab) · close · reopen
+export function write(kind, repo, n, op, v, where) {
+  const N = String(n);
+  if (repo.kind === "github") {
+    // Edits go through the REST API: `gh pr edit` and `gh issue edit` before gh 2.4x fail on
+    // GitHub's retired classic Projects.
+    const noun = GH_NOUN[kind], base = `repos/${repo.path}`;
+    const gh = (...a) => cli("gh", [...a, "-R", ghRepo(repo)], where, { json: false });
+    const api = (method, path, fields) => cli("gh", ["api", "--hostname", repo.host, "-X", method,
+      ...fields.flatMap(([k, val]) => ["-f", `${k}=${val}`]), `${base}/${path}`], where, { json: false });
+    const people = kind === "reviews" ? [`pulls/${N}/requested_reviewers`, "reviewers[]"] : [`issues/${N}/assignees`, "assignees[]"];
+    switch (op) {
+      case "comment": return gh(noun, "comment", N, "--body", v);
+      case "title": return api("PATCH", `issues/${N}`, [["title", v]]);
+      case "body": return api("PATCH", `issues/${N}`, [["body", v]]);
+      case "addLabel": return api("POST", `issues/${N}/labels`, v.map((x) => ["labels[]", x]));
+      case "removeLabel": return api("DELETE", `issues/${N}/labels/${encodeURIComponent(v)}`, []);
+      case "addPerson": return api("POST", people[0], v.map((x) => [people[1], x]));
+      case "removePerson": return api("DELETE", people[0], [[people[1], v]]);
+      case "ready": return gh("pr", "ready", N);
+      case "draft": return gh("pr", "ready", N, "--undo");
+      case "approve": return gh("pr", "review", N, "--approve");
+      case "close": return gh(noun, "close", N);
+      case "reopen": return gh(noun, "reopen", N);
+    }
+  } else {
+    const noun = GL_NOUN[kind], path = `${GL_PATH[kind]}/${N}`, who = kind === "reviews" ? "--reviewer" : "--assignee";
+    const gl = (...a) => cli("glab", [...a, "-R", glRepo(repo)], where, { json: false });
+    const put = (fields) => glApi(repo, path, where, { method: "PUT", fields });
+    switch (op) {
+      case "comment": return glApi(repo, `${path}/notes`, where, { method: "POST", fields: { body: v } });
+      case "title": return put({ title: v });
+      case "body": return put({ description: v });
+      case "addLabel": return put({ add_labels: v.join(",") });
+      case "removeLabel": return put({ remove_labels: v });
+      case "addPerson": return gl(noun, "update", N, ...v.flatMap((x) => [who, `+${x}`]), ...(kind === "reviews" ? ["--yes"] : []));
+      case "removePerson": return gl(noun, "update", N, who, `-${v}`, ...(kind === "reviews" ? ["--yes"] : []));
+      case "ready": return gl("mr", "update", N, "--ready", "--yes");
+      case "draft": return gl("mr", "update", N, "--draft", "--yes");
+      case "approve": return gl("mr", "approve", N);
+      case "unapprove": return gl("mr", "revoke", N);
+      case "close": return put({ state_event: "close" });
+      case "reopen": return put({ state_event: "reopen" });
+    }
+  }
+  return Promise.reject(new Error(`Unknown change ${op}`));
+}

@@ -29,7 +29,8 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   a Jira issue) makes it a bead and starts an agent on it. Click a PR/MR for
   its brief underneath: state, review, checks, merge readiness, description,
   comments, files and the bead it's for (the branch you're on opens by
-  itself). Jira shows the
+  itself), and the controls to comment, edit the title and description, mark
+  it ready or draft, change labels and reviewers, approve, close or reopen. Jira shows the
   repo's own project, else a default for every other space (your open issues
   until you pick one).
 

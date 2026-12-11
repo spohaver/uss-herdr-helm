@@ -273,6 +273,13 @@ export class Hosted {
     const loc = location(), key = JSON.stringify(loc);
     // Another folder: drop the old repo's list at once rather than show it under the new one.
     if (key !== this.key) { this.key = key; this.data = null; this.refresh(cx); }
+    // A brief or a dialog changed something on the host: read the list again.
+    const changed = shared("helm.hosted.changed");
+    if (changed?.at !== this.changedAt) {
+      const first = this.changedAt === undefined;
+      this.changedAt = changed?.at;
+      if (!first && changed?.kind === this.kind) this.refresh(cx);
+    }
     const d = this.data, repo = d?.repo;
     const spec = KINDS[this.kind];
     const title = typeof spec.title === "string" ? spec.title : spec.title[repo?.kind ?? "github"];

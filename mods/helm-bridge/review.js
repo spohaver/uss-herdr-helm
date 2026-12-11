@@ -1,24 +1,11 @@
-import { exec } from "herdr";
+import { cli as run, glApi } from "./hostcli.js";
 
-// One pull or merge request, read through gh or glab (their own sign-in; the helm never
-// holds a token) and put in one shape for both hosts. `repo` is parseOrigin's
-// { kind, host, path }; `where` is { cwd, on } (the CLI runs on the space's machine).
+// One pull or merge request, read through gh or glab (see hostcli.js) and put in one
+// shape for both hosts.
 
 const GH_FIELDS = "number,title,body,state,isDraft,author,headRefName,baseRefName,additions,deletions,changedFiles,files,"
   + "reviewDecision,latestReviews,reviewRequests,statusCheckRollup,mergeable,mergeStateStatus,labels,assignees,comments,"
-  + "url,createdAt,updatedAt,mergedAt,closedAt";
-
-async function run(cmd, args, where) {
-  let r;
-  try { r = await exec(cmd, args, { cwd: where.cwd, on: where.on, timeout: 30000 }); } catch { r = null; }
-  if (!r || r.code === 127) throw new Error(`${cmd} not found`);
-  if (r.code !== 0) {
-    const line = `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter((l) => l && !/^error$/i.test(l))[0];
-    throw new Error(line ?? `${cmd} failed`);
-  }
-  const out = r.stdout.trim();
-  return out ? JSON.parse(out) : null;
-}
+  + "url,createdAt,updatedAt,mergedAt,closedAt,headRefOid";
 
 export const refOf = (repo, n) => (repo.kind === "gitlab" ? `!${n}` : `#${n}`);
 
@@ -59,7 +46,7 @@ async function github(repo, n, where) {
   const decision = String(x.reviewDecision ?? "").toUpperCase();
   const [mergeOk, mergeText] = x.mergeable === "CONFLICTING" ? [false, "Conflicts with the base branch"] : GH_MERGE[x.mergeStateStatus] ?? [null, ""];
   return {
-    kind: "github", n: x.number, ref: refOf(repo, x.number), title: x.title, url: x.url, state, draft: x.isDraft === true,
+    kind: "github", n: x.number, ref: refOf(repo, x.number), title: x.title, url: x.url, state, draft: x.isDraft === true, sha: x.headRefOid ?? null,
     author: x.author?.login ?? "", head: x.headRefName, base: x.baseRefName,
     created: x.createdAt, updated: x.updatedAt, mergedAt: x.mergedAt, closedAt: x.closedAt,
     size: { additions: x.additions ?? 0, deletions: x.deletions ?? 0, files: x.changedFiles ?? (x.files ?? []).length },
@@ -91,7 +78,7 @@ const GL_MERGE = {
 
 async function gitlab(repo, n, where) {
   const ref = `https://${repo.host}/${repo.path}`;
-  const api = (path) => run("glab", ["api", "--hostname", repo.host, `projects/${encodeURIComponent(repo.path)}/${path}`], where);
+  const api = (path) => glApi(repo, path, where);
   const x = await run("glab", ["mr", "view", String(n), "-R", ref, "-F", "json"], where);
   // The rest is optional: a part that fails leaves its section empty, not the brief.
   const [notes, approvals, jobs, diffs] = await Promise.all([
@@ -112,7 +99,10 @@ async function gitlab(repo, n, where) {
   for (const u of approvedBy) reviewers.set(u, "approved");
   const [mergeOk, mergeText] = x.has_conflicts ? [false, "Conflicts with the target branch"] : GL_MERGE[x.detailed_merge_status] ?? [null, x.detailed_merge_status ?? ""];
   return {
-    kind: "gitlab", n: x.iid, ref: refOf(repo, x.iid), title: x.title, url: x.web_url, state, draft: x.draft === true,
+    kind: "gitlab", n: x.iid, ref: refOf(repo, x.iid), title: x.title, url: x.web_url, state, draft: x.draft === true, sha: x.sha ?? null,
+    // GitLab says whether you have approved and may approve; GitHub's is worked out in the brief.
+    approval: approvals ? { mine: approvals.user_has_approved === true, can: approvals.user_can_approve === true } : null,
+    removeBranch: x.force_remove_source_branch === true,
     author: x.author?.username ?? "", head: x.source_branch, base: x.target_branch,
     created: x.created_at, updated: x.updated_at, mergedAt: x.merged_at, closedAt: x.closed_at,
     size: { additions: files.reduce((s, f) => s + f.additions, 0), deletions: files.reduce((s, f) => s + f.deletions, 0), files: Number(x.changes_count) || files.length },

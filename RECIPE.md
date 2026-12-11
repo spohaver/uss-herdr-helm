@@ -55,15 +55,22 @@ Propo. Body text in the brief uses Geist.
      refresh and OPEN (browser), a 2 px loading sweep. Then a state chip (OPEN
      accent, DRAFT dim, MERGED green, CLOSED dim), APPROVED / CHANGES REQUESTED
      / REVIEW REQUIRED, CONFLICTS or BLOCKED, `@author · opened|merged|closed
-     <age>`; the title (15 px); `branch → base`; `+adds −dels n files` (zeros
-     dim) and labels; the bead it's for (BEAD, id, title, CLOSED), which shows
-     it in Beads; merge readiness for open ones (green merge glyph, amber when
-     blocked, a draft says to mark it ready); folding sections CHECKS (`p/n
-     passed · f failed`; each check or job with its state glyph, by workflow or
-     stage, a click opens its run; folded when all finished and none failed),
-     REVIEWS (each reviewer's state), DESCRIPTION, COMMENTS (count; `@author ·
-     age` and the text), FILES (path, +/−, the first 40). Nothing picked:
-     "Nothing selected".
+     <age>`; the title (15 px) with a pencil; `branch → base`; `+adds −dels n
+     files` (zeros dim); the labels, each with an × to take it off, and
+     + LABEL (a name box over the repo's labels as chips, filtered as you
+     type); the bead it's for (BEAD, id, title, CLOSED), which shows it in
+     Beads; an action row: READY FOR REVIEW or MAKE DRAFT, APPROVE (not on your
+     own GitHub PR) or REVOKE APPROVAL (GitLab), and at the right CLOSE (asks
+     "Close #n without merging?" first) or REOPEN; a failed change shows a red
+     box with the CLI's own line; merge readiness for open ones (green merge
+     glyph, amber when blocked, a draft says to mark it ready); folding
+     sections CHECKS (`p/n passed · f failed`; each check or job with its state
+     glyph, by workflow or stage, a click opens its run; folded when all
+     finished and none failed), REVIEWERS (each one's state, an × on those that
+     can be removed, + ADD), DESCRIPTION (a pencil), COMMENTS (count; `@author ·
+     age` and the text; a box and COMMENT), FILES (path, +/−, the first 40).
+     The header shows SAVE…, COMMENT… and so on while a change runs. Nothing
+     picked: "Nothing selected".
    - **Issues** and **Reviews**: `helm-bridge` views `issues` and `reviews`,
      for GitHub and GitLab alike. Header: the host's icon, ISSUES or PULL
      REQUESTS / MERGE REQUESTS, the repo path (mono, dim), the count (20 px
@@ -293,7 +300,8 @@ an add box.
   closes the issue on merge". Then `helm.engage`, as Jira's ▶. A closed issue
   still starts, with a warning; a folder with no beads database says to run
   `bd init` (or `bd init --shared-server`) there.
-- **PR/MR brief** (reviewbrief.js draws, review.js reads): clicking a PR/MR
+- **PR/MR brief** (hostbrief.js draws, review.js reads, hostcli.js runs `gh`
+  and `glab`): clicking a PR/MR
   row selects it (shared `helm.review`: host, repo, number, folder; a 2 px
   accent edge on the row) instead of opening the browser. With nothing picked,
   or a pick from another repo (dropped when the list loads), the list picks
@@ -306,8 +314,26 @@ an add box.
   diffs (lines counted for +/−); a part that fails leaves its section empty.
   The bead: an id with the repo's bead prefix in the branch (`<id>` or
   `feature/<id>-slug`) or in the title (`(<id>)`, preferred when it's a child
-  of the branch's), confirmed by `bd show`. Reloads on a new pick, on refresh,
-  and every 60 s while PRs/MRs is the shown source and the window is visible.
+  of the branch's), confirmed by `bd show`. Reloads on a new pick, after each
+  change, on refresh, and every 60 s while PRs/MRs is the shown source, the
+  window is visible and nothing is being typed.
+- **PR/MR changes**, each through the host's own sign-in, then the brief reads
+  it again and the list reloads (shared `helm.hosted.changed`). GitHub: `gh pr
+  comment`, `gh pr ready` (`--undo` for a draft), `gh pr review --approve`,
+  `gh pr close|reopen`; title, description, labels and review requests
+  through the REST API (`gh api`, PATCH `issues/<n>`, `issues/<n>/labels`,
+  `pulls/<n>/requested_reviewers`), since `gh pr edit` in gh 2.45 fails on
+  GitHub's retired classic Projects. GitLab: `glab api` for comments (POST
+  `notes`), title, description, labels and close/reopen (PUT with `add_labels`,
+  `remove_labels`, `state_event`), `glab mr update --ready|--draft` and
+  `--reviewer +name|-name`, `glab mr approve|revoke`. A title or description
+  edit first reads the field as the host has it: if someone changed it since
+  the edit began, the brief says so and offers Save mine anyway or Drop my
+  edit. GitHub only withdraws a review request (someone who has reviewed
+  stays); GitLab removes any reviewer. Approve is hidden on your own GitHub PR
+  (GitHub refuses it); GitLab says whether you may approve. Who you are comes
+  from `gh api user` / `glab api user`, the label chips from `gh label list` /
+  `glab api labels`.
   Read-only so far: OPEN goes to the browser for anything else.
 - **Issues and PRs/MRs** come from the `gh` and `glab` CLIs, with no setup and
   no token in the helm. The repo is origin's (`git remote get-url origin`),
@@ -383,7 +409,8 @@ an add box.
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
   (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
-  `reviewbrief` (reviewbrief.js; review.js reads a PR/MR for it),
+  `reviewbrief` (hostbrief.js; review.js reads a PR/MR for it and hostcli.js
+  runs every `gh`/`glab` read and change for it),
   `create` (create.js, a 560×600 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
   list, a 400×420 popup), `overview` (overview.js, every space's beads and Jira
@@ -410,7 +437,7 @@ an add box.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`,
-  `helm.jira.changed`, `helm.review`), `exec`,
+  `helm.jira.changed`, `helm.review`, `helm.hosted.changed`), `exec`,
   `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira),
   `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
@@ -420,8 +447,9 @@ an add box.
   close, reopen, delete, epic status, human respond/dismiss), `git` (rev-parse,
   config user.name, worktree list/add, show-ref, remote get-url, status, log, reflog,
   merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
-  `glab mr list` (sweep, PRs/MRs, the watcher), `gh pr view` and `glab mr view`
-  / `glab api` (the PR/MR brief), `gh issue list|view` and `glab
+  `glab mr list` (sweep, PRs/MRs, the watcher), `gh pr view|comment|ready|review|close|reopen`,
+  `gh label list`, `gh api` and `glab mr view|update|approve|revoke` / `glab
+  api` (the PR/MR brief), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
@@ -465,6 +493,13 @@ an add box.
   terminal's environment.
 - Mission Control labels the local machine "This Mac" on every platform; the
   included Sessions mod says "This computer".
+- `gh pr edit` and `gh issue edit` in gh 2.45 (Ubuntu's package) fail with
+  "Projects (classic) is being deprecated": they ask for `projectCards`. The
+  briefs change titles, descriptions, labels, reviewers and assignees through
+  `gh api` instead.
+- `writeTextFile(path, text, null)` only creates: `null` means "the file must
+  not exist yet", so a second write is silently refused. To overwrite, pass the
+  text read back with `readTextFile`.
 - The queue acts on `helm.engage` after its draw, never inside it: opening a
   tab or a space and redrawing while `render` runs throws (`engage` at the
   first `cx.notify`), and the request is dropped with no notice.
@@ -543,6 +578,12 @@ an add box.
   website shows; a bead's branch or a `(<id>)` in the title links to the bead;
   in a bead worktree the brief opens on that branch's PR/MR by itself; a repo
   with nothing picked says "Nothing selected" under MR BRIEF or PR BRIEF.
+- On a throwaway PR here and a throwaway MR in familiar, comment, title and
+  description edits, ready/draft, adding and removing labels and reviewers,
+  approve (and GitLab's revoke), close and reopen each change it as `gh pr
+  view` / `glab mr view` then show; an edit someone else made meanwhile is
+  caught; a refused change (your own PR's approval, an unknown user) shows
+  the CLI's line.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.
