@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, window, checking, layout, notify } from "herdr";
+import { exec, theme, window, checking, layout, notify, shared, setShared } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, location, parseOrigin, openLink, importBead, engageBead, noDatabase } from "./common.js";
 
 // Issues and PRs/MRs for the focused repo, from the gh and glab CLIs. The repo comes
@@ -155,8 +155,23 @@ export class Hosted {
       if (token !== this.token) return;
       this.loading = false;
       this.data = data;
+      if (this.kind === "reviews") this.keepSelection(loc, where, data);
       cx.notify();
     });
+  }
+
+  // The brief below shows shared helm.review. A pick from another repo is dropped; with
+  // none, the PR/MR for the checked-out branch is picked, so a bead's worktree shows its own.
+  keepSelection(loc, where, data) {
+    const sel = shared("helm.review"), repo = where.repo;
+    if (sel && (!repo || sel.host !== repo.host || sel.path !== repo.path)) setShared("helm.review", null);
+    if (!repo || !data?.items || (sel && sel.host === repo.host && sel.path === repo.path)) return;
+    const mine = where.branch && data.items.find((x) => x.branch === where.branch);
+    if (mine) this.select(mine, repo, loc);
+  }
+
+  select(x, repo, loc = location()) {
+    setShared("helm.review", { kind: repo.kind, host: repo.host, path: repo.path, n: x.n, cwd: loc.cwd, on: loc.on ?? null, at: Date.now() });
   }
 
   async resolve({ cwd, on }) {
@@ -170,7 +185,8 @@ export class Hosted {
     }
     const repo = parseOrigin(git.stdout);
     if (!repo.kind) return { error: "Unknown host", hint: `origin is on ${repo.host ?? "an unrecognized host"}, which isn't GitHub or GitLab.` };
-    return { repo };
+    const head = this.kind === "reviews" ? await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, on, timeout: 5000 }).catch(() => null) : null;
+    return { repo, branch: head?.code === 0 ? head.stdout.trim() : null };
   }
 
   async list({ cwd, on }, repo, filter) {
@@ -217,8 +233,12 @@ export class Hosted {
       : x.review === "approved" || x.review === "ready" ? (x.review === "ready" ? "READY" : "APPROVED")
       : x.review === "changes" ? "CHANGES" : x.review === "conflicts" ? "CONFLICTS" : null;
     const tagColor = tag === "APPROVED" || tag === "READY" ? t.done : tag === "CHANGES" || tag === "CONFLICTS" ? t.blocked : t.dim;
+    const sel = this.kind === "reviews" ? shared("helm.review") : null;
+    const picked = sel?.n === x.n && sel.host === repo.host && sel.path === repo.path;
     return v_flex().id(`h-${x.n}`).px(12).py(6).gap(3).flex_none().hover((s) => s.bg(t.hover)).cursor_pointer()
-      .on_click(() => openLink(x.url))
+      .border_l(2).border_color(picked ? t.accent : "#00000000").when(picked, (el) => el.bg(t.selected))
+      // Issues open in the browser; a PR/MR shows in the brief below (which has Open).
+      .on_click(() => (this.kind === "reviews" ? this.select(x, repo) : openLink(x.url)))
       .child(h_flex().gap(8).items_center().min_w(0)
         .child(div().size(6).rounded(3).flex_none().border(1).border_color(stateColor).bg(x.state === "open" ? "#00000000" : stateColor))
         .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(n))

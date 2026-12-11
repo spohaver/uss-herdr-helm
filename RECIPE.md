@@ -50,6 +50,20 @@ Propo. Body text in the brief uses Geist.
    ready count, JIRA, ISSUES, PRS or MRS, SESSIONS, CHANGES; Issues and the
    review tab carry the GitHub or GitLab icon), then a stack:
    - **Beads**: the ready queue (weight 3) over the bead brief (weight 2).
+   - **Reviews** is the PRs/MRs list (weight 3) over the **PR/MR brief**
+     (weight 2, `reviewbrief`): header PR BRIEF or MR BRIEF, the `#n`/`!n`,
+     refresh and OPEN (browser), a 2 px loading sweep. Then a state chip (OPEN
+     accent, DRAFT dim, MERGED green, CLOSED dim), APPROVED / CHANGES REQUESTED
+     / REVIEW REQUIRED, CONFLICTS or BLOCKED, `@author · opened|merged|closed
+     <age>`; the title (15 px); `branch → base`; `+adds −dels n files` (zeros
+     dim) and labels; the bead it's for (BEAD, id, title, CLOSED), which shows
+     it in Beads; merge readiness for open ones (green merge glyph, amber when
+     blocked, a draft says to mark it ready); folding sections CHECKS (`p/n
+     passed · f failed`; each check or job with its state glyph, by workflow or
+     stage, a click opens its run; folded when all finished and none failed),
+     REVIEWS (each reviewer's state), DESCRIPTION, COMMENTS (count; `@author ·
+     age` and the text), FILES (path, +/−, the first 40). Nothing picked:
+     "Nothing selected".
    - **Issues** and **Reviews**: `helm-bridge` views `issues` and `reviews`,
      for GitHub and GitLab alike. Header: the host's icon, ISSUES or PULL
      REQUESTS / MERGE REQUESTS, the repo path (mono, dim), the count (20 px
@@ -279,6 +293,22 @@ an add box.
   closes the issue on merge". Then `helm.engage`, as Jira's ▶. A closed issue
   still starts, with a warning; a folder with no beads database says to run
   `bd init` (or `bd init --shared-server`) there.
+- **PR/MR brief** (reviewbrief.js draws, review.js reads): clicking a PR/MR
+  row selects it (shared `helm.review`: host, repo, number, folder; a 2 px
+  accent edge on the row) instead of opening the browser. With nothing picked,
+  or a pick from another repo (dropped when the list loads), the list picks
+  the PR/MR whose branch is checked out (`git rev-parse --abbrev-ref HEAD`), so
+  a bead's worktree shows its own. GitHub: one `gh pr view <n> -R … --json`
+  with the files, reviews, review requests, `statusCheckRollup` (check runs and
+  status contexts), `mergeable`/`mergeStateStatus` and comments. GitLab: `glab
+  mr view <n> -R … -F json`, then through `glab api --hostname <host>` the
+  notes (system notes left out), approvals, the head pipeline's jobs and the
+  diffs (lines counted for +/−); a part that fails leaves its section empty.
+  The bead: an id with the repo's bead prefix in the branch (`<id>` or
+  `feature/<id>-slug`) or in the title (`(<id>)`, preferred when it's a child
+  of the branch's), confirmed by `bd show`. Reloads on a new pick, on refresh,
+  and every 60 s while PRs/MRs is the shown source and the window is visible.
+  Read-only so far: OPEN goes to the browser for anything else.
 - **Issues and PRs/MRs** come from the `gh` and `glab` CLIs, with no setup and
   no token in the helm. The repo is origin's (`git remote get-url origin`),
   named explicitly (`gh … -R host/owner/repo`, `glab … -R
@@ -288,7 +318,7 @@ an add box.
   [--closed|--merged]` with `-O json` (issues) or `-F json` (MRs), `-P 50`.
   Commands run on the space's machine. They load when the folder or filter
   changes, on refresh, and every 90 s while that panel is the one shown and the
-  window is visible. Clicking a row opens it in this computer's browser
+  window is visible. Clicking an issue opens it in this computer's browser
   (`xdg-open`, `open` or `explorer.exe`). Errors say what to do: no folder,
   not a Git repository, no origin remote, an unknown host, `gh`/`glab` not
   found (or not on Herdr's PATH), not signed in to the host (with the exact
@@ -340,7 +370,8 @@ an add box.
   `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
   `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
   column of `helm-queue` + `helm-brief`; `jira`, `issues`, `reviews`,
-  `sessions`, `changes` blocks; `jira`, `issues` and `reviews` are
+  `sessions`, `changes` blocks; `reviews` column of `helm-reviews` +
+  `helm-review-brief`; `jira`, `issues` and the reviews blocks are
   `helm-bridge` views).
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
@@ -352,6 +383,7 @@ an add box.
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
   (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
+  `reviewbrief` (reviewbrief.js; review.js reads a PR/MR for it),
   `create` (create.js, a 560×600 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
   list, a 400×420 popup), `overview` (overview.js, every space's beads and Jira
@@ -378,7 +410,7 @@ an add box.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`,
-  `helm.jira.changed`), `exec`,
+  `helm.jira.changed`, `helm.review`), `exec`,
   `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira),
   `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
@@ -388,7 +420,8 @@ an add box.
   close, reopen, delete, epic status, human respond/dismiss), `git` (rev-parse,
   config user.name, worktree list/add, show-ref, remote get-url, status, log, reflog,
   merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
-  `glab mr list` (sweep, PRs/MRs, the watcher), `gh issue list|view` and `glab
+  `glab mr list` (sweep, PRs/MRs, the watcher), `gh pr view` and `glab mr view`
+  / `glab api` (the PR/MR brief), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
@@ -435,6 +468,9 @@ an add box.
 - The queue acts on `helm.engage` after its draw, never inside it: opening a
   tab or a space and redrawing while `render` runs throws (`engage` at the
   first `cx.notify`), and the request is dropped with no notice.
+- A view's task that starts another task can't redraw from the inner one:
+  its `cx.notify` did nothing (the PR/MR brief's bead link never showed). Do
+  follow-up work in the same task.
 - In a mod, `spaces()`'s tabs carry a pane count, not their panes: find a
   tab's panes with `panes()` by their `tab` id.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
@@ -502,6 +538,11 @@ an add box.
   "My work"; with no connection, nothing. The overview lists every space with
   its bead counts (the shown space's match the top bar) and lanes, and a row
   click selects that space.
+- In this repo (GitHub) and familiar (self-hosted GitLab), clicking a PR/MR
+  shows its brief with the state, checks, reviews and comment count the
+  website shows; a bead's branch or a `(<id>)` in the title links to the bead;
+  in a bead worktree the brief opens on that branch's PR/MR by itself; a repo
+  with nothing picked says "Nothing selected" under MR BRIEF or PR BRIEF.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

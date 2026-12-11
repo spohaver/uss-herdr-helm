@@ -466,13 +466,42 @@
                 },
                 {
                   "id": "reviews",
-                  "type": "block",
-                  "content": {
-                    "mod": "helm-bridge",
-                    "props": {
-                      "view": "reviews"
+                  "type": "column",
+                  "divider": {
+                    "width": 1,
+                    "color": "border",
+                    "hover": "accent"
+                  },
+                  "children": [
+                    {
+                      "id": "helm-reviews",
+                      "type": "block",
+                      "size": {
+                        "weight": 3
+                      },
+                      "min": 120,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "reviews"
+                        }
+                      }
+                    },
+                    {
+                      "id": "helm-review-brief",
+                      "type": "block",
+                      "size": {
+                        "weight": 2
+                      },
+                      "min": 100,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "reviewbrief"
+                        }
+                      }
                     }
-                  }
+                  ]
                 },
                 {
                   "id": "sessions",
