@@ -28,7 +28,8 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   GitHub repo, GitLab's (self-hosted too) in a GitLab repo; ▶ on an issue (or
   a Jira issue) makes it a bead and starts an agent on it. Click an issue
   for its brief underneath: labels, assignees, milestone, linked PRs/MRs,
-  description and comments. Click a PR/MR for
+  description and comments, with the same controls as a PR/MR's (comment,
+  edit, labels, assignees, close, reopen); + opens a new issue. Click a PR/MR for
   its brief underneath: state, review, checks, merge readiness, description,
   comments, files and the bead it's for (the branch you're on opens by
   itself), and the controls to comment, edit the title and description, mark

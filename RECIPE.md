@@ -81,7 +81,7 @@ Propo. Body text in the brief uses Geist.
    - **Issues** and **Reviews**: `helm-bridge` views `issues` and `reviews`,
      for GitHub and GitLab alike. Header: the host's icon, ISSUES or PULL
      REQUESTS / MERGE REQUESTS, the repo path (mono, dim), the count (20 px
-     accent, `+` at the 50-item cap), + (new PR/MR, on reviews) and refresh;
+     accent, `+` at the 50-item cap), + (New issue, or New PR/MR) and refresh;
      filter chips OPEN, CLOSED
      (and MERGED for reviews); the loading hairline. A row: state dot (open
      hollow accent, merged green, closed dim), `#n` (`!n` for MRs), title, a
@@ -389,6 +389,12 @@ an add box.
   --assignee +name|-name`); GitHub's Close asks Completed or Not planned (`gh
   issue close --reason "not planned"`). Reloads like the PR/MR brief, while
   Issues is the shown source.
+- **New issue** (the same dialog, from Issues' +): title, description and
+  labels (picked ones with ×, a box, and the repo's labels as chips filtered
+  as you type). Open runs `gh issue create -R … --title --body [--label …]` or
+  `glab issue create -R … --title --description --label a,b --yes`, takes the
+  number from the URL printed (stdout or stderr; GitLab now prints
+  `/-/work_items/<n>`), selects it in the issue brief and shows Issues.
 - **Merging**: the methods come from `gh repo view --json
   squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,deleteBranchOnMerge`
   (Squash, Merge commit, Rebase) or GitLab's project (`merge_method` names the
@@ -523,9 +529,9 @@ an add box.
   `gh label list`, `gh repo view`, `gh pr merge|create`, `gh api` and `glab
   mr view|update|approve|revoke|merge|create` / `glab api` (the PR/MR brief
   and New PR/MR), `git push -u origin <branch>` (New PR/MR, when the branch
-  or some commits aren't on origin), `gh issue view|close|reopen|comment`,
-  `gh api graphql` and `glab issue view|update` / `glab api` (the issue
-  brief), `gh issue list|view` and `glab
+  or some commits aren't on origin), `gh issue view|close|reopen|comment|create`,
+  `gh api graphql` and `glab issue view|update|create` / `glab api` (the
+  issue brief and New issue), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
@@ -576,6 +582,11 @@ an add box.
 - `writeTextFile(path, text, null)` only creates: `null` means "the file must
   not exist yet", so a second write is silently refused. To overwrite, pass the
   text read back with `readTextFile`.
+- GitLab (16.x onwards) links issues as `/-/work_items/<n>`: `glab issue
+  create` prints that, and the API's `web_url` is that. A bead's external ref
+  keeps the `/-/issues/<n>` form (`issueRef` rewrites it; GitLab redirects
+  it), so beads made before and after the change are found the same way, and
+  "Closes #n" reads either.
 - The queue acts on `helm.engage` after its draw, never inside it: opening a
   tab or a space and redrawing while `render` runs throws (`engage` at the
   first `cx.notify`), and the request is dropped with no notice.
@@ -676,6 +687,8 @@ an add box.
   edits, adding and removing labels, assigning (+ ME) and unassigning, close
   (GitHub: completed or not planned) and reopen each change it as `gh issue
   view` / `glab api` then show; an unknown assignee shows the CLI's line.
+- Issues' + opens New issue; on GitHub and familiar it opens the issue with
+  its labels and selects it in the issue brief.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

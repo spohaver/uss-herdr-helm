@@ -78,7 +78,9 @@ function normalize(repo, x) {
 export function issueRef(repo, n, url) {
   if (repo.host === "github.com") return `gh-${n}`;
   if (repo.host === "gitlab.com") return `gl-${n}`;
-  return url;
+  // GitLab now links issues as /-/work_items/<n>; keep the /-/issues/<n> form beads were
+  // made with (GitLab redirects it), so an issue's bead is found again.
+  return repo.kind === "gitlab" ? String(url).replace("/-/work_items/", "/-/issues/") : url;
 }
 
 // What a bead made from an issue says: where it came from, its text when imported, how to
@@ -303,9 +305,9 @@ export class Hosted {
         .child(label(title, t.muted, 11))
         .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(repo?.path ?? ""))
         .child(div().font_family(MONO).text_size(20).text_color(t.accent).child(`${String(count).padStart(2, "0")}${count >= LIMIT ? "+" : ""}`))
-        .when(Boolean(repo?.kind) && this.kind === "reviews", (el) => el.child(div().id("h-new").size(22).rounded(4).flex().items_center().justify_center()
+        .when(Boolean(repo?.kind), (el) => el.child(div().id("h-new").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.accent))
-          .tooltip(repo.kind === "gitlab" ? "New merge request" : "New pull request").on_click(() => this.create(repo)).child(GLYPH.plus)))
+          .tooltip(this.kind === "issues" ? "New issue" : repo.kind === "gitlab" ? "New merge request" : "New pull request").on_click(() => this.create(repo)).child(GLYPH.plus)))
         .child(div().id("h-refresh").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click((_e, cx) => this.refresh(cx)).child(GLYPH.refresh)))

@@ -14,12 +14,13 @@ export function errorLine(r, cmd) {
   return `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter((l) => l && !/^error$/i.test(l))[0] ?? `${cmd} failed`;
 }
 
-export async function cli(cmd, args, where, { json = true, timeout = 30000 } = {}) {
+export async function cli(cmd, args, where, { json = true, timeout = 30000, both = false } = {}) {
   let r;
   try { r = await exec(cmd, args, { cwd: where.cwd, on: where.on, timeout }); } catch { r = null; }
   if (!r || r.code === 127) throw new Error(`${cmd} not found`);
   if (r.code !== 0) throw new Error(errorLine(r, cmd));
   const out = r.stdout.trim();
+  if (both) return `${out}\n${r.stderr.trim()}`;   // where a CLI prints what it made varies by version
   if (!json) return out;
   return out ? JSON.parse(out) : null;
 }

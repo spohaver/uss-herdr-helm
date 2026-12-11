@@ -23,7 +23,7 @@ export function closesRef(repo, ref) {
   if (m && repo.host === "gitlab.com" && repo.kind === "gitlab") return m[1];
   const url = String(ref).replace(/\/+$/, "");
   const base = `https://${repo.host}/${repo.path}`;
-  m = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:-/)?issues/(\\d+)$`).exec(url);
+  m = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:-/)?(?:issues|work_items)/(\\d+)$`).exec(url);
   return m ? m[1] : null;
 }
 
@@ -118,14 +118,15 @@ export class HostCreate {
             this.busy = true; cx.notify();
           }
           made = repo.kind === "github"
-            ? await cli("gh", ["pr", "create", "-R", ghRepo(repo), "--head", branch, "--base", base, "--title", title, "--body", body, ...(this.draft ? ["--draft"] : [])], w, { json: false })
-            : await cli("glab", ["mr", "create", "-R", glRepo(repo), "--source-branch", branch, "--target-branch", base, "--title", title, "--description", body, ...(this.draft ? ["--draft"] : []), "--yes"], w, { json: false });
+            ? await cli("gh", ["pr", "create", "-R", ghRepo(repo), "--head", branch, "--base", base, "--title", title, "--body", body, ...(this.draft ? ["--draft"] : [])], w, { both: true })
+            : await cli("glab", ["mr", "create", "-R", glRepo(repo), "--source-branch", branch, "--target-branch", base, "--title", title, "--description", body, ...(this.draft ? ["--draft"] : []), "--yes"], w, { both: true });
         } else {
           made = repo.kind === "github"
-            ? await cli("gh", ["issue", "create", "-R", ghRepo(repo), "--title", title, "--body", body, ...this.labels.flatMap((l) => ["--label", l])], w, { json: false })
-            : await cli("glab", ["issue", "create", "-R", glRepo(repo), "--title", title, "--description", body, ...(this.labels.length ? ["--label", this.labels.join(",")] : []), "--yes"], w, { json: false });
+            ? await cli("gh", ["issue", "create", "-R", ghRepo(repo), "--title", title, "--body", body, ...this.labels.flatMap((l) => ["--label", l])], w, { both: true })
+            : await cli("glab", ["issue", "create", "-R", glRepo(repo), "--title", title, "--description", body, ...(this.labels.length ? ["--label", this.labels.join(",")] : []), "--yes"], w, { both: true });
         }
-        const m = /\/(?:pull|merge_requests|issues)\/(\d+)/.exec(made ?? "");
+        // GitLab now links issues as /-/work_items/<n>.
+        const m = /\/(?:pull|merge_requests|issues|work_items)\/(\d+)/.exec(made ?? "");
         const n = m ? Number(m[1]) : null;
         hostChanged(this.kind);
         if (n) setShared(this.kind === "reviews" ? "helm.review" : "helm.issue", { ...repo, n, cwd: w.cwd, on: w.on, at: Date.now() });
