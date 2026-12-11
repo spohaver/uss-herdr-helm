@@ -179,7 +179,7 @@ export class JiraView {
     const loc = location(), key = JSON.stringify(loc);
     // A new folder, or setup saved: load again.
     const changed = shared("helm.jira.changed") ?? 0;
-    if (key !== this.key) { this.key = key; this.changed = changed; this.data = null; this.who = null; this.refresh(cx); }
+    if (key !== this.key) { this.key = key; this.changed = changed; this.data = null; this.refresh(cx); }
     else if (changed !== this.changed) { this.changed = changed; this.refresh(cx); }
     const d = this.data, scope = d?.scope;
     const text = (this.search?.value() ?? "").trim().toLowerCase();

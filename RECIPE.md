@@ -112,7 +112,7 @@ Propo. Body text in the brief uses Geist.
      when the list has two or more assignees (Unassigned counts as one), a WHO row of chips
      EVERYONE, one per person on that list (busiest first, with counts) and UNASSIGNED,
      wrapping under the label; it never lists people who have no issue in the list, a choice
-     that leaves the list falls back to Everyone, and a new folder resets it;
+     that leaves the list falls back to Everyone (and applies again where that person is on the list), and it persists across folders like WHERE and STATUS;
      on sites with sprints, a WHERE row of chips ANY, SPRINT, BACKLOG with counts (where an
      unfinished issue sits); a STATUS row of chips ALL, TO DO, IN PROGRESS, DONE with counts
      (Jira's status categories, narrowed by the who and sprint chips); finished issues in no current sprint are left out of the list, the count, the WHO row and ALL, and show only under DONE (whose count includes them), each row led by its one-word label; the loading hairline. A row: status dot (to do hollow accent,
