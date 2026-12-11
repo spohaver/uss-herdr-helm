@@ -28,8 +28,10 @@ Propo. Body text in the brief uses Geist.
    count (SPRINT, or `<PROJECT> BOARD` on a kanban board) over the sprint's name
    (or "Mine", muted, 12 px, at most 150 px), then one readout per board column
    (label truncated at 90 px; the count foreground, the last column green, 0
-   dim). Instead of lanes, a short state: "My work" or "A query" (the folder
-   shows no single project), "No board", "No sprint" (dim), "Sign-in failed",
+   dim). A folder showing My work or a JQL query (no single project, so no board)
+   gets the lanes too: MY WORK over "Mine", or QUERY over the query's text (its
+   ORDER BY dropped), then TO DO, IN PROGRESS and DONE counts of the query's
+   issues (a floor, per the tooltip, past 200 issues). Instead of lanes, a short state: "No board", "No sprint" (dim), "Sign-in failed",
    "Variables missing", "Jira unreachable", "Choose a connection" (amber), with
    the detail in its tooltip. Then readouts with an 8.5 px label over a 17 px
    two-digit number: READY
@@ -151,7 +153,9 @@ an add box.
 
 - **Jira lanes** (sprint.js; the top bar draws them): the focused folder's
   project, as the Jira panel picks it (the repo's binding, else the default);
-  a folder showing My work or a query has no single project, so no board. The
+  a folder showing My work or a query has no single project, so no board: its
+  lanes count the Jira panel's search (the same JQL, at most 200 issues) by status
+  category, To do / In progress / Done, cached like the others. The
   project's first board (scrum first, `/rest/agile/1.0/board?projectKeyOrId=`)
   and its columns (`/board/<id>/configuration`, kept 30 min). A scrum board
   counts its active sprint's issues assigned to the person (`/board/<id>/sprint
@@ -693,7 +697,9 @@ an add box.
   BOARD` and the board's columns with the person's issues counted in each,
   matching the Jira panel's My work; a scrum board with an active sprint shows
   SPRINT, its name and the sprint's issues per column; an unbound folder shows
-  "My work"; with no connection, nothing. The overview lists every space with
+  MY WORK and its issues by status; a folder bound to a JQL query (for example
+  `project = ABC and assignee = "me@some.company"`) shows QUERY, the query and
+  its issues by status, not just "A query"; with no connection, nothing. The overview lists every space with
   its bead counts (the shown space's match the top bar) and lanes, and a row
   click selects that space.
 - In this repo (GitHub) and familiar (self-hosted GitLab), clicking a PR/MR

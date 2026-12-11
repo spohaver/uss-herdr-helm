@@ -1,4 +1,4 @@
-import { scopeFor, boards, columns, activeSprint, sprintIssues, boardIssues } from "./jira.js";
+import { scopeFor, boards, columns, activeSprint, sprintIssues, boardIssues, search, MY_WORK_JQL } from "./jira.js";
 
 // The top bar's Jira lanes: for a folder, the project it shows (its repo's binding, else
 // the default, as in the Jira panel), that project's board, the board's active sprint
@@ -36,11 +36,12 @@ export const forget = () => cache.clear();
 // What the top bar shows for a folder ({ cwd, on }):
 //   { state: "off" }                         no Jira connection: show nothing
 //   { state: "ambiguous" }                   two connections and no default
-//   { state: "noproject", label }            the folder shows My work or a query, not one project
 //   { state: "noboard", project }
 //   { state: "nosprint", project, board }    a scrum board with no active sprint
 //   { state: "error", code, message, project }
 //   { state: "ok", project, board, kind, sprint, lanes: [{ name, count }], total }
+//   a folder showing My work or a query is "ok" too, with kind "query": { what: "My work" |
+//   "Query", name, more, lanes: To do / In progress / Done } counting the query's issues
 export async function lanesFor(loc) {
   if (!loc?.cwd) return { state: "off" };
   let scope;
@@ -52,7 +53,7 @@ export async function lanesFor(loc) {
   if (scope.none === "noconnection") return { state: "off" };
   if (scope.none) return { state: "ambiguous" };
   const project = scope.project, c = scope.connection;
-  if (!project) return { state: "noproject", label: scope.label };
+  if (!project) return queryLanes(c, scope);
   const key = `${c.id}|${project}`;
   try {
     return await cached(key, LANES_MS - 5000, async () => {
@@ -77,11 +78,30 @@ export async function lanesFor(loc) {
   }
 }
 
+// The lanes for My work or a JQL query: the query's issues counted by status category
+// (as the Jira panel groups them), as there's no board to take columns from. A query
+// returns at most MAX_ISSUES, so `more` says the counts are a floor.
+async function queryLanes(c, scope) {
+  const jql = scope.jql, mine = jql === MY_WORK_JQL;
+  try {
+    return await cached(`${c.id}|query|${jql}`, LANES_MS - 5000, async () => {
+      const { issues, more } = await search(c, jql);
+      const count = (g) => issues.filter((x) => x.group === g).length;
+      return {
+        state: "ok", project: null, board: null, kind: "query", sprint: null, more, total: issues.length,
+        what: mine ? "My work" : "Query", name: mine ? "Mine" : jql.replace(/\s+order\s+by\b.*$/is, "").replace(/\s+/g, " ").trim(),
+        lanes: [{ name: "To do", count: count("todo") }, { name: "In progress", count: count("progress") }, { name: "Done", count: count("done") }],
+      };
+    });
+  } catch (e) {
+    return { state: "error", code: e.code ?? "http", message: String(e?.message ?? e), project: null };
+  }
+}
+
 // A short line for anything but "ok", and whether it's a problem (amber) or just a fact.
 export function lanesNote(l) {
   switch (l?.state) {
     case "ambiguous": return { text: "Choose a connection", warn: true, tip: "Two Jira connections and no default: set one up in the Jira panel's setup." };
-    case "noproject": return { text: l.label === "JQL" ? "A query" : "My work", warn: false, tip: "This folder shows a query or your work in any project, not one project's board." };
     case "noboard": return { text: "No board", warn: false, tip: `${l.project} has no board.` };
     case "nosprint": return { text: "No sprint", warn: false, tip: `${l.board} has no active sprint.` };
     case "error": return { text: l.code === "novars" ? "Variables missing" : l.code === "notwg" ? "twg missing" : l.code === "auth" ? "Sign-in failed" : "Jira unreachable", warn: true, tip: l.message };
