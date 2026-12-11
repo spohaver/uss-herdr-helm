@@ -4,7 +4,8 @@
 // Changed for the helm: the mod is renamed mission-control-jira -> helm-jira (its folder,
 // its shared-state keys and the path to its helper), and the local machine is called
 // "This computer" instead of "This Mac", and a space whose terminals aren't in a Git repository
-// binds Jira to the terminal's folder (resolveJiraSpace). Nothing else is changed. See the helm's NOTICE.md.
+// binds Jira to the terminal's folder (resolveJiraSpace), and its settings live in
+// <appHome>/integrations/jira.json, copied once from mission-control/config.json. Nothing else is changed. See the helm's NOTICE.md.
 // src/mods/helm-jira/main.js
 import { View, div as div4 } from "gpui-kit";
 import { v_flex as v_flex4, h_flex as h_flex4, InputState as InputState3, Input as Input3, TextareaState, Textarea } from "gpui-base";
@@ -121,27 +122,68 @@ function validateConfig(value) {
 function configPath(io) {
   const app = typeof io.appHome === "function" ? io.appHome() : io.appHome;
   if (typeof app !== "string" || !app || /[\u0000-\u001f]/.test(app)) throw new ConfigError("CONFIG_PATH", "The Herdr app home is unavailable.");
-  return app.replace(/[/\\]+$/, "") + "/mission-control/config.json";
+  return app.replace(/[/\\]+$/, "") + "/integrations/" + (io.settingsName || SETTINGS_NAME) + ".json";
 }
-function createConfigIO(herdr2) {
+function createConfigIO(herdr2, settingsName = SETTINGS_NAME) {
   return {
     ...herdr2,
+    settingsName,
     async ensureDirectory(directory) {
-      const result = await herdr2.exec("mkdir", ["-p", directory]);
-      if (result.code !== 0) throw new ConfigError("CONFIG_DIRECTORY", "Cannot create the private Mission Control settings directory.");
+      const result = await herdr2.exec("mkdir", ["-p", "-m", "700", directory]);
+      if (result.code !== 0) throw new ConfigError("CONFIG_DIRECTORY", "Cannot create the private helm settings directory.");
     }
   };
 }
+// helm: the settings used to live in Mission Control's shared <appHome>/mission-control/config.json.
+// Each mod now has its own file in <appHome>/integrations/; the first read copies this mod's part
+// of the old file over once and never changes the old file.
+var SETTINGS_NAME = "jira";
+var JIRA_KINDS = ["api", "cli", "mcp-stdio", "mcp-http"];
+function settingsPart(name, old) {
+  const part = newConfig();
+  part.preferences = copy(old.preferences);
+  if (name === "sessions") {
+    part.usageSources = copy(old.usageSources);
+    return part;
+  }
+  for (const [key3, binding] of Object.entries(old.bindings)) {
+    if (!binding.jira || !Object.hasOwn(old.connections, binding.jira.connectionId)) continue;
+    const kept = copy(binding);
+    delete kept.github;
+    delete kept.gitlab;
+    part.bindings[key3] = kept;
+    part.connections[binding.jira.connectionId] = copy(old.connections[binding.jira.connectionId]);
+  }
+  for (const [id3, connection] of Object.entries(old.connections)) if (JIRA_KINDS.includes(connection.kind)) part.connections[id3] = copy(connection);
+  return part;
+}
+async function migrateConfig(io, file) {
+  try {
+    const app = file.slice(0, file.lastIndexOf("/integrations/"));
+    const raw = await io.readTextFile(app + "/mission-control/config.json");
+    if (typeof raw !== "string" || raw.length > MAX_CONFIG_CHARACTERS) return false;
+    const part = validateConfig(settingsPart(io.settingsName || SETTINGS_NAME, validateConfig(JSON.parse(raw))));
+    await io.ensureDirectory?.(file.slice(0, file.lastIndexOf("/")));
+    await io.writeTextFile(file, JSON.stringify(part, null, 2) + "\n", null);
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function readConfig(io) {
   const file = configPath(io);
-  const raw = await io.readTextFile(file);
+  let raw = await io.readTextFile(file);
+  if (raw === null) {
+    await migrateConfig(io, file);
+    raw = await io.readTextFile(file);
+  }
   if (raw === null) return { value: newConfig(), raw, path: file };
   if (typeof raw !== "string" || raw.length > MAX_CONFIG_CHARACTERS) fail("Configuration exceeds the supported file size.");
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new ConfigError("INVALID_JSON", "Mission Control settings are not valid JSON; the original file has been preserved.");
+    throw new ConfigError("INVALID_JSON", "Helm settings are not valid JSON; the original file has been preserved.");
   }
   return { value: validateConfig(parsed), raw, path: file };
 }
@@ -169,7 +211,7 @@ async function updateConfig(io, edit, { attempts = 4 } = {}) {
       if (!conflict(error2)) throw error2;
     }
   }
-  throw new ConfigError("CONFLICT", "Mission Control settings changed repeatedly; reload and retry. No stale update was applied.");
+  throw new ConfigError("CONFLICT", "Helm settings changed repeatedly; reload and retry. No stale update was applied.");
 }
 function resolveBinding(config, space) {
   if (!config || config.v !== CONFIG_VERSION || !space?.repoRoot || space.state && space.state !== "resolved") return null;
@@ -1617,7 +1659,7 @@ function createLaunchIO(herdr2) {
   const io = createConfigIO(herdr2);
   io.capabilities = new CapabilityRegistry(herdr2.exec);
   io.sessionSource = async (provider, machine3) => {
-    const config = (await readConfig(io)).value;
+    const config = (await readConfig({ ...io, settingsName: "sessions" })).value;
     const sources = Object.values(config.usageSources).filter((s) => s?.v === 1 && s.enabled === true && s.provider === provider && machineIdentity(s.machine) === machineIdentity(machine3));
     if (sources.length !== 1) return null;
     const source = sources[0];
@@ -2263,7 +2305,7 @@ var copy4 = (value) => JSON.parse(JSON.stringify(value));
 var object4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 var exact2 = (v, required, optional = []) => object4(v) && required.every((k) => Object.hasOwn(v, k)) && Object.keys(v).every((k) => required.includes(k) || optional.includes(k));
 var text7 = (v, max = 512) => typeof v === "string" && v.trim().length > 0 && v.length <= max && !/[\u0000-\u001f\u007f]/.test(v);
-var messages2 = { INVALID_REQUEST: "Check the Jira connection and repository fields.", INVALID_CONNECTION: "Check the selected Jira adapter and credential environment references.", INVALID_SCOPE: "Reload this repository and its selected Jira profile.", INVALID_RESPONSE: "Jira returned an invalid or mismatched helper response.", INVALID_CONFIG: "Mission Control settings could not be read. The original file was preserved.", AUTH_REQUIRED: "The selected Jira credentials are unavailable or expired. Check its environment references.", PERMISSION_DENIED: "The selected account cannot read this Jira project.", NOT_FOUND: "The selected Jira resource was not found.", RATE_LIMITED: "Jira reached its read limit. Retry after the reported delay.", CANONICAL_SITE_REQUIRED: "Use the canonical Jira API base URL from serverInfo.baseUrl, rather than its custom display URL.", CLI_UNAVAILABLE: "The configured Jira CLI is not installed locally. Choose an installed executable or JSON bridge.", MCP_UNAVAILABLE: "The selected MCP server is unavailable. Check its endpoint or local program.", MCP_TOOL_UNAVAILABLE: "The selected MCP search tool is missing or its schema changed. Check the tool mapping.", MCP_TOOL_NOT_READ_ONLY: "Select a search tool that the MCP server declares read-only.", STATUS_MAPPING_REQUIRED: "Configure an unambiguous To do, In progress and Done mapping.", UNSUPPORTED_INTEGRATION_HOST: "CLI and stdio MCP integrations run locally. Use a local bridge or HTTPS MCP endpoint for a server.", UNTRUSTED_ORIGIN: "The selected integration tried to leave its configured HTTPS origin.", REQUEST_TIMEOUT: "The Jira read timed out. Retry this connection.", REQUEST_CANCELLED: "This Jira operation was cancelled.", RESPONSE_TOO_LARGE: "The Jira result exceeds its bounded size. Narrow the project or query.", ADAPTER_FAILED: "The selected Jira program or search tool failed. Check its read-only JSON mapping.", HELPER_UNAVAILABLE: "The local Jira helper could not run. Check that Node.js 22 or later is installed.", CONNECTION_CONFLICT: "This profile is already used. Choose a new profile ID to change its connection.", INCOMPLETE_RESULTS: "Jira could not confirm a complete result set. Narrow the project or query.", REQUEST_FAILED: "Jira could not be reached. Check the selected connection and retry." };
+var messages2 = { INVALID_REQUEST: "Check the Jira connection and repository fields.", INVALID_CONNECTION: "Check the selected Jira adapter and credential environment references.", INVALID_SCOPE: "Reload this repository and its selected Jira profile.", INVALID_RESPONSE: "Jira returned an invalid or mismatched helper response.", INVALID_CONFIG: "Helm settings could not be read. The original file was preserved.", AUTH_REQUIRED: "The selected Jira credentials are unavailable or expired. Check its environment references.", PERMISSION_DENIED: "The selected account cannot read this Jira project.", NOT_FOUND: "The selected Jira resource was not found.", RATE_LIMITED: "Jira reached its read limit. Retry after the reported delay.", CANONICAL_SITE_REQUIRED: "Use the canonical Jira API base URL from serverInfo.baseUrl, rather than its custom display URL.", CLI_UNAVAILABLE: "The configured Jira CLI is not installed locally. Choose an installed executable or JSON bridge.", MCP_UNAVAILABLE: "The selected MCP server is unavailable. Check its endpoint or local program.", MCP_TOOL_UNAVAILABLE: "The selected MCP search tool is missing or its schema changed. Check the tool mapping.", MCP_TOOL_NOT_READ_ONLY: "Select a search tool that the MCP server declares read-only.", STATUS_MAPPING_REQUIRED: "Configure an unambiguous To do, In progress and Done mapping.", UNSUPPORTED_INTEGRATION_HOST: "CLI and stdio MCP integrations run locally. Use a local bridge or HTTPS MCP endpoint for a server.", UNTRUSTED_ORIGIN: "The selected integration tried to leave its configured HTTPS origin.", REQUEST_TIMEOUT: "The Jira read timed out. Retry this connection.", REQUEST_CANCELLED: "This Jira operation was cancelled.", RESPONSE_TOO_LARGE: "The Jira result exceeds its bounded size. Narrow the project or query.", ADAPTER_FAILED: "The selected Jira program or search tool failed. Check its read-only JSON mapping.", HELPER_UNAVAILABLE: "The local Jira helper could not run. Check that Node.js 22 or later is installed.", CONNECTION_CONFLICT: "This profile is already used. Choose a new profile ID to change its connection.", INCOMPLETE_RESULTS: "Jira could not confirm a complete result set. Narrow the project or query.", REQUEST_FAILED: "Jira could not be reached. Check the selected connection and retry." };
 var JiraDataError = class extends Error {
   constructor(code, details = {}) {
     const safe = Object.hasOwn(messages2, code) ? code : "REQUEST_FAILED";

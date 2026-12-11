@@ -248,9 +248,14 @@ an add box.
   `reviews` views.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
   `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mods
-  `helm-jira` (`view: panel`) and `helm-sessions`, both with `hideHeader`. They keep
-  Mission Control's setup in `<app home>/mission-control/`, so a Mission
-  Control install and the helm share tracker connections.
+  `helm-jira` (`view: panel`) and `helm-sessions`, both with `hideHeader`. Each keeps
+  its settings in its own file, `<app home>/integrations/jira.json` and
+  `integrations/sessions.json` (folder mode 0700), not in Mission Control's
+  `mission-control/config.json`. The first time a file is missing, its part of
+  that old file (Jira's connections and bindings; Sessions' usage sources;
+  both get the launch preferences) is copied over once, and the old file is
+  never changed. So connections added later aren't shared with an installed
+  Mission Control, and the launcher's preferences are kept per panel.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`), `exec`, `readTextFile`, `openOverlay`, `closeOverlay`,

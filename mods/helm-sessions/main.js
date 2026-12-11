@@ -3,7 +3,8 @@
 //   https://github.com/CiprianSpiridon/herdr-mission-control/tree/594284673251bf085d2395b301868147de6e7ca3/mission-control/mods/mission-control-sessions
 // Changed for the helm: the mod is renamed mission-control-sessions -> helm-sessions (its folder,
 // its shared-state keys and the path to its helper), and the local machine is called
-// "This computer" instead of "This Mac". Nothing else is changed. See the helm's NOTICE.md.
+// "This computer" instead of "This Mac", and its settings live in
+// <appHome>/integrations/sessions.json, copied once from mission-control/config.json. Nothing else is changed. See the helm's NOTICE.md.
 // src/mods/helm-sessions/main.js
 import { View, div as div2 } from "gpui-kit";
 import { v_flex as v_flex2, h_flex as h_flex2 } from "gpui-base";
@@ -123,27 +124,68 @@ function validateConfig(value) {
 function configPath(io) {
   const app = typeof io.appHome === "function" ? io.appHome() : io.appHome;
   if (typeof app !== "string" || !app || /[\u0000-\u001f]/.test(app)) throw new ConfigError("CONFIG_PATH", "The Herdr app home is unavailable.");
-  return app.replace(/[/\\]+$/, "") + "/mission-control/config.json";
+  return app.replace(/[/\\]+$/, "") + "/integrations/" + (io.settingsName || SETTINGS_NAME) + ".json";
 }
-function createConfigIO(herdr3) {
+function createConfigIO(herdr3, settingsName = SETTINGS_NAME) {
   return {
     ...herdr3,
+    settingsName,
     async ensureDirectory(directory) {
-      const result = await herdr3.exec("mkdir", ["-p", directory]);
-      if (result.code !== 0) throw new ConfigError("CONFIG_DIRECTORY", "Cannot create the private Mission Control settings directory.");
+      const result = await herdr3.exec("mkdir", ["-p", "-m", "700", directory]);
+      if (result.code !== 0) throw new ConfigError("CONFIG_DIRECTORY", "Cannot create the private helm settings directory.");
     }
   };
 }
+// helm: the settings used to live in Mission Control's shared <appHome>/mission-control/config.json.
+// Each mod now has its own file in <appHome>/integrations/; the first read copies this mod's part
+// of the old file over once and never changes the old file.
+var SETTINGS_NAME = "sessions";
+var JIRA_KINDS = ["api", "cli", "mcp-stdio", "mcp-http"];
+function settingsPart(name, old) {
+  const part = newConfig();
+  part.preferences = copy(old.preferences);
+  if (name === "sessions") {
+    part.usageSources = copy(old.usageSources);
+    return part;
+  }
+  for (const [key3, binding] of Object.entries(old.bindings)) {
+    if (!binding.jira || !Object.hasOwn(old.connections, binding.jira.connectionId)) continue;
+    const kept = copy(binding);
+    delete kept.github;
+    delete kept.gitlab;
+    part.bindings[key3] = kept;
+    part.connections[binding.jira.connectionId] = copy(old.connections[binding.jira.connectionId]);
+  }
+  for (const [id3, connection] of Object.entries(old.connections)) if (JIRA_KINDS.includes(connection.kind)) part.connections[id3] = copy(connection);
+  return part;
+}
+async function migrateConfig(io, file) {
+  try {
+    const app = file.slice(0, file.lastIndexOf("/integrations/"));
+    const raw = await io.readTextFile(app + "/mission-control/config.json");
+    if (typeof raw !== "string" || raw.length > MAX_CONFIG_CHARACTERS) return false;
+    const part = validateConfig(settingsPart(io.settingsName || SETTINGS_NAME, validateConfig(JSON.parse(raw))));
+    await io.ensureDirectory?.(file.slice(0, file.lastIndexOf("/")));
+    await io.writeTextFile(file, JSON.stringify(part, null, 2) + "\n", null);
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function readConfig(io) {
   const file = configPath(io);
-  const raw = await io.readTextFile(file);
+  let raw = await io.readTextFile(file);
+  if (raw === null) {
+    await migrateConfig(io, file);
+    raw = await io.readTextFile(file);
+  }
   if (raw === null) return { value: newConfig(), raw, path: file };
   if (typeof raw !== "string" || raw.length > MAX_CONFIG_CHARACTERS) fail("Configuration exceeds the supported file size.");
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new ConfigError("INVALID_JSON", "Mission Control settings are not valid JSON; the original file has been preserved.");
+    throw new ConfigError("INVALID_JSON", "Helm settings are not valid JSON; the original file has been preserved.");
   }
   return { value: validateConfig(parsed), raw, path: file };
 }
@@ -171,7 +213,7 @@ async function updateConfig(io, edit, { attempts: attempts2 = 4 } = {}) {
       if (!conflict(error2)) throw error2;
     }
   }
-  throw new ConfigError("CONFLICT", "Mission Control settings changed repeatedly; reload and retry. No stale update was applied.");
+  throw new ConfigError("CONFLICT", "Helm settings changed repeatedly; reload and retry. No stale update was applied.");
 }
 
 // src/shared/utf8.js

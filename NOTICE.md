@@ -24,13 +24,22 @@ Changed for the helm, and nothing else:
   (e.g. `~/mystuff`) binds Jira to the terminal's folder, so its setup asks
   only for the Jira connection. Starting an agent from such an issue still
   needs a Git repository and says so.
+- Settings: each mod reads and writes its own file,
+  `integrations/jira.json` or `integrations/sessions.json` in Herdr's app home
+  (folder created with mode 0700), instead of Mission Control's shared
+  `mission-control/config.json`. A missing file is filled once from that mod's
+  part of the old file, which is left unchanged (`configPath`,
+  `createConfigIO`, `readConfig`, and the new `settingsPart` and
+  `migrateConfig`). `helm-jira`'s launcher reads the usage sources from
+  `integrations/sessions.json`. Three error messages say "Helm settings"
+  instead of "Mission Control settings".
 - `mod.json`: title "Helm · <name>", and `"place": "none"` instead of
   `"right"` so Herdr doesn't add it to the shown layout on its own.
 - A comment at the top of each `main.js` saying where it came from.
 
-Their artwork notices are in each mod's own `NOTICE.md`. They keep Mission
-Control's settings folder (`mission-control/` in Herdr's app home), so they
-share tracker connections with an installed Mission Control.
+Their artwork notices are in each mod's own `NOTICE.md`. Their running state
+(launch journal, tab names, session bindings) is still kept in Mission
+Control's `mission-control/` folder; only the settings moved.
 
 ```
 MIT License
