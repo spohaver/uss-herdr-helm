@@ -47,8 +47,10 @@ Propo. Body text in the brief uses Geist.
      accent, `+` at the 50-item cap) and refresh; filter chips OPEN, CLOSED
      (and MERGED for reviews); the loading hairline. A row: state dot (open
      hollow accent, merged green, closed dim), `#n` (`!n` for MRs), title, a
-     DRAFT / APPROVED / READY / CHANGES / CONFLICTS tag; under it `@author ·
-     age`, the branch for reviews, and up to three label chips (`+n` more).
+     DRAFT / APPROVED / READY / CHANGES / CONFLICTS tag, and on issues a ▶
+     (Start: dim, accent on hover; ⟳ while the bead is made); under it
+     `@author · age`, the branch for reviews, and up to three label chips
+     (`+n` more).
    - **Jira**: `helm-bridge` view `jira`. Header: the Jira icon, JIRA, what
      it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
      default`, mono dim), a ⚙ (setup),
@@ -231,9 +233,20 @@ an add box.
   `jira-<KEY>` (`bd list --external-ref … --all`), else creates one (`<KEY>:
   <summary>`, type bug/feature/task from the issue type, priority Highest→P0 …
   Lowest→P4, the link and the description as plain text), then sets shared
-  `helm.engage` and shows Beads, where the queue engages it like its own ▶.
+  `helm.engage` and shows Beads, where the queue engages it like its own ▶
+  (common.js `importBead` and `engageBead`, shared with Issues).
   jira.js also reads the Agile API (boards, board columns, active sprint and
   its issues) for the top bar's sprint lanes.
+- **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
+  --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
+  external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
+  URL (any other host, where numbers alone could clash), else a new one: the
+  issue's title, type bug/feature/task from its labels, P2, and a description
+  of the link, the body (8000 characters at most), the `gh`/`glab issue view`
+  command to read it as it is now, and "say Closes #n in the PR/MR so the host
+  closes the issue on merge". Then `helm.engage`, as Jira's ▶. A closed issue
+  still starts, with a warning; a folder with no beads database says to run
+  `bd init` (or `bd init --shared-server`) there.
 - **Issues and PRs/MRs** come from the `gh` and `glab` CLIs, with no setup and
   no token in the helm. The repo is origin's (`git remote get-url origin`),
   named explicitly (`gh … -R host/owner/repo`, `glab … -R
@@ -382,6 +395,9 @@ an add box.
   terminal's environment.
 - Mission Control labels the local machine "This Mac" on every platform; the
   included Sessions mod says "This computer".
+- The queue acts on `helm.engage` after its draw, never inside it: opening a
+  tab or a space and redrawing while `render` runs throws (`engage` at the
+  first `cx.notify`), and the request is dropped with no notice.
 - Not yet built: reopening closed tabs, resuming agents after a restart,
   sweeping Claude Code's own `.claude/worktrees/`.
 
@@ -435,6 +451,11 @@ an add box.
   while bound repos keep theirs; ▶ on an issue makes
   one bead with external ref `jira-<KEY>` and engages it, and a second ▶ reuses
   that bead.
+- ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
+  (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
+  view` command and "Closes #n", and engages it in its own worktree; a second
+  ▶ goes to that tab; in a folder with no beads database it says to run `bd
+  init` and makes nothing.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.

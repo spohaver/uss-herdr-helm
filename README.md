@@ -22,7 +22,8 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 - **Right:** a work column you switch with the strip on top: Beads (the ready
   queue over the bead brief), Jira, Issues, PRs or MRs, previous Sessions and
   Changes. Issues and PRs/MRs follow the repo's origin: GitHub's panels in a
-  GitHub repo, GitLab's (self-hosted too) in a GitLab repo. Jira shows the
+  GitHub repo, GitLab's (self-hosted too) in a GitLab repo; ▶ on an issue (or
+  a Jira issue) makes it a bead and starts an agent on it. Jira shows the
   repo's own project, else a default for every other space (your open issues
   until you pick one); ▶ on an issue makes it a
   bead and starts an agent on it.

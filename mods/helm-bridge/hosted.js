@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, theme, window, checking, layout } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, location, parseOrigin, openLink } from "./common.js";
+import { exec, theme, window, checking, layout, notify } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label, location, parseOrigin, openLink, importBead, engageBead, noDatabase } from "./common.js";
 
 // Issues and PRs/MRs for the focused repo, from the gh and glab CLIs. The repo comes
 // from origin and the login from gh or glab, so there's nothing to set up, and the helm
@@ -72,6 +72,26 @@ function normalize(repo, x) {
   };
 }
 
+// The bead's external ref for an issue: gh-<n> on github.com, gl-<n> on gitlab.com, the
+// issue's URL on any other host (self-hosted, Enterprise), where numbers alone could clash.
+export function issueRef(repo, n, url) {
+  if (repo.host === "github.com") return `gh-${n}`;
+  if (repo.host === "gitlab.com") return `gl-${n}`;
+  return url;
+}
+
+// What a bead made from an issue says: where it came from, its text when imported, how to
+// read it now, and to name it in the PR/MR so the host closes it on merge.
+export function issueDescription(repo, x, body) {
+  const view = repo.kind === "github" ? `gh issue view ${x.n} -R ${repo.host}/${repo.path}` : `glab issue view ${x.n} -R https://${repo.host}/${repo.path}`;
+  return [`From ${repo.host} issue #${x.n}: ${x.url}`, body?.trim() ? body.trim().slice(0, 8000) : null,
+    `It may have changed since this bead was made; \`${view}\` shows it now.`,
+    `When you open the ${repo.kind === "github" ? "pull" : "merge"} request, say "Closes #${x.n}" in it so ${repo.host} closes the issue on merge.`]
+    .filter(Boolean).join("\n\n");
+}
+
+const beadTypeOf = (labels) => (labels.some((l) => /bug/i.test(l)) ? "bug" : labels.some((l) => /feature|enhancement/i.test(l)) ? "feature" : "task");
+
 export class Hosted {
   constructor(view, kind) {
     this.view = view;
@@ -81,6 +101,37 @@ export class Hosted {
     this.token = 0;
     this.loading = false;
     this.data = null;            // { repo, items } | { error, hint, detail }
+    this.starting = null;        // issue number while its bead is being made
+  }
+
+  // ▶ on an issue: it as a bead in this folder's database (reused while open), then the
+  // queue engages it like its own ▶.
+  start(x, repo, cx) {
+    if (this.starting) return;
+    const loc = location();
+    if (!loc.cwd) return;
+    this.starting = x.n; cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const [cmd, args] = repo.kind === "github"
+          ? ["gh", ["issue", "view", String(x.n), "-R", `${repo.host}/${repo.path}`, "--json", "body"]]
+          : ["glab", ["issue", "view", String(x.n), "-R", `https://${repo.host}/${repo.path}`, "-F", "json"]];
+        const r = await exec(cmd, args, { cwd: loc.cwd, on: loc.on, timeout: 30000 }).catch(() => null);
+        let body = "";
+        try { const j = JSON.parse(r?.stdout ?? ""); body = j.body ?? j.description ?? ""; } catch {}
+        const { bead, made } = await importBead(loc, {
+          ref: issueRef(repo, x.n, x.url), title: x.title, type: beadTypeOf(x.labels), description: issueDescription(repo, x, body),
+        });
+        if (x.state !== "open") notify({ title: `Issue #${x.n} is ${x.state} on ${repo.host}`, body: "Starting on it anyway.", level: "warning", timeout: 6000 });
+        else if (made) notify({ title: `${bead.id} made from #${x.n}`, level: "success", timeout: 4000 });
+        engageBead(bead);
+      } catch (e) {
+        notify({ title: `Couldn't start #${x.n}`, level: "error", body: noDatabase(e?.message ?? e, loc.cwd) });
+      } finally {
+        this.starting = null;
+        cx.notify();
+      }
+    });
   }
 
   init(cx) {
@@ -172,7 +223,13 @@ export class Hosted {
         .child(div().size(6).rounded(3).flex_none().border(1).border_color(stateColor).bg(x.state === "open" ? "#00000000" : stateColor))
         .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(n))
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(x.state === "open" ? t.foreground : t.muted).child(x.title))
-        .when(Boolean(tag), (el) => el.child(div().flex_none().font_family(MONO).text_size(10).text_color(tagColor).child(tag))))
+        .when(Boolean(tag), (el) => el.child(div().flex_none().font_family(MONO).text_size(10).text_color(tagColor).child(tag)))
+        .when(this.kind === "issues", (el) => el.child(div().id(`hs-${x.n}`).size(22).rounded(4).flex().items_center().justify_center().flex_none()
+          .font_family(MONO).text_size(13).text_color(this.starting === x.n ? t.accent : t.dim).hover((s) => s.bg(t.raised).text_color(t.accent))
+          .tooltip("Make it a bead and start an agent")
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); this.start(x, repo, cx); })
+          .child(this.starting === x.n ? GLYPH.refresh : GLYPH.engage))))
       .child(h_flex().pl(14).gap(6).items_center().min_w(0)
         .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(t.dim)
           .child([x.author && `@${x.author}`, ago(x.updated)].filter(Boolean).join(" · ")))

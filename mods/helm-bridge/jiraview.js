@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, window, checking, layout, run, shared, setShared, notify, openOverlay } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, location, openLink, bd, requestRefresh } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, label, location, openLink, importBead, engageBead, noDatabase } from "./common.js";
 import { find } from "./hosted.js";
 import { readSettings, rootsOf, resolve, search, description, beadType, beadPriority, MAX_ISSUES } from "./jira.js";
 
@@ -94,23 +94,15 @@ export class JiraView {
     this.starting = issue.key; cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const ref = `jira-${issue.key}`;
-        const found = await bd(["list", "--external-ref", ref, "--all", "--limit", "1"], loc);
-        let bead = found?.[0];
-        if (!bead) {
-          const text = await description(scope.connection, issue.key).catch(() => "");
-          const body = `From Jira: ${issue.url}${text ? `\n\n${text.slice(0, 8000)}` : ""}`;
-          bead = await bd(["create", "--title", `${issue.key}: ${issue.title}`, "-t", beadType(issue.type),
-            "-p", String(beadPriority(issue.priority)), "--external-ref", ref, "--description", body], loc);
-          notify({ title: `${bead.id} made from ${issue.key}`, level: "success", timeout: 4000 });
-        }
-        requestRefresh();
-        setShared("helm.engage", { id: bead.id, title: bead.title, labels: bead.labels ?? [], at: Date.now() });
-        run("layout.select", { stack: "helm-work", child: "beads" });
+        const text = await description(scope.connection, issue.key).catch(() => "");
+        const { bead, made } = await importBead(loc, {
+          ref: `jira-${issue.key}`, title: `${issue.key}: ${issue.title}`, type: beadType(issue.type),
+          priority: beadPriority(issue.priority), description: `From Jira: ${issue.url}${text ? `\n\n${text.slice(0, 8000)}` : ""}`,
+        });
+        if (made) notify({ title: `${bead.id} made from ${issue.key}`, level: "success", timeout: 4000 });
+        engageBead(bead);
       } catch (e) {
-        const msg = String(e?.message ?? e);
-        notify({ title: `Couldn't start ${issue.key}`, level: "error",
-          body: /no beads database|not initialized|bd init/i.test(msg) ? `No beads database in ${loc.cwd}. Start one with bd init --shared-server.` : msg });
+        notify({ title: `Couldn't start ${issue.key}`, level: "error", body: noDatabase(e?.message ?? e, loc.cwd) });
       } finally {
         this.starting = null;
         cx.notify();

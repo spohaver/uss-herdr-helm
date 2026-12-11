@@ -1,5 +1,5 @@
 import { div } from "gpui-kit";
-import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec, window } from "herdr";
+import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec, window, run } from "herdr";
 
 // Fonts ship in ./fonts and load with the mod. Roddenberry is optional: the person
 // installs it themselves (its license doesn't allow shipping it), and it only replaces
@@ -83,6 +83,28 @@ export function noteClosed(id) {
   const kept = (shared("helm.closedHere") ?? []).filter((h) => h.id !== id && now - h.at < 7 * 86400000);
   setShared("helm.closedHere", [...kept, { id, at: now }].slice(-100));
 }
+
+// A tracker issue as a bead: the open bead whose external ref is `ref`, else a new one.
+// Returns { bead, made }. Throws bd's error (no database included) for the caller to say.
+export async function importBead(loc, { ref, title, type = "task", priority = 2, description = "" }) {
+  const found = (await bd(["list", "--external-ref", ref, "--all", "--limit", "0"], loc)) ?? [];
+  const open = found.find((b) => b.status !== "closed");
+  if (open) return { bead: open, made: false };
+  const bead = await bd(["create", "--title", title, "-t", type, "-p", String(priority), "--external-ref", ref,
+    ...(description ? ["--description", description] : [])], loc);
+  return { bead, made: true };
+}
+
+// Hands a bead to the queue's Engage (shared helm.engage) and shows Beads, where it runs.
+export function engageBead(bead) {
+  requestRefresh();
+  setShared("helm.engage", { id: bead.id, title: bead.title, labels: bead.labels ?? [], at: Date.now() });
+  run("layout.select", { stack: "helm-work", child: "beads" });
+}
+
+// bd's no-database error, in the queue's words.
+export const noDatabase = (msg, cwd) => /no beads database|not initialized|bd init/i.test(String(msg))
+  ? `No beads database in ${cwd}. Start one with bd init (or bd init --shared-server).` : String(msg);
 
 // Asks every queue copy to reload now (after a write).
 export const requestRefresh = () => setShared("helm.refresh", Date.now());

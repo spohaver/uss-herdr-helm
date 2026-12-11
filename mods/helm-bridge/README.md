@@ -18,7 +18,7 @@ block and picks the view with `props.view`.
 | `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review and worktree sweep |
 | `brief` | Beads, bottom | The selected bead, with everything to change it: fields, priority, assignee, claim, close, comments, delete, and Respond / Dismiss for beads labeled `human` |
 | `jira` | Jira | The focused repo's Jira project, else the default every other space uses (your open issues until you choose one). ▶ makes an issue a bead and starts an agent on it |
-| `issues`, `reviews` | Issues, PRs/MRs | The repo's issues and pull or merge requests, from `gh` or `glab` |
+| `issues`, `reviews` | Issues, PRs/MRs | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it |
 | `create` | Dialog | New bead |
 | `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, and what to show for this repo or every space |
 | `needs` | Popup under NEEDS YOU | What's waiting on you: agents, `human` beads, and what happened since you last looked |

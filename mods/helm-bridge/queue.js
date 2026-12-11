@@ -201,15 +201,8 @@ export class Queue {
   // A bead that needs a person (research) gets a research agent in the current checkout:
   // nothing to build, so no worktree.
   engage(b, cx, { research = false } = {}) {
-    for (const s of spaces()) {
-      const tab = s.tabs.find((t) => t.named && t.name === b.id);
-      if (!tab) continue;
-      if (!s.active) run("space.select", { id: s.id });
-      run("tab.select", { id: tab.id });
-      this.select(b);
-      return;
-    }
-    const { cwd, on } = location();
+    if (this.goTo(b)) return;
+    const { cwd } = location();
     if (research) {
       this.select(b);
       run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task: researchTask(b) });
@@ -218,30 +211,47 @@ export class Queue {
     if (this.engaging) return;
     this.engaging = b.id;
     cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const task = `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.${await roleLine(b, cwd, on)}`;
-        if (layoutOptions().engage_in === "checkout") {
-          this.select(b);
-          run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
-          return;
-        }
-        const wt = await ensureWorktree({ cwd, on, branch: b.id });
-        setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
-        const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
-        if (space) {
-          run("space.select", { id: space.id });
-          run("tab.new", { space: space.id, name: b.id, folder: wt.path, argv: ["claude"], task });
-        } else {
-          run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task });
-        }
-      } catch (e) {
-        notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error" });
-      } finally {
-        this.engaging = null;
-        cx.notify();
+    cx.spawn(async (cx) => this.start(b, cx));
+  }
+
+  // Goes to the tab already working this bead, in any space. True when there is one.
+  goTo(b) {
+    for (const s of spaces()) {
+      const tab = s.tabs.find((t) => t.named && t.name === b.id);
+      if (!tab) continue;
+      if (!s.active) run("space.select", { id: s.id });
+      run("tab.select", { id: tab.id });
+      this.select(b);
+      return true;
+    }
+    return false;
+  }
+
+  // Starts the agent: worktree (or checkout), then a tab or a new space. Runs in a task.
+  async start(b, cx) {
+    const { cwd, on } = location();
+    try {
+      const task = `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.${await roleLine(b, cwd, on)}`;
+      if (layoutOptions().engage_in === "checkout") {
+        this.select(b);
+        run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
+        return;
       }
-    });
+      const wt = await ensureWorktree({ cwd, on, branch: b.id });
+      setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
+      const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
+      if (space) {
+        run("space.select", { id: space.id });
+        run("tab.new", { space: space.id, name: b.id, folder: wt.path, argv: ["claude"], task });
+      } else {
+        run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task });
+      }
+    } catch (e) {
+      notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error" });
+    } finally {
+      this.engaging = null;
+      cx.notify();
+    }
   }
 
   // Opens (or goes back to) the planning agent for an epic with no children: a Claude Code
@@ -453,12 +463,17 @@ export class Queue {
       const first = this.engageAt === undefined;
       this.engageAt = ask.at;
       // An old request left in shared state isn't replayed when the panel first draws.
-      // Research requests (the brief) open a tab in place; others (the Jira panel's ▶)
+      // Research requests (the brief) open a tab in place; others (the Jira and Issues ▶)
       // engage the bead like this queue's own ▶.
-      if (!first || Date.now() - ask.at < 5000) {
-        if (ask.research === true) cx.spawn(async () => this.engage(ask, null, { research: true }));
-        else if (ask.id) cx.spawn(async (cx) => this.engage(ask, cx));
-      }
+      // Acted on once this draw is over: opening tabs and redrawing don't belong inside it.
+      if (!first || Date.now() - ask.at < 5000) cx.spawn(async (cx) => {
+        await Promise.resolve();
+        if (ask.research === true) { this.engage(ask, null, { research: true }); return; }
+        if (!ask.id || this.goTo(ask) || this.engaging) return;
+        this.engaging = ask.id;
+        cx.notify();
+        await this.start(ask, cx);
+      });
     }
 
     const space = spaces().find((s) => s.active);
