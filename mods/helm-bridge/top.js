@@ -117,8 +117,8 @@ export class Top {
     const sep = () => div().w(1).h(22).bg(t.border).mx(6);
 
     // macOS draws its traffic lights over the bar's left end (layout "traffic_lights": [16, 22],
-    // three 12 px buttons about 20 px apart): start the wordmark past them.
-    const leftPad = w?.platform === "macos" ? LIGHTS_CLEAR : 14;
+    // three 12 px buttons about 20 px apart): start the wordmark past them. Fullscreen hides them.
+    const leftPad = w?.platform === "macos" && !w.fullscreen ? LIGHTS_CLEAR : 14;
     const travel = Math.max(600, this.width ?? 1800);
     return v_flex().id("helm-top-root").size_full().bg(t.chrome)
       .on_size_change((size, cx) => {
