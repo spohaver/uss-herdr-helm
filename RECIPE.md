@@ -229,10 +229,11 @@ an add box.
   after a failed list), rate limited, else the CLI's first line.
 - **GitHub or GitLab**: the strip reads the focused folder's
   `git remote get-url origin` (once per folder). A host containing "github"
-  is GitHub, "gitlab" (self-hosted too) is GitLab; it then selects
-  `issues-<host>` and `reviews-<host>` and labels the review tab PRS or MRS.
-  Other hosts or no remote use GitHub, or GitLab if GitHub's option is off;
-  with both off, Issues and Reviews are hidden.
+  is GitHub, "gitlab" (self-hosted too) is GitLab; the strip puts that host's
+  icon on ISSUES and the review tab and labels it PRS or MRS (the panels work
+  out the host themselves). Other hosts or no remote show GitHub, or GitLab if
+  GitHub's option is off; with both off, Issues and Reviews are hidden. When
+  the shown source disappears, the strip goes back to Beads.
 - **Stale beads**: a queue row (not a closed one) whose `updated_at` is at least
   "Stale after" days old (default 30) shows an amber clock and its age, `21D`,
   with the tooltip "No change in 21 days".
@@ -272,8 +273,8 @@ an add box.
   `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
   `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
   column of `helm-queue` + `helm-brief`; `jira`, `issues`, `reviews`,
-  `sessions`, `changes` blocks; `issues` and `reviews` are `helm-bridge`
-  views).
+  `sessions`, `changes` blocks; `jira`, `issues` and `reviews` are
+  `helm-bridge` views).
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
@@ -283,12 +284,15 @@ an add box.
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
-  (sources.js), `issues` and `reviews` (hosted.js), `create` (create.js, opened as a 560×600 dialog), `needs` (needs.js, the
-  Needs you list, a 400×420 popup), `sweep` (sweepview.js, a
-  720×620 dialog; its rules are in sweep.js, ported from fleet-sweep). common.js holds
-  fonts, Nerd Font glyphs, the `bd` runner, the location helper, origin parsing
-  and link opening; worktree.js makes worktrees; hosted.js is the `issues` and
-  `reviews` views.
+  (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
+  `create` (create.js, a 560×600 dialog), `needs` (needs.js, the Needs you
+  list, a 400×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
+  are in sweep.js, ported from fleet-sweep). common.js holds fonts, Nerd Font
+  glyphs, the `bd` runner, the location helper, origin parsing and link
+  opening; worktree.js makes worktrees; filter.js is the queue filter's logic;
+  jira.js is the Jira reader and settings; watcher.js and alerts.js are Needs
+  you's watcher. Each bundled mod has a README.md saying what it does for the
+  layout.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
   `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mod
   `helm-sessions` with `hideHeader`. It keeps its settings in
@@ -303,17 +307,21 @@ an add box.
   same `jira.json`.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
-  `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`), `exec`, `readTextFile`, `openOverlay`, `closeOverlay`,
+  `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`), `exec`,
+  `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira),
+  `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
   `tab.close`, `tab.rename`, `space.new`, `space.select`, `agent.focus`,
   `layout.select`, `window.*`).
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
-  close, reopen, delete), `git` (rev-parse, worktree list/add, show-ref, remote get-url, status, log, reflog,
+  close, reopen, delete, epic status, human respond/dismiss), `git` (rev-parse, worktree list/add, show-ref, remote get-url, status, log, reflog,
   merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
   `glab mr list` (sweep, PRs/MRs, the watcher), `gh issue list` and `glab issue
   list` (Issues), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
-  list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep), `sh`
-  (remote `$HOME`), `claude` (Engage).
+  list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
+  `sh` (remote `$HOME`), `test` (role skills), `printenv` (Jira's variables),
+  `xdg-open`/`open`/`explorer.exe` (links), `claude` (Engage, research,
+  planning, bead review).
 - **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
   `mods/helm-bridge/fonts/`.
 
@@ -324,7 +332,7 @@ an add box.
   Herdr into the shown layout's file: it wrapped the helm in a new row with
   four side panels.
 - A visible block (a stack child counts) whose mod is missing makes Herdr turn
-  off the switch that shows its column; that's why the trackers ship with the
+  off the switch that shows its column; that's why Sessions ships with the
   helm instead of depending on a separate install.
 - `line_height` takes a px string (`"19px"`); a bare number is a multiplier
   and pushed the readouts out of view.
@@ -341,8 +349,8 @@ an add box.
 - Nerd Fonts names Share Tech Mono "ShureTechMono".
 - Herdr started from the desktop menu gets only the desktop session's
   environment: `exec` doesn't load `~/.zshrc`, `~/.bashrc` or any shell rc.
-  Programs installed through a shell rc (nvm's `node`, a `gh` under
-  `~/.local`) may not be on that PATH; link them into a folder that is, e.g.
+  Programs installed through a shell rc (a `gh` or `glab` under your home,
+  anything from nvm) may not be on that PATH; link them into a folder that is, e.g.
   `~/.local/bin`. Credential variables exported in a shell rc never reach the
   panels, so Jira says Herdr can't see `JIRA_TOKEN`; export them in
   `~/.profile` and log out and back in (restarting Herdr isn't enough). `gh`'s
@@ -350,9 +358,11 @@ an add box.
   `herdr-app check` from a terminal hides both, since it inherits that
   terminal's environment.
 - Mission Control labels the local machine "This Mac" on every platform; the
-  included copies say "This computer".
+  included Sessions mod says "This computer".
 - Not yet built: reopening closed tabs, resuming agents after a restart,
-  sweeping Claude Code's own `.claude/worktrees/`.
+  sweeping Claude Code's own `.claude/worktrees/`, and a Jira setup form: until
+  then a connection comes over from Mission Control's settings or is added to
+  `integrations/jira.json` by hand.
 
 ## Done when
 

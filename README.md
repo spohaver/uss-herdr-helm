@@ -9,11 +9,12 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 
 ## What's on screen
 
-- **Top bar:** ready, in-flight and blocked bead counts; working agents and
-  Needs you: agents waiting on you, beads labeled `human`, and what happened
-  since you last looked (PRs/MRs merged and checks failed on bead branches,
-  beads closed by agents). Click it for the list; the space, its branch,
-  the date and a clock. A soft cyan comet sweeps along it while any agent works.
+- **Top bar:** the space and its branch; ready, in-flight and blocked bead
+  counts; working agents; **Needs you**: agents waiting on you, beads labeled
+  `human`, and what happened since you last looked (PRs/MRs merged and checks
+  failed on bead branches, beads closed by agents). Click Needs you for the
+  list; opening it clears what you've seen. Then the date and a clock. A soft
+  cyan comet sweeps along the bar while any agent works.
 - **Left:** your spaces (with branch and ahead/behind) and agents by status,
   from Herdr's own sidebar.
 - **Center:** the tab strip and terminals. A tab named after a bead id shows
@@ -32,7 +33,20 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   Rows untouched for a while show an amber clock with their age, like `21D`.
 - **Engage (▶):** starts Claude Code on a bead in a fresh git worktree on a
   branch named after it, in its own space, told to claim and close the bead.
-  If a tab for the bead is already open anywhere, it takes you there.
+  If a tab for the bead is already open anywhere, it takes you there. A bead
+  labeled `role:<name>` tells the agent to use the repo's `<name>` skill when
+  `.claude/skills/<name>/` exists.
+- **Needs a person:** beads labeled `human` wait under Needs you with no ▶.
+  The brief offers Respond (answer and close), Dismiss, and Agent to research
+  (an agent that lays out the options and recommends one, without deciding).
+- **Epics:** their own section with child progress. An epic whose children
+  are all closed gets a ✓ to close it; one with no children gets a ▶ that
+  opens a planning agent to propose its child beads.
+- **Filter:** the funnel narrows the queue (and the top bar's counts) by
+  search text, epic, label (grouped by `key:` prefix, like `milestone:` or
+  `role:`), type and priority.
+- **From Jira:** ▶ on a Jira issue makes it a bead (external ref
+  `jira-<KEY>`, reused next time) and engages it like any other.
 - **New bead (+):** title, type, priority, description and acceptance.
 - **Bead brief:** everything about the selected bead, and the controls to
   change it:
@@ -96,12 +110,26 @@ scripts/install.sh             # install or update (backs up what it replaces)
 scripts/install.sh --uninstall # remove (backs up first)
 ```
 
-Herdr started from the desktop menu doesn't read your shell's rc files. If
-`node` comes from nvm, link it into `~/.local/bin`; export the tracker panels'
-credential variables in `~/.profile`, then log out and back in. See **Watch
-out** in `RECIPE.md`.
+Herdr started from the desktop menu doesn't read your shell's rc files: export
+the Jira variables in `~/.profile`, then log out and back in, and link any
+program installed through a shell rc (like a `gh` or `glab` under your home) into a
+folder on the desktop session's PATH. See **Watch out** in `RECIPE.md`.
+
+Jira settings live in `~/.config/herdr-app/integrations/jira.json`. A Mission
+Control install's Jira connections are copied in the first time. There's no
+setup form yet, so a new connection is added to that file by hand (see
+`mods/helm-bridge/README.md`).
 
 Then `ctrl-shift-l` in Herdr, or `herdr-app do layout.switch --name uss-herdr-helm`.
+
+## Mods
+
+| Mod | What it is |
+|---|---|
+| [`helm-bridge`](mods/helm-bridge/README.md) | The helm's own mod: the top bar, tab strip, source strip, ready queue, bead brief, Jira, Issues and PRs/MRs, the Needs you list and the worktree sweep |
+| [`helm-sessions`](mods/helm-sessions/README.md) | Mission Control's Sessions panel, included: previous agent sessions to resume |
+
+The left column, panes, Changes and menus are Herdr's own built-in parts.
 
 ## Developing
 

@@ -16,6 +16,7 @@ panel shows, how it behaves, what it's built from, the traps already hit
 | `themes/uss-herdr-helm.json` | Terminal and chrome colors |
 | `mods/helm-bridge/` | The helm's own mod. One mod, views picked by `props.view`: `top.js`, `tabs.js`, `queue.js`, `brief.js`, `sources.js`, `create.js`, `sweepview.js`, `hosted.js` (Issues and PRs/MRs from `gh`/`glab`), `jiraview.js` (Jira), `needs.js` (the Needs you list); `jira.js` is the Jira reader and settings; `filter.js` is the queue filter's logic, `watcher.js` polls the focused repo for Needs you alerts and `alerts.js` decides what counts. `common.js` holds fonts, glyphs, the `bd` runner, the location helper and origin parsing; `worktree.js` makes worktrees; `sweep.js` holds the worktree sweep rules |
 | `mods/helm-sessions/` | Mission Control's Sessions mod, copied in (see below) |
+| `mods/*/README.md` | What each mod is and does for the layout: keep it in step with the mod |
 | `scripts/install.sh` | Installs into a Herdr app home, backing up whatever it replaces |
 | `scripts/sync-from-herdr.sh` | Copies the live files from the app home back into the repo |
 | `preview.png` | The herdr.dev gallery screenshot |
@@ -47,7 +48,8 @@ have actually looked at. `herdr-app --skill` explains driving the window.
   every change in `NOTICE.md`.
 - **`"place": "none"`** in every bundled mod's `mod.json`. Anything else makes
   Herdr insert the mod into the shown layout's file.
-- **Keep the docs in step.** A change in behavior updates `RECIPE.md`; a new
+- **Keep the docs in step.** A change in behavior updates `RECIPE.md` (and
+  the mod's own `README.md` when it changes what the mod does or needs); a new
   or changed setting updates the Settings table in `README.md`; a new file or
   mod updates `scripts/install.sh` and `scripts/sync-from-herdr.sh`.
 - **`bd` decides the database.** The helm runs `bd` in the repo's folder and
