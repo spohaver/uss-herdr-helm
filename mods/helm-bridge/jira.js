@@ -254,12 +254,24 @@ export async function probe(c) {
   }
 }
 
-// The site's projects the account can see, most recently active first.
+// The site's projects the account can see (or those matching a name or key), most recently
+// active first: { list, more }. Jira pages the answer (100 at most), so every page is read
+// until the last, up to MAX_PROJECTS; `more` is true when the site has more than that, so
+// the caller searches by text instead of trusting the list to hold what's wanted.
+const MAX_PROJECTS = 5000;
 export async function projects(c, query = "") {
-  const list = isTwg(c)
-    ? (await twg(c, ["jira", "space", "query", ...(query ? ["--query", query] : [])])).data?.projects
-    : (await get(c, "/rest/api/3/project/search", { maxResults: 100, orderBy: "-lastIssueUpdatedTime", query: query || undefined })).values;
-  return (list ?? []).map((p) => ({ key: p.key, name: p.name }));
+  const out = [];
+  let more = false;
+  for (;;) {
+    const r = isTwg(c)
+      ? (await twg(c, ["jira", "space", "query", "--sort-by", "-lastIssueUpdatedTime", "--limit", String(PAGE), "--start-at", String(out.length), ...(query ? ["--query", query] : [])])).data
+      : await get(c, "/rest/api/3/project/search", { maxResults: PAGE, startAt: out.length, orderBy: "-lastIssueUpdatedTime", query: query || undefined });
+    const page = (isTwg(c) ? r?.projects : r?.values) ?? [];
+    out.push(...page.map((p) => ({ key: p.key, name: p.name })));
+    if (r?.isLast !== false || !page.length) break;
+    if (out.length >= MAX_PROJECTS) { more = true; break; }
+  }
+  return { list: out, more };
 }
 
 async function authHeader(c) {

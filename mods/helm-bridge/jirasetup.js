@@ -24,6 +24,9 @@ export class JiraSetup {
     this.vars = { email: null, token: null };  // true / false / null (unknown or not a name)
     this.check = null;     // { state: "checking" | "ok" | "error", who?, cloudId?, message?, detail? }
     this.list = null;      // the site's projects once checked
+    this.more = false;     // the site has more projects than were read: Find asks Jira
+    this.found = null;     // { text, list }: Jira's answer to Find, when `more`
+    this.finding = 0;      // counts Find searches, so a late answer to old text is dropped
     this.project = null;   // picked key, or MY_WORK
     this.every = false;    // true: the default for every space without its own; false: this repo
     this.advanced = false;
@@ -43,7 +46,8 @@ export class JiraSetup {
     this.cloud = InputState.new({ placeholder: "Found when needed" });
     const changed = (what) => (_e, cx) => {
       if (what === "vars") this.checkVars(cx);
-      if (what !== "find" && what !== "jql") { this.check = null; this.list = null; }
+      if (what !== "find" && what !== "jql") { this.check = null; this.list = null; this.more = false; this.found = null; }
+      if (what === "find") this.search(cx);
       cx.notify();
     };
     this.site.on("change", changed("site"));
@@ -88,7 +92,7 @@ export class JiraSetup {
 
   // Another way to sign in: what was checked no longer applies.
   setMode(mode, cx) {
-    this.mode = mode; this.check = null; this.list = null;
+    this.mode = mode; this.check = null; this.list = null; this.more = false; this.found = null;
     if (mode === "api") this.checkVars(cx);
     cx.notify();
   }
@@ -120,21 +124,39 @@ export class JiraSetup {
     const c = this.connection();
     if (!c) { this.check = { state: "error", message: "That doesn't look like a Jira site." }; cx.notify(); return; }
     const sent = JSON.stringify(c);
-    this.check = { state: "checking" }; this.list = null; cx.notify();
+    this.check = { state: "checking" }; this.list = null; this.more = false; this.found = null; cx.notify();
     cx.spawn(async (cx) => {
       let result;
       try {
         const signed = await probe(c);
         const withId = signed.cloudId ? { ...c, cloudId: signed.cloudId } : c;
-        const list = await projects(withId);
-        result = { state: "ok", who: signed.who, cloudId: signed.cloudId, list };
+        const { list, more } = await projects(withId);
+        result = { state: "ok", who: signed.who, cloudId: signed.cloudId, list, more };
       } catch (e) {
         result = { state: "error", message: e?.message ?? String(e), detail: e?.detail, vars: e?.vars };
       }
       if (JSON.stringify(this.connection()) !== sent) return; // edited meanwhile
       this.check = result;
       this.list = result.list ?? null;
+      this.more = Boolean(result.more);
       if (result.cloudId && !this.cloud.value().trim()) this.cloud.set_value(result.cloudId);
+      cx.notify();
+    });
+  }
+
+  // On a site with more projects than the list holds, Find asks Jira for matches to the text
+  // (after a short pause for typing), so a project outside the list is still found.
+  search(cx) {
+    const text = this.find.value().trim(), c = this.connection(), n = ++this.finding;
+    if (!this.more || !text || !c || this.check?.state !== "ok") { this.found = null; return; }
+    if (this.check.cloudId) c.cloudId = this.check.cloudId;
+    cx.spawn(async (cx) => {
+      await new Promise((r) => setTimeout(r, 300));
+      if (n !== this.finding) return;
+      let list = null;
+      try { list = (await projects(c, text)).list; } catch { /* the list on hand stays */ }
+      if (n !== this.finding) return;
+      this.found = list ? { text, list } : null;
       cx.notify();
     });
   }
@@ -221,7 +243,10 @@ export class JiraSetup {
     const ck = this.check;
     const find = this.find.value().trim().toLowerCase();
     const mine = { key: MY_WORK, name: "Issues assigned to you, in any project" };
-    const list = (this.list ? [mine, ...this.list] : []).filter((x) => !find || x.key.toLowerCase().includes(find) || x.name.toLowerCase().includes(find));
+    const match = (x) => !find || x.key.toLowerCase().includes(find) || x.name.toLowerCase().includes(find);
+    // Jira's answer to the text, once it has come; the list read so far meanwhile.
+    const asked = this.found && this.found.text.toLowerCase() === find ? this.found.list : null;
+    const list = this.list ? [mine, ...(asked ?? this.list)].filter(match) : [];
     const jql = this.jql.value().trim();
     const ready = ck?.state === "ok" && (this.project || jql);
 
@@ -251,6 +276,8 @@ export class JiraSetup {
         }))
         .when(!list.length, (el) => el.child(div().p(9).text_size(11.5).text_color(t.dim)
           .child(this.list ? "No project matches." : "Projects appear after the check."))))
+      .when(Boolean(this.list) && !find, (el) => el.child(div().text_size(10.5).text_color(t.dim)
+        .child(`${this.list.length}${this.more ? "+" : ""} projects${this.more ? "; type to search the rest" : ""}`)))
       .child(this.field(t, this.jql, true));
 
     const advanced = v_flex().gap(6)

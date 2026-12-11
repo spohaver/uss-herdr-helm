@@ -325,7 +325,10 @@ an add box.
   and else the site); on a 401 it reads the site's cloud ID from `/_edge/tenant_info`
   and retries through the gateway, keeping the cloud ID only when that's what
   worked (scoped tokens); 4 the site's projects (`/rest/api/3/project/search`,
-  most recently active first) with a find box, MY WORK (issues assigned to
+  most recently active first; Jira pages it 100 at a time, so every page is
+  read, up to 5000, and a line under the list counts them) with a find box
+  (on a site with more than 5000, the count reads `5000+` and Find also asks
+  Jira for matches to the text, so a project past the list is still found), MY WORK (issues assigned to
   you, any project) first, or a JQL query instead; above them THIS REPO or
   EVERY SPACE. This repo writes a binding; Every space writes
   `preferences.jiraDefault` and drops this repo's own binding so it follows
@@ -682,6 +685,9 @@ an add box.
   defaulted variables and a project pick with no other field touched; a
   variable Herdr can't see is named beside its field and in the check; a
   scoped token works without typing a cloud ID.
+- Jira setup's project list holds every project on a site with more than 100
+  (its count line says how many), and Find reaches one that was past the first
+  page; "No project matches." appears only when none does.
 - Jira shows a bound repo's project ("· this repo") and, in an unbound
   folder, the default ("My work · default" until one is chosen), with no setup
   dialog; Every space with a project shows that project in unbound folders
