@@ -453,8 +453,12 @@ export class Queue {
       const first = this.engageAt === undefined;
       this.engageAt = ask.at;
       // An old request left in shared state isn't replayed when the panel first draws.
-      // Only research requests come this way; they open a tab in place and need no cx.
-      if (ask.research === true && (!first || Date.now() - ask.at < 5000)) cx.spawn(async () => this.engage(ask, null, { research: true }));
+      // Research requests (the brief) open a tab in place; others (the Jira panel's ▶)
+      // engage the bead like this queue's own ▶.
+      if (!first || Date.now() - ask.at < 5000) {
+        if (ask.research === true) cx.spawn(async () => this.engage(ask, null, { research: true }));
+        else if (ask.id) cx.spawn(async (cx) => this.engage(ask, cx));
+      }
     }
 
     const space = spaces().find((s) => s.active);

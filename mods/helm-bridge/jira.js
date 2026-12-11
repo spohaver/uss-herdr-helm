@@ -1,0 +1,264 @@
+import { exec, appHome, readTextFile, writeTextFile } from "herdr";
+
+// Jira Cloud for the helm: settings, which project a folder shows, and a small reader
+// (JQL search, plus the Agile API's boards, columns and active sprint for the top bar).
+// HTTP goes through Herdr's own fetch, so there's no helper program to find on PATH.
+// The email and API token come from environment variables the settings name; their
+// values are read when a request is made and never stored or shown.
+//
+// Settings: <appHome>/integrations/jira.json, the format Mission Control's Jira mod used
+// (and the helm migrated into this file):
+//   { v: 1, revision, connections: { <id>: { id, kind: "api", site, auth: { kind:
+//     "basic" | "bearer", usernameEnv?, tokenEnv }, cloudId? } },
+//     bindings: { '[machine,root]': { machine, repoRoot, jira: { connectionId, project?, jql? } } },
+//     preferences, usageSources }
+
+const GATEWAY = "https://api.atlassian.com";
+export const MY_WORK_JQL = "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC";
+const FIELDS = "summary,status,priority,updated,issuetype,assignee";
+export const PAGE = 50;
+export const MAX_ISSUES = 200;
+
+export const settingsPath = () => `${appHome().replace(/\/+$/, "")}/integrations/jira.json`;
+const empty = () => ({ v: 1, revision: 0, connections: {}, bindings: {}, preferences: {}, usageSources: {} });
+
+export async function readSettings() {
+  let raw = await readTextFile(settingsPath());
+  if (raw === null) {
+    await migrate();
+    raw = await readTextFile(settingsPath());
+  }
+  if (raw === null) return { value: empty(), raw: null };
+  const value = JSON.parse(raw);
+  if (value?.v !== 1) throw new JiraError("settings", "Jira settings are in a format this helm doesn't know.");
+  return { value: { ...empty(), ...value }, raw };
+}
+
+// Jira's settings used to be in Mission Control's shared mission-control/config.json.
+// When jira.json is missing, copy its Jira connections and bindings over once; the old
+// file is never changed. Nothing to copy, or a file that doesn't parse: start empty.
+const JIRA_KINDS = ["api", "cli", "mcp-stdio", "mcp-http"];
+async function migrate() {
+  try {
+    const old = JSON.parse(await readTextFile(`${appHome().replace(/\/+$/, "")}/mission-control/config.json`) ?? "null");
+    if (old?.v !== 1) return;
+    const next = empty();
+    for (const [key, b] of Object.entries(old.bindings ?? {})) {
+      if (!b?.jira || !old.connections?.[b.jira.connectionId]) continue;
+      const { github, gitlab, ...kept } = b;
+      next.bindings[key] = kept;
+      next.connections[b.jira.connectionId] = old.connections[b.jira.connectionId];
+    }
+    for (const [id, c] of Object.entries(old.connections ?? {})) if (JIRA_KINDS.includes(c?.kind)) next.connections[id] = c;
+    if (!Object.keys(next.connections).length) return;
+    await exec("mkdir", ["-p", "-m", "700", settingsPath().replace(/\/[^/]+$/, "")], { timeout: 5000 });
+    await writeTextFile(settingsPath(), JSON.stringify(next, null, 2) + "\n", null);
+  } catch { /* nothing usable to copy */ }
+}
+
+// Applies edit(settings) and writes it back, retrying if the file changed meanwhile.
+export async function updateSettings(edit) {
+  for (let i = 0; i < 4; i++) {
+    const { value, raw } = await readSettings();
+    edit(value);
+    value.revision = (value.revision ?? 0) + 1;
+    const dir = settingsPath().replace(/\/[^/]+$/, "");
+    await exec("mkdir", ["-p", "-m", "700", dir], { timeout: 5000 });
+    try { await writeTextFile(settingsPath(), JSON.stringify(value, null, 2) + "\n", raw); return value; }
+    catch { /* changed under us: read again */ }
+  }
+  throw new JiraError("settings", "Jira settings kept changing; try again.");
+}
+
+export class JiraError extends Error {
+  constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
+}
+
+// --- which project a folder shows ------------------------------------------------
+
+const bindingKey = (machine, root) => JSON.stringify([machine ?? null, root]);
+
+// The folders a binding could be keyed by: the checkout's top, the main repo's top (so
+// a bead's worktree shows its repo's project), and the folder itself (plain folders).
+export async function rootsOf({ cwd, on }) {
+  const roots = [];
+  const git = async (args) => {
+    const r = await exec("git", args, { cwd, on, timeout: 5000 }).catch(() => null);
+    return r?.code === 0 ? r.stdout.trim() : null;
+  };
+  const top = await git(["rev-parse", "--show-toplevel"]);
+  if (top) roots.push(top);
+  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  if (common?.endsWith("/.git")) roots.push(common.slice(0, -5));
+  roots.push(cwd.replace(/\/+$/, "") || "/");
+  return [...new Set(roots)];
+}
+
+// { connection, binding, source: "repo" | "default", jql, label } or { none: reason }.
+// A repo's own binding wins; otherwise the only connection (or the one marked default)
+// shows "my work".
+export function resolve(settings, { on }, roots) {
+  const connections = Object.values(settings.connections ?? {}).filter((c) => c?.kind === "api" && c.site);
+  for (const root of roots) {
+    const b = settings.bindings?.[bindingKey(on, root)];
+    const c = b?.jira && settings.connections?.[b.jira.connectionId];
+    if (c?.kind === "api") {
+      const jql = b.jira.jql?.trim() || projectJql(b.jira.project);
+      return { connection: c, binding: b, source: "repo", jql, label: b.jira.project || "JQL", root };
+    }
+  }
+  if (!connections.length) return { none: "noconnection" };
+  const marked = settings.preferences?.jiraDefault?.connectionId;
+  const c = connections.find((x) => x.id === marked) ?? (connections.length === 1 ? connections[0] : null);
+  if (!c) return { none: "ambiguous" };
+  const jql = settings.preferences?.jiraDefault?.jql?.trim() || MY_WORK_JQL;
+  return { connection: c, binding: null, source: "default", jql, label: "My work" };
+}
+
+export const projectJql = (key) => `project = "${String(key).replace(/["\\]/g, "\\$&")}" ORDER BY updated DESC`;
+
+// --- requests --------------------------------------------------------------------
+
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+export function base64(text) {
+  const bytes = [];
+  for (const ch of String(text)) {
+    const n = ch.codePointAt(0);
+    if (n < 0x80) bytes.push(n);
+    else if (n < 0x800) bytes.push(0xc0 | (n >> 6), 0x80 | (n & 63));
+    else if (n < 0x10000) bytes.push(0xe0 | (n >> 12), 0x80 | ((n >> 6) & 63), 0x80 | (n & 63));
+    else bytes.push(0xf0 | (n >> 18), 0x80 | ((n >> 12) & 63), 0x80 | ((n >> 6) & 63), 0x80 | (n & 63));
+  }
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const [a, b = 0, c = 0] = bytes.slice(i, i + 3), n = (a << 16) | (b << 8) | c;
+    out += B64[(n >> 18) & 63] + B64[(n >> 12) & 63] + (i + 1 < bytes.length ? B64[(n >> 6) & 63] : "=") + (i + 2 < bytes.length ? B64[n & 63] : "=");
+  }
+  return out;
+}
+
+// A variable from Herdr's environment (exec sees the same one the old helper did). null
+// when unset or empty.
+async function envVar(name) {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name ?? "")) return null;
+  const r = await exec("printenv", [name], { timeout: 5000 }).catch(() => null);
+  const v = r?.code === 0 ? r.stdout.replace(/\r?\n$/, "") : "";
+  return v ? v : null;
+}
+
+// Which of the connection's variables Herdr can't see (names only).
+export async function missingVars(c) {
+  const names = [c.auth?.kind === "bearer" ? null : c.auth?.usernameEnv, c.auth?.tokenEnv].filter(Boolean);
+  const out = [];
+  for (const n of names) if (!(await envVar(n))) out.push(n);
+  return out;
+}
+
+async function authHeader(c) {
+  const a = c.auth ?? {};
+  const token = await envVar(a.tokenEnv);
+  const user = a.kind === "bearer" ? "" : await envVar(a.usernameEnv);
+  const missing = [a.kind !== "bearer" && !user ? a.usernameEnv : null, !token ? a.tokenEnv : null].filter(Boolean);
+  if (missing.length) throw new JiraError("novars", `Herdr can't see ${missing.join(" or ")}.`, { vars: missing });
+  return a.kind === "bearer" ? `Bearer ${token}` : `Basic ${base64(`${user}:${token}`)}`;
+}
+
+const site = (c) => String(c.site).replace(/\/+$/, "");
+// Scoped tokens only work through Atlassian's gateway, addressed by the site's cloud ID.
+const base = (c) => (c.cloudId ? `${GATEWAY}/ex/jira/${c.cloudId.toLowerCase()}` : site(c));
+
+export async function get(c, path, params = {}) {
+  const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+  const url = `${base(c)}${path}${qs ? `?${qs}` : ""}`;
+  const headers = { Authorization: await authHeader(c), Accept: "application/json" };
+  let r;
+  try { r = await fetch(url, { headers }); }
+  catch (e) { throw new JiraError("network", `Couldn't reach ${site(c)}.`, { detail: String(e?.message ?? e) }); }
+  if (r.status === 401) throw new JiraError("auth", "Jira didn't accept the email and token.");
+  if (r.status === 403) throw new JiraError("forbidden", "This account can't see that in Jira.");
+  if (r.status === 404) throw new JiraError("notfound", "Jira couldn't find that.");
+  if (r.status === 429) throw new JiraError("ratelimit", "Jira is limiting requests; it refreshes again on its own.");
+  if (!r.ok) {
+    const body = await r.text().catch(() => "");
+    let detail = "";
+    try { const j = JSON.parse(body); detail = [...(j.errorMessages ?? []), ...Object.values(j.errors ?? {})].join(" "); } catch {}
+    throw new JiraError(r.status === 400 ? "query" : "http", r.status === 400 ? "Jira couldn't run the query." : `Jira answered ${r.status}.`, { detail });
+  }
+  return r.json();
+}
+
+// One shape per issue for the panel.
+const GROUP = { new: "todo", indeterminate: "progress", done: "done" };
+export function normalize(c, x) {
+  const f = x.fields ?? {};
+  return {
+    key: x.key, id: x.id, title: f.summary ?? "", url: `${site(c)}/browse/${x.key}`,
+    status: f.status?.name ?? "", group: GROUP[f.status?.statusCategory?.key] ?? "todo",
+    priority: f.priority?.name ?? null, type: f.issuetype?.name ?? null,
+    assignee: f.assignee?.displayName ?? null, updated: Date.parse(f.updated ?? "") || 0,
+  };
+}
+
+// Up to MAX_ISSUES issues for a JQL query, newest pages first: { issues, more }.
+export async function search(c, jql) {
+  const issues = [];
+  let token = null;
+  for (let page = 0; page < MAX_ISSUES / PAGE; page++) {
+    const r = await get(c, "/rest/api/3/search/jql", { jql, maxResults: PAGE, fields: FIELDS, nextPageToken: token });
+    for (const x of r.issues ?? []) issues.push(normalize(c, x));
+    token = r.nextPageToken ?? null;
+    if (!token || r.isLast === true) return { issues, more: false };
+  }
+  return { issues, more: true };
+}
+
+// The issue's description as plain text (Atlassian Document Format), for a bead.
+export async function description(c, key) {
+  const r = await get(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: "description" });
+  const parts = [];
+  const walk = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (n.type === "text" && typeof n.text === "string") parts.push(n.text);
+    if (n.type === "hardBreak") parts.push("\n");
+    for (const k of n.content ?? []) walk(k);
+    if (["paragraph", "heading", "listItem", "codeBlock", "blockquote"].includes(n.type)) parts.push("\n");
+  };
+  walk(r.fields?.description);
+  return parts.join("").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// --- Agile API (boards, columns, active sprint) ----------------------------------
+
+// The project's boards, scrum first.
+export async function boards(c, project) {
+  const r = await get(c, "/rest/agile/1.0/board", { projectKeyOrId: project, maxResults: 50 });
+  return (r.values ?? []).sort((a, b) => (a.type === "scrum" ? 0 : 1) - (b.type === "scrum" ? 0 : 1));
+}
+
+// A board's columns: [{ name, statuses: [status id] }].
+export async function columns(c, boardId) {
+  const r = await get(c, `/rest/agile/1.0/board/${boardId}/configuration`);
+  return (r.columnConfig?.columns ?? []).map((col) => ({ name: col.name, statuses: (col.statuses ?? []).map((s) => String(s.id)) }));
+}
+
+// The board's active sprint, or null (kanban boards have none).
+export async function activeSprint(c, boardId) {
+  try {
+    const r = await get(c, `/rest/agile/1.0/board/${boardId}/sprint`, { state: "active" });
+    return r.values?.[0] ?? null;
+  } catch (e) {
+    if (e.code === "query" || e.code === "notfound") return null;
+    throw e;
+  }
+}
+
+// A sprint's issues (optionally narrowed by JQL), with their status ids.
+export async function sprintIssues(c, sprintId, jql) {
+  const r = await get(c, `/rest/agile/1.0/sprint/${sprintId}/issue`, { jql, fields: "summary,status,assignee", maxResults: 100 });
+  return (r.issues ?? []).map((x) => ({ key: x.key, title: x.fields?.summary ?? "", statusId: String(x.fields?.status?.id ?? ""), status: x.fields?.status?.name ?? "" }));
+}
+
+// Bead fields for a Jira issue.
+export const beadType = (type) => (/bug/i.test(type ?? "") ? "bug" : /story|feature/i.test(type ?? "") ? "feature" : "task");
+export const beadPriority = (p) => ({ highest: 0, high: 1, medium: 2, low: 3, lowest: 4 })[String(p ?? "").toLowerCase()] ?? 2;

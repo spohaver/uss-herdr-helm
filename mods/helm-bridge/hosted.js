@@ -18,7 +18,7 @@ const KINDS = {
   reviews: { title: { github: "Pull requests", gitlab: "Merge requests" }, filters: ["open", "merged", "closed"] },
 };
 
-function find(node, id) {
+export function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
     const found = find(child, id);

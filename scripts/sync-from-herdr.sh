@@ -10,7 +10,7 @@ HOME_APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 for f in layouts/uss-herdr-helm.json layouts/uss-herdr-helm.svg themes/uss-herdr-helm.json; do
   cp "$HOME_APP/$f" "$REPO/$f"
 done
-for m in helm-bridge helm-jira helm-sessions; do
+for m in helm-bridge helm-sessions; do
   rsync -a --delete --exclude '*.d.ts' --exclude jsconfig.json "$HOME_APP/mods/$m/" "$REPO/mods/$m/"
 done
 

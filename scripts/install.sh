@@ -26,11 +26,11 @@ fi
 
 # What this package owns inside the app home.
 FILES=(layouts/uss-herdr-helm.json layouts/uss-herdr-helm.svg themes/uss-herdr-helm.json)
-# helm-jira and helm-sessions are Mission Control's tracker mods (see NOTICE.md).
-MODS=(helm-bridge helm-jira helm-sessions)
+# helm-sessions is Mission Control's Sessions mod (see NOTICE.md).
+MODS=(helm-bridge helm-sessions)
 # Mods earlier versions shipped and this one doesn't: removed on install (backed up first).
-# GitHub and GitLab are helm-bridge's own gh/glab views now.
-RETIRED=(helm-github helm-gitlab)
+# GitHub, GitLab and Jira are helm-bridge's own views now.
+RETIRED=(helm-github helm-gitlab helm-jira)
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$HOME_APP/backup-uss-herdr-helm-$STAMP"

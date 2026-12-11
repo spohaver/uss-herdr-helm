@@ -21,8 +21,9 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 - **Right:** a work column you switch with the strip on top: Beads (the ready
   queue over the bead brief), Jira, Issues, PRs or MRs, previous Sessions and
   Changes. Issues and PRs/MRs follow the repo's origin: GitHub's panels in a
-  GitHub repo, GitLab's (self-hosted too) in a GitLab repo. The tracker panels
-  are Mission Control's, included with the helm (see `NOTICE.md`).
+  GitHub repo, GitLab's (self-hosted too) in a GitLab repo. Jira shows the
+  repo's project, or your open issues anywhere else; ▶ on an issue makes it a
+  bead and starts an agent on it.
 
 ## Working with beads
 
@@ -82,7 +83,8 @@ All in Settings › Look while the helm is shown.
 |---|---|
 | [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
 | [Claude Code](https://claude.com/claude-code) | Engage and Bead review |
-| `node` 22+ on the desktop session's PATH, `python3` | The Jira and Sessions panels' helpers |
+| `python3` | The Sessions panel's helper |
+| A Jira Cloud site, with your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
 | `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
 
@@ -125,7 +127,7 @@ Run `herdr-app check ~/.config/herdr-app/mods/helm-bridge` after every change.
 ## License
 
 MIT, see `LICENSE`. Third-party code and fonts, with their licenses, are
-listed in `NOTICE.md`: the Jira and Sessions panels (`mods/helm-jira`,
-`helm-sessions`) are Mission Control's mods (MIT), the
+listed in `NOTICE.md`: the Sessions panel (`mods/helm-sessions`) is
+Mission Control's mod (MIT), the
 worktree sweep is ported from Coordinator's fleet-sweep (MIT), and the fonts
 are under the SIL Open Font License.

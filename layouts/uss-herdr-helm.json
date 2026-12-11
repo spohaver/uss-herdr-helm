@@ -448,10 +448,9 @@
                   "id": "jira",
                   "type": "block",
                   "content": {
-                    "mod": "helm-jira",
+                    "mod": "helm-bridge",
                     "props": {
-                      "view": "panel",
-                      "hideHeader": true
+                      "view": "jira"
                     }
                   }
                 },

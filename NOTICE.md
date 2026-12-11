@@ -1,45 +1,41 @@
 # Third-party code
 
-## Mission Control's tracker mods
+## Mission Control's Sessions mod
 
-`mods/helm-jira` and `mods/helm-sessions` are Mission Control's
-`mission-control-jira` and `mission-control-sessions` mods, by the Mission
-Control contributors (Ciprian Spiridon's project). Earlier versions also
-included `mission-control-github` and `mission-control-gitlab` as
-`helm-github` and `helm-gitlab`; the helm's own Issues and PRs/MRs views
-(`mods/helm-bridge/hosted.js`, written for the helm, using the `gh` and `glab`
-CLIs) replaced them, and `scripts/install.sh` removes them.
+`mods/helm-sessions` is Mission Control's `mission-control-sessions` mod, by
+the Mission Control contributors (Ciprian Spiridon's project). Earlier
+versions also included `mission-control-jira`, `mission-control-github` and
+`mission-control-gitlab` as `helm-jira`, `helm-github` and `helm-gitlab`.
+The helm's own views replaced them: Jira (`mods/helm-bridge/jira.js` and
+`jiraview.js`, written for the helm; it reads the `jira.json` settings in the
+format Mission Control's Jira mod used) and Issues and PRs/MRs
+(`mods/helm-bridge/hosted.js`, using the `gh` and `glab` CLIs).
+`scripts/install.sh` removes the old copies.
 
 - Project: https://github.com/CiprianSpiridon/herdr-mission-control
-- Original code, at the commit they were copied from:
+- Original code, at the commit it was copied from:
   https://github.com/CiprianSpiridon/herdr-mission-control/tree/594284673251bf085d2395b301868147de6e7ca3/mission-control/mods
 
 Changed for the helm, and nothing else:
 
-- Renamed `mission-control-<name>` to `helm-<name>`: the folder, the mod's
+- Renamed `mission-control-sessions` to `helm-sessions`: the folder, the mod's
   name in its code (its shared-state keys, dialogs, icons) and the path to its
   helper script, so it can't collide with a Mission Control install.
 - The local machine is called "This computer" instead of "This Mac".
-- `helm-jira` only: a space whose terminals aren't in a Git repository
-  (e.g. `~/mystuff`) binds Jira to the terminal's folder, so its setup asks
-  only for the Jira connection. Starting an agent from such an issue still
-  needs a Git repository and says so.
-- Settings: each mod reads and writes its own file,
-  `integrations/jira.json` or `integrations/sessions.json` in Herdr's app home
-  (folder created with mode 0700), instead of Mission Control's shared
-  `mission-control/config.json`. A missing file is filled once from that mod's
-  part of the old file, which is left unchanged (`configPath`,
+- Settings: it reads and writes its own file, `integrations/sessions.json` in
+  Herdr's app home (folder created with mode 0700), instead of Mission
+  Control's shared `mission-control/config.json`. A missing file is filled once
+  from its part of the old file, which is left unchanged (`configPath`,
   `createConfigIO`, `readConfig`, and the new `settingsPart` and
-  `migrateConfig`). `helm-jira`'s launcher reads the usage sources from
-  `integrations/sessions.json`. Three error messages say "Helm settings"
-  instead of "Mission Control settings".
-- `mod.json`: title "Helm · <name>", and `"place": "none"` instead of
+  `migrateConfig`). Two error messages say "Helm settings" instead of "Mission
+  Control settings".
+- `mod.json`: title "Helm · Sessions", and `"place": "none"` instead of
   `"right"` so Herdr doesn't add it to the shown layout on its own.
-- A comment at the top of each `main.js` saying where it came from.
+- A comment at the top of `main.js` saying where it came from.
 
-Their artwork notices are in each mod's own `NOTICE.md`. Their running state
-(launch journal, tab names, session bindings) is still kept in Mission
-Control's `mission-control/` folder; only the settings moved.
+Its artwork notices are in its own `NOTICE.md`. Its running state (launch
+journal, names, session bindings) is still kept in Mission Control's
+`mission-control/` folder; only the settings moved.
 
 ```
 MIT License

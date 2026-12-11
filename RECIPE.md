@@ -49,13 +49,16 @@ Propo. Body text in the brief uses Geist.
      hollow accent, merged green, closed dim), `#n` (`!n` for MRs), title, a
      DRAFT / APPROVED / READY / CHANGES / CONFLICTS tag; under it `@author ·
      age`, the branch for reviews, and up to three label chips (`+n` more).
-   - Jira (`helm-jira` `panel`), Sessions (`helm-sessions`). These two are
-     Mission Control's mods, included and renamed (see NOTICE.md); both hide
-     their headers. Changes: Herdr's `changes`, bare.
-   - Jira doesn't need Git: in a space whose terminals aren't in a Git repo
-     (e.g. `~/mystuff`) it binds to the terminal's folder, so its setup asks
-     only for the Jira connection and project. Starting an agent from such an
-     issue still needs Git.
+   - **Jira**: `helm-bridge` view `jira`. Header: the Jira icon, JIRA, what
+     it shows (`TECHOPS · this repo`, or `My work · all projects`, mono dim),
+     the count (`+` past 200) and refresh; a search box (keys and titles);
+     chips ALL, TO DO, IN PROGRESS, DONE with counts (Jira's status
+     categories); the loading hairline. A row: status dot (to do hollow accent,
+     in progress working blue, done green), the key in accent, the summary, and
+     a ▶ (not on done issues or epics); under it the status in its color, then
+     `type · priority · assignee · age`.
+   - Sessions (`helm-sessions`), Mission Control's mod, included and renamed
+     (see NOTICE.md), header hidden. Changes: Herdr's `changes`, bare.
 
 **Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a
 funnel (accent while a filter is set or its panel is open), a `+` (new bead)
@@ -187,6 +190,28 @@ an add box.
   edited. Every write refreshes the queue (shared `helm.refresh`).
 - The source strip runs `layout.select {stack: "helm-work"}`; sources whose
   option is off are hidden.
+- **Jira** (jira.js reads, jiraview.js draws) is Jira Cloud through Herdr's
+  own `fetch`: no helper program. Settings are `<app home>/integrations/jira.json`
+  (connections: site, `auth: {kind: basic | bearer, usernameEnv, tokenEnv}`,
+  optional `cloudId`; bindings keyed by `[machine, folder]` with a `project`
+  or `jql`). The email and token are read from those environment variables
+  (`printenv`, through `exec`) for each request and never stored or shown.
+  What a folder shows: a binding on its checkout's top, its main repo's top
+  (so a bead's worktree shows its repo's project) or the folder itself (plain
+  folders); else the only connection, or `preferences.jiraDefault`, with
+  `assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC`.
+  Search is `/rest/api/3/search/jql` (50 a page, up to 200), on folder change,
+  refresh, and every 2 min while the panel is shown and the window visible.
+  With a `cloudId` requests go through `api.atlassian.com/ex/jira/<id>`
+  (scoped tokens). Errors name what to fix: a variable Herdr can't see (with
+  the `~/.profile` note), credentials refused, a query Jira couldn't run.
+  Clicking a row opens the issue; its ▶ looks for a bead with external ref
+  `jira-<KEY>` (`bd list --external-ref … --all`), else creates one (`<KEY>:
+  <summary>`, type bug/feature/task from the issue type, priority Highest→P0 …
+  Lowest→P4, the link and the description as plain text), then sets shared
+  `helm.engage` and shows Beads, where the queue engages it like its own ▶.
+  jira.js also reads the Agile API (boards, board columns, active sprint and
+  its issues) for the top bar's sprint lanes.
 - **Issues and PRs/MRs** come from the `gh` and `glab` CLIs, with no setup and
   no token in the helm. The repo is origin's (`git remote get-url origin`),
   named explicitly (`gh … -R host/owner/repo`, `glab … -R
@@ -265,15 +290,17 @@ an add box.
   and link opening; worktree.js makes worktrees; hosted.js is the `issues` and
   `reviews` views.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
-  `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mods
-  `helm-jira` (`view: panel`) and `helm-sessions`, both with `hideHeader`. Each keeps
-  its settings in its own file, `<app home>/integrations/jira.json` and
-  `integrations/sessions.json` (folder mode 0700), not in Mission Control's
-  `mission-control/config.json`. The first time a file is missing, its part of
-  that old file (Jira's connections and bindings; Sessions' usage sources;
-  both get the launch preferences) is copied over once, and the old file is
-  never changed. So connections added later aren't shared with an installed
-  Mission Control, and the launcher's preferences are kept per panel.
+  `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mod
+  `helm-sessions` with `hideHeader`. It keeps its settings in
+  `<app home>/integrations/sessions.json` (folder mode 0700), not in Mission
+  Control's `mission-control/config.json`. Settings live in `integrations/`, one
+  file per integration: the first time `sessions.json` or `jira.json` is
+  missing, its part of that old file (Sessions' usage sources and launch
+  preferences; Jira's connections and bindings) is copied over once, and the
+  old file is never changed. So connections added later aren't shared with an
+  installed Mission Control. Earlier versions also shipped Mission Control's
+  Jira mod as `helm-jira`; helm-bridge's `jira` view replaced it, reading the
+  same `jira.json`.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`), `exec`, `readTextFile`, `openOverlay`, `closeOverlay`,
@@ -314,11 +341,10 @@ an add box.
 - Nerd Fonts names Share Tech Mono "ShureTechMono".
 - Herdr started from the desktop menu gets only the desktop session's
   environment: `exec` doesn't load `~/.zshrc`, `~/.bashrc` or any shell rc.
-  Two tracker traps follow. Node installed with nvm isn't on that PATH, so the
-  Jira, GitHub and GitLab helpers fail (Jira says "Check that Node.js 22 or
-  later is installed" even when it is); put `node` on the session PATH, e.g.
-  `ln -s ~/.nvm/versions/node/<version>/bin/node ~/.local/bin/node`. Credential
-  variables exported in a shell rc never reach the panels; export them in
+  Programs installed through a shell rc (nvm's `node`, a `gh` under
+  `~/.local`) may not be on that PATH; link them into a folder that is, e.g.
+  `~/.local/bin`. Credential variables exported in a shell rc never reach the
+  panels, so Jira says Herdr can't see `JIRA_TOKEN`; export them in
   `~/.profile` and log out and back in (restarting Herdr isn't enough). `gh`'s
   own sign-in lives in the system keyring and is unaffected. Testing with
   `herdr-app check` from a terminal hides both, since it inherits that
@@ -368,6 +394,10 @@ an add box.
   that tab.
 - The source strip switches the right column between all six sources; in a
   GitLab repo it shows MRS, in a GitHub repo PRS, each with the host's icon.
+- Jira shows a bound repo's project and, in an unbound folder, the
+  connection's "my work" issues, with no setup dialog; ▶ on an issue makes
+  one bead with external ref `jira-<KEY>` and engages it, and a second ▶ reuses
+  that bead.
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.
