@@ -2,12 +2,14 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, setShared, checking } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label } from "./common.js";
-import { readSettings, updateSettings, rootsOf, resolve, bindingRoot, bindingKeyOf, normalizeSite, hasVar, validVarName, probe, projects, MY_WORK_JQL } from "./jira.js";
+import { readSettings, updateSettings, rootsOf, resolve, bindingRoot, bindingKeyOf, normalizeSite, hasVar, validVarName, probe, projects, usable, MY_WORK_JQL } from "./jira.js";
 
-// Jira setup, a dialog from the Jira panel: site, the two variables (each checked for
-// whether Herdr can see it), a check that signs in (finding the cloud ID a scoped token
-// needs), then a project from the site's list or a JQL query. Profile id, bearer auth and
-// a cloud ID override wait under Advanced. props: { view: "jirasetup", cwd, on, overlay }.
+// Jira setup, a dialog from the Jira panel: site, how to sign in (Atlassian's twg program,
+// which has its own sign-in and needs no variables; or an API token, with two variables
+// each checked for whether Herdr can see it), a check that signs in (finding the cloud ID
+// a scoped token needs), then a project from the site's list or a JQL query. Profile id,
+// bearer auth and a cloud ID override wait under Advanced.
+// props: { view: "jirasetup", cwd, on, overlay }.
 
 const DEFAULT_EMAIL = "JIRA_EMAIL";
 const DEFAULT_TOKEN = "JIRA_TOKEN";
@@ -18,6 +20,7 @@ const idFromSite = (site) => (site?.replace(/^https:\/\//, "").split(".")[0].toL
 export class JiraSetup {
   constructor(view) {
     this.view = view;
+    this.mode = "twg";     // "twg" (its own sign-in) or "api" (email and token variables)
     this.vars = { email: null, token: null };  // true / false / null (unknown or not a name)
     this.check = null;     // { state: "checking" | "ok" | "error", who?, cloudId?, message?, detail? }
     this.list = null;      // the site's projects once checked
@@ -59,9 +62,10 @@ export class JiraSetup {
     const p = props(), loc = { cwd: p.cwd, on: p.on ?? null };
     const { value } = await readSettings().catch(() => ({ value: null }));
     const scope = value && loc.cwd ? resolve(value, loc, await rootsOf(loc)) : null;
-    const c = scope?.connection ?? Object.values(value?.connections ?? {}).find((x) => x?.kind === "api");
+    const c = scope?.connection ?? Object.values(value?.connections ?? {}).find(usable);
     if (c) {
       this.existing = c;
+      this.mode = c.kind === "twg" ? "twg" : "api";
       this.site.set_value(c.site.replace(/^https:\/\//, ""));
       this.bearer = c.auth?.kind === "bearer";
       if (c.auth?.usernameEnv) this.email.set_value(c.auth.usernameEnv);
@@ -96,6 +100,7 @@ export class JiraSetup {
     if (!site) return null;
     const id = this.id.value().trim() || this.existing?.id || idFromSite(site);
     const cloudId = this.cloud.value().trim().toLowerCase();
+    if (this.mode === "twg") return { id, kind: "twg", site };
     return {
       id, kind: "api", site,
       auth: this.bearer ? { kind: "bearer", tokenEnv: this.token.value().trim() }
@@ -213,7 +218,7 @@ export class JiraSetup {
     const jql = this.jql.value().trim();
     const ready = ck?.state === "ok" && (this.project || jql);
 
-    const checkLine = !ck ? div().text_size(11.5).text_color(t.dim).child(site ? `Signs in to ${site} with the variables above.` : "Enter the site first.")
+    const checkLine = !ck ? div().text_size(11.5).text_color(t.dim).child(site ? (this.mode === "twg" ? `Reads ${site} through twg.` : `Signs in to ${site} with the variables above.`) : "Enter the site first.")
       : ck.state === "checking" ? div().text_size(11.5).text_color(t.accent).child("Checking…")
       : ck.state === "ok" ? div().text_size(11.5).text_color(t.done).child(`${GLYPH.check} Signed in as ${ck.who}${ck.cloudId ? " · through Atlassian's gateway (scoped token)" : ""}`)
       : v_flex().gap(2).child(div().text_size(11.5).text_color(t.blocked).child(ck.message))
@@ -245,13 +250,13 @@ export class JiraSetup {
       .child(h_flex().gap(8).items_center()
         .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Profile id"))
         .child(div().flex_1().child(this.field(t, this.id, true))))
-      .child(h_flex().gap(8).items_center()
+      .when(this.mode === "api", (el) => el.child(h_flex().gap(8).items_center()
         .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Cloud ID"))
-        .child(div().flex_1().child(this.field(t, this.cloud, true))))
-      .child(h_flex().gap(8).items_center()
+        .child(div().flex_1().child(this.field(t, this.cloud, true)))))
+      .when(this.mode === "api", (el) => el.child(h_flex().gap(8).items_center()
         .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Sign-in"))
         .child(this.button(t, "ja-basic", "Email + token", (_e, cx) => { this.bearer = false; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: !this.bearer }))
-        .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => { this.bearer = true; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: this.bearer })));
+        .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => { this.bearer = true; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: this.bearer }))));
 
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(h_flex().h(40).px(16).gap(8).items_center().flex_none().border_b_1().border_color(t.border)
@@ -262,10 +267,16 @@ export class JiraSetup {
       .child(v_flex().id("js-body").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).gap(14)
         .child(this.step(t, 1, "Site", v_flex().gap(3).child(this.field(t, this.site))
           .when(Boolean(site), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(site)))))
-        .child(this.step(t, 2, "Sign-in variables", v_flex().gap(6)
-          .when(!this.bearer, (el) => el.child(this.varRow(t, "Email in", this.email, this.vars.email)))
-          .child(this.varRow(t, this.bearer ? "Token in" : "API token in", this.token, this.vars.token))
-          .child(div().text_size(11).text_color(t.dim).child("The helm reads these when it asks Jira and never stores or shows their values."))))
+        .child(this.step(t, 2, "Sign in with", v_flex().gap(8)
+          .child(h_flex().gap(6)
+            .child(this.button(t, "jm-twg", "twg", (_e, cx) => { this.mode = "twg"; this.check = null; this.list = null; cx.notify(); }, { primary: this.mode === "twg" }))
+            .child(this.button(t, "jm-api", "API token", (_e, cx) => { this.mode = "api"; this.check = null; this.list = null; this.checkVars(cx); cx.notify(); }, { primary: this.mode === "api" })))
+          .when(this.mode === "twg", (el) => el.child(div().text_size(11).text_color(t.dim)
+            .child("Atlassian's twg program keeps your sign-in itself, so no variables are needed. Install it from developer.atlassian.com/cloud/twg-cli and run twg login once.")))
+          .when(this.mode === "api", (el) => el
+            .when(!this.bearer, (el2) => el2.child(this.varRow(t, "Email in", this.email, this.vars.email)))
+            .child(this.varRow(t, this.bearer ? "Token in" : "API token in", this.token, this.vars.token))
+            .child(div().text_size(11).text_color(t.dim).child("The helm reads these when it asks Jira and never stores or shows their values.")))))
         .child(this.step(t, 3, "Check", h_flex().gap(10).items_center()
           .child(this.button(t, "js-check", ck?.state === "ok" ? "Check again" : "Check", (_e, cx) => this.runCheck(cx), { primary: ck?.state !== "ok", disabled: !site || ck?.state === "checking" }))
           .child(div().flex_1().min_w(0).child(checkLine))))

@@ -115,7 +115,7 @@ All in Settings › Look while the helm is shown.
 | [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
 | [Claude Code](https://claude.com/claude-code) | Engage and Bead review |
 | `python3` | The Sessions panel's helper |
-| A Jira Cloud site, with your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
+| A Jira Cloud site, and either Atlassian's [`twg`](https://developer.atlassian.com/cloud/twg-cli/) signed in (`twg login`, no variables), or your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
 | `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
 
@@ -132,9 +132,13 @@ the Jira variables in `~/.profile`, then log out and back in, and link any
 program installed through a shell rc (like a `gh` or `glab` under your home) into a
 folder on the desktop session's PATH. See **Watch out** in `RECIPE.md`.
 
-Jira: open the Jira tab and its ⚙ (or Set up Jira). Give the site, the names
-of the variables holding your email and Jira key (`JIRA_EMAIL` and
-`JIRA_TOKEN` by default; each shows whether Herdr can see it), Check, then
+Jira: open the Jira tab and its ⚙ (or Set up Jira). Give the site and pick how
+to sign in. **twg** needs nothing more once `twg login` has been run (Herdr looks
+for the program on PATH, then in `~/.local/bin`, `/opt/homebrew/bin` and
+`/usr/local/bin`), which suits a Mac where Herdr can't see your shell's
+variables. **API token** takes the names of the variables holding your email and
+Jira key (`JIRA_EMAIL` and `JIRA_TOKEN` by default; each shows whether Herdr can
+see it). Then Check, and
 pick a project (or My work) for this repo or for every space. Settings live in
 `~/.config/herdr-app/integrations/jira.json`; a Mission Control install's Jira
 connections are copied in the first time.

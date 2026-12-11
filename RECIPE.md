@@ -280,6 +280,20 @@ an add box.
   optional `cloudId`; bindings keyed by `[machine, folder]` with a `project`
   or `jql`). The email and token are read from those environment variables
   (`printenv`, through `exec`) for each request and never stored or shown.
+  A connection of kind `twg` (`{id, kind: "twg", site}`) needs no variables:
+  every read runs Atlassian's `twg` program (Teamwork Graph CLI) through `exec`
+  as `twg --output json --output-summary none --site <host> jira …` and reads
+  the JSON, which twg signs in for itself (`twg login`, once, in a browser). The
+  program is found on PATH, else `~/.local/bin`, `/opt/homebrew/bin` or
+  `/usr/local/bin` (a Dock-launched Herdr has no shell PATH). Reads used,
+  all free of Rovo credits: `workitem query` (search, paged by `--after` with
+  `pageInfo.nextCursor`; sprint field found by `*all` on an issue in a sprint),
+  `workitem get --fields description`, `space query` (projects), `board query`,
+  `board scope query` (columns and the board's filter), `board sprints query`,
+  `sprint workitems query`; a kanban board's issues are `filter = <board
+  filter> AND (…)`. No credit-costing command (`rovo search`, `workitem
+  similar`) is used. Not signed in, or twg missing, show as "twg isn't signed
+  in" / "Herdr can't find the twg program" with Open setup.
   The sprint of each issue comes from the site's Sprint custom field, found once
   per connection in `/rest/api/3/field` (the one whose `schema.custom` ends in
   `gh-sprint`) and asked for with the search; a site without it shows no tag
@@ -298,11 +312,13 @@ an add box.
   **Setup** (the header's ⚙, or the button on the no-connection and sign-in
   errors) is a 560×680 dialog (jirasetup.js), filled from the connection the
   folder uses: 1 Site (`acme`, `acme.atlassian.net` or a pasted URL, shown
-  normalized), 2 the variables' names, defaulting to `JIRA_EMAIL` and
+  normalized), 2 Sign in with: TWG (nothing to fill in; a line says to install
+  twg and run `twg login` once) or API TOKEN, whose variables' names default to `JIRA_EMAIL` and
   `JIRA_TOKEN`, each with ✓ or ✗ for whether Herdr's environment has it (asked
   of `sh -c '[ -n "${NAME:-}" ]'`, so the value never reaches the mod) and,
   when missing, the `~/.profile` note; 3 Check: `/rest/api/3/myself` ("Signed
-  in as …"); on a 401 it reads the site's cloud ID from `/_edge/tenant_info`
+  in as …"; with twg, a read of your own issues, naming you when you have one
+  and else the site); on a 401 it reads the site's cloud ID from `/_edge/tenant_info`
   and retries through the gateway, keeping the cloud ID only when that's what
   worked (scoped tokens); 4 the site's projects (`/rest/api/3/project/search`,
   most recently active first) with a find box, MY WORK (issues assigned to
@@ -588,7 +604,8 @@ an add box.
   anything from nvm) may not be on that PATH; link them into a folder that is, e.g.
   `~/.local/bin`. Credential variables exported in a shell rc never reach the
   panels, so Jira says Herdr can't see `JIRA_TOKEN`; export them in
-  `~/.profile` and log out and back in (restarting Herdr isn't enough). `gh`'s
+  `~/.profile` and log out and back in (restarting Herdr isn't enough), or sign
+  in with twg, which keeps its own sign-in and needs no variables. `gh`'s
   own sign-in lives in the system keyring and is unaffected. Testing with
   `herdr-app check` from a terminal hides both, since it inherits that
   terminal's environment.

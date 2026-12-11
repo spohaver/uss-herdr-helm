@@ -82,7 +82,10 @@ export class JiraView {
     const site = scope?.connection?.site;
     switch (e?.code) {
       case "novars": return { error: e.message, setup: "Open setup", hint: "Export it in ~/.profile, then log out and back in: Herdr started from the desktop menu doesn't read shell rc files (see Watch out in RECIPE.md)." };
-      case "auth": return { error: e.message, setup: "Open setup", hint: `Check the email and API token in $${scope.connection.auth?.usernameEnv ?? "?"} and $${scope.connection.auth?.tokenEnv ?? "?"} for ${site}.` };
+      case "notwg": return { error: e.message, setup: "Open setup", hint: "twg is Atlassian's command line tool (developer.atlassian.com/cloud/twg-cli). Setup can use an API token instead." };
+      case "auth": return scope?.connection?.kind === "twg"
+        ? { error: e.message, setup: "Open setup", hint: `Run twg login in a terminal, then refresh. ${e.detail ?? ""}`.trim() }
+        : { error: e.message, setup: "Open setup", hint: `Check the email and API token in $${scope.connection.auth?.usernameEnv ?? "?"} and $${scope.connection.auth?.tokenEnv ?? "?"} for ${site}.` };
       case "query": return { error: e.message, detail: e.detail || scope?.jql };
       case "network": return { error: e.message, detail: e.detail };
       case undefined: return { error: "Jira failed", detail: String(e?.message ?? e) };

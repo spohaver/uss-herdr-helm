@@ -3,13 +3,15 @@ import { exec, appHome, readTextFile, writeTextFile } from "herdr";
 // Jira Cloud for the helm: settings, which project a folder shows, and a small reader
 // (JQL search, plus the Agile API's boards, columns and active sprint for the top bar).
 // HTTP goes through Herdr's own fetch, so there's no helper program to find on PATH.
-// The email and API token come from environment variables the settings name; their
-// values are read when a request is made and never stored or shown.
+// An "api" connection's email and API token come from environment variables the settings
+// name; their values are read when a request is made and never stored or shown. A "twg"
+// connection needs none: it runs Atlassian's twg program (kind: "twg", site), which keeps
+// its own browser sign-in, and reads the same Jira data through its commands.
 //
 // Settings: <appHome>/integrations/jira.json, the format Mission Control's Jira mod used
 // (and the helm migrated into this file):
 //   { v: 1, revision, connections: { <id>: { id, kind: "api", site, auth: { kind:
-//     "basic" | "bearer", usernameEnv?, tokenEnv }, cloudId? } },
+//     "basic" | "bearer", usernameEnv?, tokenEnv }, cloudId? } | { id, kind: "twg", site } },
 //     bindings: { '[machine,root]': { machine, repoRoot, jira: { connectionId, project?, jql? } } },
 //     preferences, usageSources }
 
@@ -100,11 +102,11 @@ export async function rootsOf({ cwd, on }) {
 // { connectionId?, project? | jql? } (set by setup's "Every space"), else the only
 // connection with "my work" (issues assigned to you, any project).
 export function resolve(settings, { on }, roots) {
-  const connections = Object.values(settings.connections ?? {}).filter((c) => c?.kind === "api" && c.site);
+  const connections = Object.values(settings.connections ?? {}).filter(usable);
   for (const root of roots) {
     const b = settings.bindings?.[bindingKey(on, root)];
     const c = b?.jira && settings.connections?.[b.jira.connectionId];
-    if (c?.kind === "api") {
+    if (usable(c)) {
       const jql = b.jira.jql?.trim() || projectJql(b.jira.project);
       const label = b.jira.project || (jql === MY_WORK_JQL ? "My work" : "JQL");
       return { connection: c, binding: b, source: "repo", jql, label, root, project: b.jira.jql?.trim() ? null : b.jira.project ?? null };
@@ -118,6 +120,10 @@ export function resolve(settings, { on }, roots) {
   const jql = d.jql?.trim() || (d.project ? projectJql(d.project) : MY_WORK_JQL);
   return { connection: c, binding: null, source: "default", jql, label: d.jql?.trim() ? "JQL" : d.project || "My work", project: d.jql?.trim() ? null : d.project ?? null };
 }
+
+// A connection the reader can use: an API-token one or a twg one, with a site.
+export const usable = (c) => (c?.kind === "api" || c?.kind === "twg") && Boolean(c.site);
+export const isTwg = (c) => c?.kind === "twg";
 
 export const projectJql = (key) => `project = "${String(key).replace(/["\\]/g, "\\$&")}" ORDER BY updated DESC`;
 
@@ -183,9 +189,50 @@ export async function bindingRoot({ cwd, on }) {
 }
 export const bindingKeyOf = (machine, root) => bindingKey(machine, root);
 
+// --- twg (Atlassian's Teamwork Graph CLI) ----------------------------------------
+
+// Where the twg program is: on Herdr's PATH, else where its installers put it (a Herdr
+// started from the Dock or the desktop menu has no shell PATH). Remembered once found.
+let twgBin = null;
+export async function twgPath() {
+  if (twgBin) return twgBin;
+  const find = 'for p in "$(command -v twg)" "$HOME/.local/bin/twg" /opt/homebrew/bin/twg /usr/local/bin/twg; do [ -n "$p" ] && [ -x "$p" ] && { printf %s "$p"; exit 0; }; done; exit 1';
+  const r = await exec("sh", ["-c", find], { timeout: 5000 }).catch(() => null);
+  if (r?.code === 0 && r.stdout.trim()) return (twgBin = r.stdout.trim());
+  throw new JiraError("notwg", "Herdr can't find the twg program. Install it, then run: twg login");
+}
+
+// One twg command for a connection, as parsed JSON ({ data, pageInfo?, ... }). The sign-in
+// is the program's own; only the site is passed.
+async function twg(c, args) {
+  const bin = await twgPath();
+  const argv = ["--output", "json", "--output-summary", "none", "--site", site(c).replace(/^https?:\/\//, ""), ...args];
+  const r = await exec(bin, argv, { timeout: 45000 }).catch((e) => {
+    throw new JiraError("network", "Couldn't run twg.", { detail: String(e?.message ?? e) });
+  });
+  let json = null;
+  try { json = JSON.parse(r.stdout); } catch { /* an error: read below */ }
+  if (r.code === 0 && json) return json;
+  const text = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim();
+  const detail = text.replace(/\s+/g, " ").slice(0, 300);
+  if (/not (logged|signed)|log ?in|sign ?in|unauthori[sz]ed|\b401\b|expired|no (active )?(session|profile|credentials)|authenticat/i.test(text))
+    throw new JiraError("auth", "twg isn't signed in to Jira. Run: twg login", { detail });
+  if (/forbidden|\b403\b|permission/i.test(text)) throw new JiraError("forbidden", "This account can't see that in Jira.", { detail });
+  if (/not found|\b404\b/i.test(text)) throw new JiraError("notfound", "Jira couldn't find that.", { detail });
+  if (/\b429\b|rate.?limit/i.test(text)) throw new JiraError("ratelimit", "Jira is limiting requests; it refreshes again on its own.", { detail });
+  if (/\bjql\b|\b400\b|bad request|invalid/i.test(text)) throw new JiraError("query", "Jira couldn't run the query.", { detail });
+  throw new JiraError("http", "twg couldn't read Jira.", { detail });
+}
+
 // Checks a connection: who it signs in as, and its cloud ID when only Atlassian's gateway
 // accepts the token (scoped tokens). { who, cloudId } or throws a JiraError.
 export async function probe(c) {
+  if (isTwg(c)) {
+    // twg has no "who am I"; reading the person's own issues proves the sign-in works.
+    const r = await twg(c, ["jira", "workitem", "query", "--jql", "assignee = currentUser()", "--fields", "assignee", "--limit", "1"]);
+    const mine = r.data?.issues?.[0]?.assignee?.displayName;
+    return { who: mine ?? site(c).replace(/^https?:\/\//, ""), cloudId: null };
+  }
   try {
     const me = await get(c, "/rest/api/3/myself");
     return { who: me.displayName ?? me.emailAddress ?? "you", cloudId: c.cloudId ?? null };
@@ -203,6 +250,10 @@ export async function probe(c) {
 
 // The site's projects the account can see, most recently active first.
 export async function projects(c, query = "") {
+  if (isTwg(c)) {
+    const r = await twg(c, ["jira", "space", "query", ...(query ? ["--query", query] : [])]);
+    return (r.data?.projects ?? []).map((p) => ({ key: p.key, name: p.name }));
+  }
   const r = await get(c, "/rest/api/3/project/search", { maxResults: 100, orderBy: "-lastIssueUpdatedTime", query: query || undefined });
   return (r.values ?? []).map((p) => ({ key: p.key, name: p.name }));
 }
@@ -247,6 +298,22 @@ export async function get(c, path, params = {}) {
 const sprintFields = new Map();
 export async function sprintField(c) {
   const key = base(c);
+  if (isTwg(c)) {
+    // twg has no field list: find the field by what it holds, the sprints of an issue that
+    // is or was in one. None found is remembered for 10 min only (a site may get sprints).
+    const hit = sprintFields.get(`twg|${key}`);
+    if (hit && (hit.id || Date.now() - hit.at < 600000)) return hit.id;
+    try {
+      const r = await twg(c, ["jira", "workitem", "query", "--jql", "sprint is not EMPTY ORDER BY updated DESC", "--fields", "*all", "--limit", "5"]);
+      let id = null;
+      for (const x of r.data?.issues ?? []) {
+        id = Object.keys(x).find((k) => Array.isArray(x[k]) && x[k][0] && typeof x[k][0] === "object" && "state" in x[k][0] && "name" in x[k][0] && "id" in x[k][0]) ?? null;
+        if (id) break;
+      }
+      sprintFields.set(`twg|${key}`, { id, at: Date.now() });
+      return id;
+    } catch { return null; }
+  }
   if (sprintFields.has(key)) return sprintFields.get(key);
   try {
     const fields = await get(c, "/rest/api/3/field");
@@ -267,7 +334,7 @@ export function currentSprint(values) {
 // One shape per issue for the panel. sprintId is the site's Sprint field, if it has one.
 const GROUP = { new: "todo", indeterminate: "progress", done: "done" };
 export function normalize(c, x, sprintId = null) {
-  const f = x.fields ?? {};
+  const f = x.fields ?? x;   // the REST API nests fields; twg's query lists them on the issue
   return {
     sprint: sprintId ? currentSprint(f[sprintId]) : null,
     key: x.key, id: x.id, title: f.summary ?? "", url: `${site(c)}/browse/${x.key}`,
@@ -286,6 +353,13 @@ export async function search(c, jql) {
   const fields = sprintId ? `${FIELDS},${sprintId}` : FIELDS;
   let token = null;
   for (let page = 0; page < MAX_ISSUES / PAGE; page++) {
+    if (isTwg(c)) {
+      const r = await twg(c, ["jira", "workitem", "query", "--jql", jql, "--fields", fields, "--limit", String(PAGE), ...(token ? ["--after", token] : [])]);
+      for (const x of r.data?.issues ?? []) issues.push(normalize(c, x, sprintId));
+      token = r.pageInfo?.hasNextPage ? r.pageInfo.nextCursor ?? null : null;
+      if (!token) return { issues, more: false, sprints: Boolean(sprintId) };
+      continue;
+    }
     const r = await get(c, "/rest/api/3/search/jql", { jql, maxResults: PAGE, fields, nextPageToken: token });
     for (const x of r.issues ?? []) issues.push(normalize(c, x, sprintId));
     token = r.nextPageToken ?? null;
@@ -296,7 +370,9 @@ export async function search(c, jql) {
 
 // The issue's description as plain text (Atlassian Document Format), for a bead.
 export async function description(c, key) {
-  const r = await get(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: "description" });
+  const r = isTwg(c)
+    ? { fields: { description: (await twg(c, ["jira", "workitem", "get", key, "--fields", "description"])).data?.[0]?.description } }
+    : await get(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: "description" });
   const parts = [];
   const walk = (n) => {
     if (!n || typeof n !== "object") return;
@@ -313,19 +389,26 @@ export async function description(c, key) {
 
 // The project's boards, scrum first.
 export async function boards(c, project) {
+  if (isTwg(c)) {
+    const r = await twg(c, ["jira", "board", "query", "--project", project]);
+    return (r.data?.boards ?? []).sort((a, b) => (a.type === "scrum" ? 0 : 1) - (b.type === "scrum" ? 0 : 1));
+  }
   const r = await get(c, "/rest/agile/1.0/board", { projectKeyOrId: project, maxResults: 50 });
   return (r.values ?? []).sort((a, b) => (a.type === "scrum" ? 0 : 1) - (b.type === "scrum" ? 0 : 1));
 }
 
 // A board's columns: [{ name, statuses: [status id] }].
 export async function columns(c, boardId) {
-  const r = await get(c, `/rest/agile/1.0/board/${boardId}/configuration`);
+  // twg's board scope carries the board's configuration: the same columnConfig.
+  const r = isTwg(c) ? (await twg(c, ["jira", "board", "scope", "query", "--id", String(boardId)])).data
+    : await get(c, `/rest/agile/1.0/board/${boardId}/configuration`);
   return (r.columnConfig?.columns ?? []).map((col) => ({ name: col.name, statuses: (col.statuses ?? []).map((s) => String(s.id)) }));
 }
 
 // The board's active sprint, or null (kanban boards have none).
 export async function activeSprint(c, boardId) {
   try {
+    if (isTwg(c)) return (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(boardId), "--state", "active"])).data?.sprints?.[0] ?? null;
     const r = await get(c, `/rest/agile/1.0/board/${boardId}/sprint`, { state: "active" });
     return r.values?.[0] ?? null;
   } catch (e) {
@@ -334,15 +417,26 @@ export async function activeSprint(c, boardId) {
   }
 }
 
-const agileIssues = (r) => (r.issues ?? []).map((x) => ({ key: x.key, title: x.fields?.summary ?? "", statusId: String(x.fields?.status?.id ?? ""), status: x.fields?.status?.name ?? "" }));
+const agileIssues = (r) => (r.issues ?? []).map((x) => {
+  const f = x.fields ?? x;
+  return { key: x.key, title: f.summary ?? "", statusId: String(f.status?.id ?? ""), status: f.status?.name ?? "" };
+});
 
 // A sprint's issues (optionally narrowed by JQL), with their status ids.
 export async function sprintIssues(c, sprintId, jql) {
+  if (isTwg(c)) return agileIssues((await twg(c, ["jira", "sprint", "workitems", "query", "--id", String(sprintId), ...(jql ? ["--jql", jql] : []), "--fields", "summary,status", "--max-results", "100"])).data ?? {});
   return agileIssues(await get(c, `/rest/agile/1.0/sprint/${sprintId}/issue`, { jql, fields: "summary,status", maxResults: 100 }));
 }
 
 // A board's issues (kanban boards, which have no sprints), narrowed by JQL.
 export async function boardIssues(c, boardId, jql) {
+  if (isTwg(c)) {
+    // The board is its saved filter: ask for the filter's issues, narrowed by the query.
+    const filter = (await twg(c, ["jira", "board", "scope", "query", "--id", String(boardId)])).data?.filter?.id;
+    if (!filter) return [];
+    const q = jql ? `filter = ${filter} AND (${jql})` : `filter = ${filter}`;
+    return agileIssues((await twg(c, ["jira", "workitem", "query", "--jql", q, "--fields", "summary,status", "--limit", "100"])).data ?? {});
+  }
   return agileIssues(await get(c, `/rest/agile/1.0/board/${boardId}/issue`, { jql, fields: "summary,status", maxResults: 100 }));
 }
 

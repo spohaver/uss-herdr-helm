@@ -85,7 +85,7 @@ export function lanesNote(l) {
     case "noproject": return { text: l.label === "JQL" ? "A query" : "My work", warn: false, tip: "This folder shows a query or your work in any project, not one project's board." };
     case "noboard": return { text: "No board", warn: false, tip: `${l.project} has no board.` };
     case "nosprint": return { text: "No sprint", warn: false, tip: `${l.board} has no active sprint.` };
-    case "error": return { text: l.code === "novars" ? "Variables missing" : l.code === "auth" ? "Sign-in failed" : "Jira unreachable", warn: true, tip: l.message };
+    case "error": return { text: l.code === "novars" ? "Variables missing" : l.code === "notwg" ? "twg missing" : l.code === "auth" ? "Sign-in failed" : "Jira unreachable", warn: true, tip: l.message };
     default: return null;
   }
 }

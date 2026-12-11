@@ -23,7 +23,7 @@ block and picks the view with `props.view`.
 | `issuebrief` | Issues, bottom | The issue brief: state, labels, milestone, assignees, the PRs/MRs linked to it, description and comments, with Start, comment, edits, labels, assignees, close and reopen |
 | `create` | Dialog | New bead |
 | `hostcreate` | Dialog, from the Issues or PRs/MRs + | New issue (title, description, labels), or a new PR/MR for the checked-out branch, filled from its bead, pushing it first if needed |
-| `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in variables, check, and what to show for this repo or every space |
+| `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in (twg, or an API token's variables), check, and what to show for this repo or every space |
 | `needs` | Popup under NEEDS YOU | What's waiting on you: agents, `human` beads, and what happened since you last looked |
 | `overview` | Popup from the Jira lanes | Every space: its ready, in-flight and blocked beads and its Jira lanes; a click goes to the space |
 | `sweep` | Dialog | Worktree sweep: which of the repo's worktrees are finished, and removing them safely |
