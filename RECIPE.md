@@ -37,7 +37,8 @@ Propo. Body text in the brief uses Geist.
    two-digit number: READY
    (accent), IN FLIGHT, BLOCKED (amber when nonzero; the three read `--`, dim,
    while the queue's counts belong to another folder than the shown one), WORKING, NEEDS YOU
-   (amber, pulsing opacity 0.55–1 over 1400 ms when nonzero), then the date and
+   (amber, pulsing opacity 0.55–1 over 1400 ms when nonzero), CAPTAIN when one
+   runs (see **Captain's state**), then the date and
    a 24 h clock. On Linux and Windows, minimize, maximize and close buttons. A
    1 px border hairline along the bottom; while any agent works, a 256 px
    "comet" (16 segments of the accent, alpha 0x14 rising to 0xff and back)
@@ -731,17 +732,15 @@ below), not as raw source; a pencil still edits the raw text.
   merge policy from the repo (AGENTS.md, CLAUDE.md, `bd memories`) and ask before
   every merge by default; leave the database to `bd`; one short turn per wake-up
   with `hc wait` between; keep shell commands simple (zsh does not word-split
-  variables). Launching is the helm's own engage (see **Captain engages**
+  variables). The role text's `{watch}` is replaced with the installed
+  `captain-watch.py`'s path when the button starts the tab. Launching is the helm's own engage (see **Captain engages**
   below), not a hand-made worktree and space, followed by one `hc send` with the
   standing lines for the crew (never install over the person's app home: try changes in the
   worktree's own copy, as the repo's AGENTS.md says; rebase on main right before merging; follow
   the repo's git strategy; don't drive the display, say what to click and leave
   the bead open; stop when finished; name anything made in a real tracker as
-  throwaway and report it), in waves of about three. Watching: `hc ls`, `hc get`, `herdr-app ls`
-  and `hc wait`, a read-only watch that reports only changes (working, idle or
-  blocked, bead status, uncommitted files, commits ahead, merged), a nudge after
-  45 minutes of work or when main is ahead of origin, and re-arming a watch
-  (they expire) only while crew are aboard. Ready to clean means the bead is
+  throwaway and report it), in waves of about three. Watching is the watch script's
+  job (see **Captain's watch** below). Ready to clean means the bead is
   closed, no uncommitted files, the branch is an ancestor of main and main is
   pushed; before closing, it reads the crew member's screen for a pending
   question or unsent prompt, asks the owner, integrates by the repo's policy,
@@ -776,6 +775,35 @@ below), not as raw source; a pencil still edits the raw text.
   A command is answered `ok` at once whatever happens, so the Captain checks with
   `herdr-app ls` and `git worktree list`. The task text carries no notes of the
   Captain's own (so it stays the ▶'s); the Captain sends them in one `hc send`.
+- **Captain's watch** (`mods/helm-bridge/captain-watch.py`, Python 3, no
+  dependencies; read-only: `hc ls`, `get`, `read`, `wait`, `events`, `bd show`
+  and `git`, never a key or message): the Captain runs it in the background from
+  the main checkout, so it can still be talked to, is woken when it exits,
+  reports, and starts it again. **Crew** are this computer's live agent
+  terminals in any checkout of the repo whose tab name or worktree folder is a
+  bead id (the Captain's own left out), plus worktrees named for a bead with no
+  terminal. It blocks in `hc wait` on each working one (at most 60 s, so screens
+  get looked at and new crew found); with none working `hc wait` has nothing to
+  wait for, so it blocks on the next relevant line of `hc events`. It exits only
+  on news: a new crew member; one blocked, errored, idle or ended (or stopped
+  again since the last look, by `status_ms`); a bead closed; one ready to clean;
+  a crew session closed; main ahead of its upstream; 45 minutes of work
+  (`--long`); or **stalled**: working, and for 10 minutes (`--stall`) nothing on
+  its screen changed but the spinner and elapsed times. Blocked, errored and
+  stalled ones come with their last 20 screen lines, minus the input box (a
+  suggested prompt is not an answer) and marked as data. What was already
+  reported is kept in `~/.cache/herdr-helm/watch-<repo>-<Captain's terminal>.json`
+  (a new Captain starts from scratch), one watch per Captain (a lock). With no
+  crew session aboard it says so and the Captain leaves it off. `--now` prints
+  where everyone stands. On a remote machine the script isn't there: the Captain
+  uses `hc ls` and `hc wait` itself. **Watch out:** `hc wait` also returns when a
+  message is waiting for its caller, so the script runs it without
+  `HC_TERMINAL_ID`.
+- **Captain's state** (top bar, option `captain` on): a `CAPTAIN` readout after
+  NEEDS YOU while an agent runs in a tab named `captain`: `working` (working
+  color), `needs you` (amber: blocked, or done and not looked at) or `idle`
+  (dim); the shown space's Captain, else the one most in need. A click goes to
+  its tab.
 - **Worktree sweep** (option on): the queue header's broom opens a 720×620
   dialog for the shown folder's repo. Every worktree except the main checkout
   and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
@@ -1163,6 +1191,12 @@ below), not as raw source; a pencil still edits the raw text.
   report, and you can type a question to it and get an answer. A second click
   goes to that tab instead of opening another. `herdr-app ls` shows the tab's
   terminal as `claude-code`.
+- With a Captain running, the top bar's `CAPTAIN` reads `working` while it
+  works, `needs you` when it finishes unseen, and a click goes to its tab.
+- Asked to watch, the Captain runs the watch in the background; a crew member
+  stopped at a permission prompt is named, with what it asks, at the next
+  wake-up, and it is still at that prompt afterwards. One working on a silent
+  command is reported `STALLED` once (try `--stall 1`).
 - `herdr-app do helm-bridge.engage:<throwaway bead>::<repo checkout>` makes the
   worktree `<worktrees.directory>/<repo>/<bead>` on branch `<bead>`, a space
   named for it with one tab named for the bead running `claude` with the ▶ task

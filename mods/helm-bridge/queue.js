@@ -295,7 +295,7 @@ export class Queue {
         // mod) as part of the system prompt, so the first message is only the short ask.
         const role = await readTextFile(`${appHome()}/mods/helm-bridge/captain.md`).catch(() => null);
         if (!role) { notify({ title: "Couldn't start the Captain", body: "mods/helm-bridge/captain.md is missing; run scripts/install.sh.", level: "error" }); return; }
-        const argv = ["claude", "--append-system-prompt", role];
+        const argv = ["claude", "--append-system-prompt", role.replaceAll("{watch}", `${appHome()}/mods/helm-bridge/captain-watch.py`)];
         const task = captainTask(main);
         if (space) {
           run("space.select", { id: space.id });

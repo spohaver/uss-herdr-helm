@@ -105,7 +105,11 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   closing one, launches crew in waves of about three through the same engage the
   ▶ button uses (same worktree, branch, space, tab and task, without moving your
   window), and takes the merge policy from the repo itself. Edit
-  `mods/helm-bridge/captain.md` to change how it behaves.
+  `mods/helm-bridge/captain.md` to change how it behaves. While it has crew it
+  runs a small read-only watch in the background and is woken only by news: a
+  crew member waiting on your answer (it tells you what is asked and presses
+  nothing), stopped, finished or stalled. The top bar shows whether the Captain
+  is working, needs you or is idle.
 
 `bd` decides which database a repo uses (local or a shared Dolt server); the
 helm just runs `bd` in the repo's folder.
@@ -133,7 +137,7 @@ All in Settings › Look while the helm is shown.
 |---|---|
 | [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
 | [Claude Code](https://claude.com/claude-code) | Engage, Bead review and the Captain |
-| `python3` | The Sessions panel's helper |
+| `python3` | The Sessions panel's helper and the Captain's watch |
 | A Jira Cloud site, and either Atlassian's [`twg`](https://developer.atlassian.com/cloud/twg-cli/) signed in (`twg login`, no variables), or your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
 | `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |

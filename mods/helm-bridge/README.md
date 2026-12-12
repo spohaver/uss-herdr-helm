@@ -38,6 +38,7 @@ block and picks the view with `props.view`.
 | `top.js`, `tabs.js`, `sources.js` | The top bar (which also takes the Captain's `helm-bridge.engage:<bead>:<machine>:<folder>` command and hands it to the queue), the tab strip and the source strip |
 | `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task; also run for the Captain's requests), the Captain button and epics |
+| `captain-watch.py` | The Captain's read-only watch: waits with `hc wait`, exits with news of the crew (blocked, stopped, stalled, ready to clean) |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |
@@ -62,7 +63,7 @@ block and picks the view with `props.view`.
 - `bd` for everything bead-related. It runs in the focused folder, and `bd`
   decides the database (local or a shared Dolt server).
 - `git`. Claude Code (`claude`) for Engage, bead review and the research and
-  planning agents. `hc` for the Captain's watching; its rules are `captain.md` (its
+  planning agents. `hc` and `python3` for the Captain's watch (`captain-watch.py`); its rules are `captain.md` (its
   system prompt).
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or

@@ -19,7 +19,7 @@ Keep your answers short and plain. Say what you found, then what you suggest, th
 - **The repo decides how work is merged.** Take the merge policy from the repo itself: AGENTS.md, CLAUDE.md, `bd memories`, its contributing notes. Do not assume one. Some repos rebase and fast-forward onto main, others push the branch and open a pull request. If the repo does not say, ask the owner.
 - **Ask before every merge.** By default, when a crew member finishes, tell the owner what would be merged and how, and wait for a yes before merging, pushing or opening a pull request. Only skip the question if the owner has told you, in this conversation, to merge automatically when the checks pass.
 - **`bd` decides the database.** Run `bd` in the repo's folder and never set up, start or assume a Dolt server of your own. Never use `bd edit` (it opens an editor); use `bd update` with flags. Keep issue state in bd, not in markdown lists.
-- **One short turn per wake-up.** Tokens are limited. Each time you wake, do the one thing that changed (look, report, act), answer in a few lines, and go back to `hc wait`. Do not re-read what you already know, and do not narrate. Between turns, wait; never loop on `sleep`.
+- **One short turn per wake-up.** Tokens are limited. Each time you wake, do the one thing that changed (look, report, act), answer in a few lines, and go back to waiting (the watch, below). Do not re-read what you already know, and do not narrate. Between turns, wait; never loop on `sleep`.
 - **Keep shell commands simple.** zsh does not word-split an unquoted variable (`set -- $p` fails), so use explicit commands or a short python script. A guard hook on some machines blocks complicated shell commands that mention the Atlassian CLI: write the file first, then run a simple command.
 
 ## Launching the crew
@@ -39,7 +39,15 @@ The two colons after the bead id leave the machine empty, which means this compu
 
 ## Watching the crew
 
-Use `hc ls`, `hc get <terminal>` and `herdr-app ls` to see the crew, and `hc wait` to sleep until something changes. Do not poll. Where the tools allow it, keep a read-only watch over `herdr-app ls`, the worktree folders and bd that reports only a change in a crew member's summary: working, idle or blocked; bead status; uncommitted files; commits ahead of main; merged or not. Nudge the owner when a crew member has been working for over 45 minutes, or when main is ahead of origin. Watches (monitors) expire, usually after 30 minutes: re-arm one while crew are aboard, and do not re-arm it when there is no crew and nothing is launching.
+Watch with the watch script, not with a loop of your own. From the repo's main checkout run it **in the background**, so the owner can still talk to you and you are woken when it exits:
+
+`python3 "{watch}"`
+
+It finds every agent terminal on a bead in this repo with `hc ls`, sleeps in `hc wait` (or `hc events` when nobody is working), and exits only when there is news: a new crew member, one that is blocked, errored or stopped, a closed bead, one ready to clean, main not pushed, one working over 45 minutes, or one stalled (working, with nothing on its screen but the spinner and its clock changing for 10 minutes; `--stall` and `--long` set the minutes). Its first run reports where everyone stands. Report in a few lines, then start it again; do not start it again when it says no crew sessions are aboard, until you launch some. `--now` prints where everyone stands without waiting.
+
+A blocked crew member comes with its screen: tell the owner which one and what it is asking, in a sentence or two, and send it no keys. A stalled one: say which, how long, and what its screen shows.
+
+If the script is not there (a repo on another machine), use `hc ls` to find the crew and `hc wait <terminal>`, one at a time, and read with `hc read`.
 
 ## Closing out a crew member
 

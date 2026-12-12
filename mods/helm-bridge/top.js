@@ -105,6 +105,19 @@ export class Top {
       .child(div().font_family(MONO).text_size(17).line_height("19px").text_color(color).child(pad(value)));
   }
 
+  // CAPTAIN: working, needs you (blocked, or done and not looked at yet) or idle; click goes there.
+  captainReadout(t, a) {
+    const needs = a.status === "blocked" || a.status === "done";
+    const state = needs ? "needs you" : a.status === "working" ? "working" : "idle";
+    return v_flex().id("r-captain").px(10).gap(0).justify_center().h_full().rounded(4).flex_none()
+      .hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => { run("space.select", { id: a.space }); run("tab.select", { id: a.tab }); })
+      .tooltip(`The Captain in ${a.space_name}`)
+      .child(label("Captain", t.dim, 8.5))
+      .child(div().font_family(MONO).text_size(13).line_height("19px")
+        .text_color(needs ? t.blocked : a.status === "working" ? t.working : t.dim).child(state));
+  }
+
   render(cx) {
     const t = theme(), w = window();
     const space = spaces().find((s) => s.active);
@@ -127,6 +140,11 @@ export class Top {
       this.watcher.acknowledge(alerts);
     };
     const stop = (_e, cx) => cx.stop_propagation();
+    // The Captain's own state (Settings › Look › Captain): the shown space's, else the one most
+    // in need of the person.
+    const rank = (a) => (a.status === "blocked" ? 3 : a.status === "done" ? 2 : a.status === "working" ? 1 : 0);
+    const captains = layoutOptions()?.captain === true ? list.filter((a) => a.tab_name === "captain") : [];
+    const captain = captains.find((a) => a.space === space?.id) ?? captains.sort((a, b) => rank(b) - rank(a))[0];
     const winButton = (id, glyph, action, danger) => div().id(id).size(26).rounded(4).flex().items_center().justify_center()
       .font_family(MONO).text_size(14).text_color(t.dim)
       .hover((s) => s.bg(danger ? t.blocked : t.hover).text_color(danger ? t.accent_foreground : t.foreground))
@@ -168,6 +186,7 @@ export class Top {
         .child(this.readout(t, "r-working", "Working", working, working ? t.working : t.dim))
         .child(this.readout(t, "r-needs", "Needs you", needCount, needCount ? t.blocked : t.dim, goNeeds)
           .when(needCount > 0, (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1400 })))
+        .when(Boolean(captain), (el) => el.child(this.captainReadout(t, captain)))
         .child(sep())
         .child(v_flex().justify_center().px(6).flex_none()
           .child(label(`${DAYS[this.now.getDay()]} ${MONTHS[this.now.getMonth()]} ${pad(this.now.getDate())}`, t.dim, 8.5))
