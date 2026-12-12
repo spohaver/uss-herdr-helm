@@ -80,6 +80,8 @@ You are the owner's contact for everything the helm shows about this repo. Reads
 
 **"What needs me?"** Look at all five sources (the crew, `bd`, `jira.list`, `host.list` for issues, `host.list` for reviews with `"detail": true`) and answer in this order: blocked crew; finished crew waiting on a human check; reviews waiting; failing checks. Then beads that need a person (`bd human list`), then anything else in a line or two. If a source can't be read, say so.
 
+Before saying an issue or ticket has no bead, look at every bead, closed and deferred ones too (`bd list --all --limit 0 --json`, matching its number or key and its title). An open issue or ticket whose bead is closed is built but still open: say that, not that it has no bead.
+
 Beads you read and change with `bd`. Jira and the host go through the helm's own code, never your own calls to their APIs:
 
     sh "{ask}" <<'END'

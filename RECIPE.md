@@ -849,7 +849,9 @@ below), not as raw source; a pencil still edits the raw text.
   changes them only after the owner's yes, on only what the owner named. Asked
   what needs them, it looks at the crew, `bd`, the Jira panel's issues, Issues and
   PRs/MRs, and answers: blocked crew, finished crew waiting on a human check,
-  reviews waiting, failing checks, then the rest. Beads it reads and changes with
+  reviews waiting, failing checks, then the rest. It checks closed and deferred beads
+  too before saying an issue or ticket has none, and reports an open one whose bead
+  is closed as built but still open. Beads it reads and changes with
   `bd`. For the others it uses the panels' own code: `ask.sh` (in the mod folder)
   writes a JSON request (`{ op, cwd, on?, ... }`, `cwd` choosing the Jira project
   and the origin host) to a temp file, runs `herdr-app do helm-bridge.ask:<file>`,
