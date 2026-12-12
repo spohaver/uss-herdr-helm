@@ -32,7 +32,7 @@ Propo. Body text in the brief uses Geist.
    gets the lanes too: MY WORK over "Mine", or QUERY over the query's text (its
    ORDER BY dropped), then TO DO, IN PROGRESS and DONE counts of the query's
    issues (a floor, per the tooltip, past 200 issues). Instead of lanes, a short state: "No board", "No sprint" (dim), "Sign-in failed",
-   "Variables missing", "Jira unreachable", "Choose a connection" (amber), with
+   "Variables missing", "twg missing", "Jira unreachable", "Choose a connection" (amber), with
    the detail in its tooltip. Then readouts with an 8.5 px label over a 17 px
    two-digit number: READY
    (accent), IN FLIGHT, BLOCKED (amber when nonzero; the three read `--`, dim,
@@ -52,6 +52,9 @@ Propo. Body text in the brief uses Geist.
    Tab strip items: a status dot (working pulses), the bead id in mono accent
    for tabs named after a bead plus the bead's title, else the tab's name or
    program. The active tab has a raised background and a 2 px accent underline.
+   A click selects a tab, a double click renames it, a middle click (or the
+   active tab's ×) closes it, a right click opens its menu; + at the end opens
+   Herdr's new menu.
 4. **Right column** (420 px, 300–760): a 34 px source strip (BEADS with the
    ready count, JIRA, ISSUES, PRS or MRS, SESSIONS, CHANGES; Issues and the
    review tab carry the GitHub or GitLab icon), then a stack:
@@ -79,7 +82,7 @@ Propo. Body text in the brief uses Geist.
      glyph, amber when blocked, a draft says to mark it ready); folding
      sections CHECKS (`p/n passed · f failed`; each check or job with its state
      glyph, by workflow or stage, a click opens its run; folded when all
-     finished and none failed), REVIEWERS (each one's state, an × on those that
+     none has failed or is running), REVIEWERS (each one's state, an × on those that
      can be removed, + ADD), DESCRIPTION (a pencil), COMMENTS (count; `@author ·
      age` and the text; a box and COMMENT), FILES (path, +/−, the first 40).
      The header shows SAVE…, COMMENT… and so on while a change runs. Nothing
@@ -108,8 +111,8 @@ Propo. Body text in the brief uses Geist.
      COMMENTS and a box to add one. Nothing picked: "Nothing selected".
    - **Jira**: `helm-bridge` view `jira`. Header: the Jira icon, JIRA, what
      it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
-     default`, mono dim), a ⚙ (setup),
-     the count (`+` past 200), a `+` (new ticket, shown once a connection exists) and refresh; a search box (keys and titles);
+     default`, mono dim), the count (`+` past 200), a `+` (new ticket, shown
+     once a connection exists), a ⚙ (setup) and refresh; a search box (keys and titles);
      when the query limits by assignee (`assignee = ...` or `assignee in (...)`, and it names a
      project) unassigned issues never load, so a note row says so with a LOAD UNASSIGNED chip; one click
      also loads that project's unassigned issues (`project ... AND assignee is EMPTY`, merged by key,
@@ -122,7 +125,7 @@ Propo. Body text in the brief uses Geist.
      that leaves the list falls back to Everyone (and applies again where that person is on the list), and it persists across folders like WHERE and STATUS;
      on sites with sprints, a WHERE row of chips ANY, SPRINT, BACKLOG with counts (where an
      unfinished issue sits); a STATUS row of chips ALL, TO DO, IN PROGRESS, DONE with counts
-     (Jira's status categories, narrowed by the who and sprint chips); finished issues in no current sprint are left out of the list, the count, the WHO row and ALL, and show only under DONE (whose count includes them), each row led by its one-word label; the loading hairline. A row: status dot (to do hollow accent,
+     (Jira's status categories, narrowed by the who and sprint chips); finished issues in no current sprint are left out of the list, the count, the WHO row and ALL, and show only under DONE (whose count includes them). Each chip row is led by its one-word label (WHO, WHERE, STATUS). Then the loading hairline. A row: status dot (to do hollow accent,
      in progress working blue, done green), the key in accent, the summary, and
      a ▶ (not on done issues or epics); under it the status in its color, then
      `type · priority · assignee · age`, and at the right the issue's sprint
@@ -236,8 +239,9 @@ Propo. Body text in the brief uses Geist.
      (see NOTICE.md), header hidden. Changes: Herdr's `changes`, bare.
 
 **Ready queue.** Header: READY QUEUE, the ready count in 20 px accent, a
-funnel (accent while a filter is set or its panel is open), a `+` (new bead)
-and a refresh button, over a hairline that shows a 48 px sweep while
+funnel (accent while a filter is set or its panel is open), a `+` (new bead),
+the buttons of the options that are on (bead review, the Captain, worktree
+sweep) and a refresh button, over a hairline that shows a 48 px sweep while
 `bd` runs. Sections with a label, a rule and a count: NEEDS YOU (amber: ready
 beads labeled `human`, which wait on a person; hollow amber dot and a person
 icon instead of ▶), IN FLIGHT (in-progress
@@ -284,7 +288,8 @@ below), not as raw source; a pencil still edits the raw text.
   since it was shown, saves nothing and shows theirs (the bead's `updated_at`,
   the host's current body). Comments have no click: they show the boxes, and a
   comment can't be edited here. Fenced code is never read for controls. Edit
-  boxes show the raw source. Any new panel with markdown text uses
+  boxes show the raw source. The Jira brief doesn't use it: it shows Jira's
+  text as plain text. Any new panel with markdown text uses
   `renderMarkdown`; it draws its own markup nowhere else.
 - **Jira lanes** (sprint.js; the top bar draws them): the focused folder's
   project, as the Jira panel picks it (the repo's binding, else the default);
@@ -439,9 +444,12 @@ below), not as raw source; a pencil still edits the raw text.
   `/usr/local/bin` (a Dock-launched Herdr has no shell PATH). Reads used,
   all free of Rovo credits: `workitem query` (search, paged by `--after` with
   `pageInfo.nextCursor`; sprint field found by `*all` on an issue in a sprint),
-  `workitem get --fields description`, `space query` (projects), `board query`,
-  `board scope query` (columns and the board's filter), `board sprints query`,
-  `sprint workitems query`; a kanban board's issues are `filter = <board
+  `workitem get` (the description, or with `--comments` the brief's fields),
+  `space query` (projects), `board query`, `board scope query` (columns and the
+  board's filter), `board sprints query`, `sprint workitems query`, and for the
+  brief and the new-ticket dialog `workitem transitions query`, `workitem
+  watcher query`, `user search`, `space issue-types` and `workitem field
+  create-metadata` / `update-metadata`; a kanban board's issues are `filter = <board
   filter> AND (…)`. No credit-costing command (`rovo search`, `workitem
   similar`) is used. Not signed in, or twg missing, show as "twg isn't signed
   in" / "Herdr can't find the twg program" with Open setup.
@@ -455,7 +463,7 @@ below), not as raw source; a pencil still edits the raw text.
   project | jql}`, set by setup's Every space), else the only connection with
   "my work": `assignee = currentUser() AND resolution = Unresolved ORDER BY
   updated DESC`. Two connections and no default ask which to use.
-  Search is `/rest/api/3/search/jql` (50 a page, up to 200), on folder change,
+  Search is `/rest/api/3/search/jql` (100 a page, up to 200), on folder change,
   refresh, and every 2 min while the panel is shown and the window visible.
   With a `cloudId` requests go through `api.atlassian.com/ex/jira/<id>`
   (scoped tokens). Errors name what to fix: a variable Herdr can't see (with
@@ -484,7 +492,7 @@ below), not as raw source; a pencil still edits the raw text.
   connection and this repo's binding (keyed by the main checkout's top, so
   worktrees share it; a plain folder by itself) and the panel reloads (shared
   `helm.jira.changed`).
-  Clicking a row opens the issue; its ▶ looks for a bead with external ref
+  Clicking a row shows the issue in the Jira brief; its ▶ looks for a bead with external ref
   `jira-<KEY>` (`bd list --external-ref … --all`), else creates one (`<KEY>:
   <summary>`, type bug/feature/task from the issue type, priority Highest→P0 …
   Lowest→P4, the link and the description as plain text), then sets shared
@@ -606,7 +614,7 @@ below), not as raw source; a pencil still edits the raw text.
   (GitHub refuses it); GitLab says whether you may approve. Who you are comes
   from `gh api user` / `glab api user`, the label chips from `gh label list` /
   `glab api labels`.
-- **New PR/MR** (hostcreate.js, a 600×620 dialog, from the list's + or from
+- **New PR/MR** (hostcreate.js, a 600×620 dialog, 600×560 for an issue, from the list's + or from
   a row at the top of the open list, "⎇ <branch> has no PR · NEW PR", shown
   when the checked-out branch isn't the default branch and has no open
   PR/MR). It reads the branch (`git rev-parse --abbrev-ref HEAD`), its
@@ -698,8 +706,8 @@ below), not as raw source; a pencil still edits the raw text.
   once, as a numbered list, which to apply; apply only those with `bd close`,
   `bd update` and `bd comments add`.
 - **Captain** (option `captain`, default off; with it off there is no button and
-  nothing runs): a ship's-wheel button (`GLYPH.captain`, between bead review and
-  the broom, tooltip "Captain: your point of contact for this repo") in the
+  nothing runs): a navigation-arrowhead button (`GLYPH.captain`, between bead review
+  and the broom, tooltip "Captain: your point of contact for this repo") in the
   queue header. It finds the repo's main checkout (the first entry of `git
   worktree list`, so it is the same from a worktree's space) and the space
   working there: its folder, or a pane in one of its tabs, is the checkout (a
@@ -890,8 +898,12 @@ below), not as raw source; a pencil still edits the raw text.
   it has landed. `scripts/preview.sh start` installs into the worktree's home and
   runs `herdr-app` on it with `HC_SESSION=helm-preview-<worktree>` (its own
   core) under Xvfb, or headless without it (`shot` then fails: the headless
-  platform can't render to a file). **Watch out:** the private core keeps its
-  terminals across a stop, so `stop` ends them first.
+  platform can't render to a file). A new preview home gets a copy of your
+  `integrations/`, so its Jira is set up like yours (and writes to the same
+  site). **Watch out:** the private core keeps its terminals across a stop, so
+  `stop` ends them first. **Watch out:** `herdr-app` run from a terminal inside
+  the preview reaches your real window, not the preview's (`hc` is private), so
+  don't let an agent there use `herdr-app do` (uss-herdr-helm-2rc).
 
 ## Built from
 
@@ -920,12 +932,13 @@ below), not as raw source; a pencil still edits the raw text.
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js; markdown.js
   draws its text and the PR/MR and issue briefs' text), `sources`
   (sources.js), `jira` (jiraview.js), `jirabrief` (jirabrief.js, its brief;
-  jiraactions.js lists the actions it draws), `issues` and `reviews` (hosted.js),
+  jiraactions.js lists the actions it draws), `jiradelete` (jiradelete.js, the
+  brief's 460×300 delete confirm dialog), `issues` and `reviews` (hosted.js),
   `reviewbrief` and `issuebrief` (hostbrief.js; review.js reads a PR/MR and
   issue.js an issue for it, and hostcli.js runs every `gh`/`glab` read and
   change for them),
   `create` (create.js, a 560×600 dialog), `hostcreate` (hostcreate.js, a
-  600×620 dialog), `jiracreate` (jiracreate.js, a 600×700 dialog), `jirasetup` (jirasetup.js, a
+  600×620 dialog, 600×560 for an issue), `jiracreate` (jiracreate.js, a 600×700 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
   list, a 400×420 popup), `overview` (overview.js, every space's beads and Jira
   lanes, a 620×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
@@ -934,7 +947,9 @@ below), not as raw source; a pencil still edits the raw text.
   opening; worktree.js makes worktrees; filter.js is the queue filter's logic;
   jira.js is the Jira reader and settings; sprint.js works out the top bar's
   Jira lanes; watcher.js and alerts.js are Needs
-  you's watcher. Each bundled mod has a README.md saying what it does for the
+  you's watcher; markdown.js and mdcontrols.js draw Markdown; guard.js is what
+  Engage checks first; liaison.js (with ask.sh) and closeout.js serve the
+  Captain's requests, captain.md is its rules and captain-watch.py its watch. Each bundled mod has a README.md saying what it does for the
   layout.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
   `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mod
@@ -951,16 +966,18 @@ below), not as raw source; a pencil still edits the raw text.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`,
-  `helm.jira.changed`, `helm.jira.issue`, `helm.review`, `helm.issue`, `helm.hosted.changed`), `exec`,
+  `helm.jira.changed`, `helm.jira.issue`, `helm.review`, `helm.issue`, `helm.hosted.changed`,
+  `helm.captain`), `nextCommand` (the Captain's requests), `checking`, `home`, `exec`,
   `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira, reads and changes),
   `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
-  `tab.close`, `tab.rename`, `space.new`, `space.select`, `agent.focus`,
+  `tab.close`, `tab.rename`, `space.new`, `space.select`, `space.close`, `agent.focus`,
   `layout.select`, `window.*`).
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
   close, reopen, delete, epic status, human respond/dismiss), `git` (rev-parse,
-  config user.name, worktree list/add, show-ref, remote get-url, status, log, reflog,
-  merge-base, ls-files, worktree remove, branch -d/-D), `gh pr list` and
+  config user.name, worktree list/add, show-ref, symbolic-ref, remote get-url,
+  status, log, reflog, rev-list, merge-base, ls-files, check-ignore, worktree
+  remove, branch -d/-D), `gh pr list` and
   `glab mr list` (sweep, PRs/MRs, the watcher), `gh pr view|comment|ready|review|close|reopen`,
   `gh label list`, `gh repo view`, `gh pr merge|create`, `gh api` and `glab
   mr view|update|approve|revoke|merge|create` / `glab api` (the PR/MR brief
@@ -971,9 +988,11 @@ below), not as raw source; a pencil still edits the raw text.
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
-  `printenv` (Jira's variables),
+  `printenv` (Jira's variables), `twg` (a twg Jira connection; `sh` finds it),
   `xdg-open`/`open`/`explorer.exe` (links), `claude` (Engage, research,
-  planning, bead review).
+  planning, bead review, the Captain); for the Captain `herdr-app do` (engage
+  and ask.sh), `python3` and `hc` (`ls`, `get`, `read`, `wait`, `events`: its
+  watch) and `sleep` (close-out).
 - **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
   `mods/helm-bridge/fonts/`.
 
@@ -1045,6 +1064,10 @@ below), not as raw source; a pencil still edits the raw text.
 
 - On a fresh Herdr with only the helm installed, every tab in the source
   strip opens its panel, and no side panels appear.
+- On macOS the wordmark starts clear of the traffic lights, and moves back to
+  the left edge in fullscreen.
+- With another source shown over Beads, selecting a space in another repo never
+  shows the old folder's bead counts: `--` until they match.
 - `herdr-app check mods/helm-bridge` passes and `herdr-app status` shows no errors
   with the layout shown.
 - In a repo with beads, the queue lists in-flight, P0–P4 and blocked beads with
@@ -1075,6 +1098,9 @@ below), not as raw source; a pencil still edits the raw text.
   NEEDS YOU within 30 s and is listed under "Since you last looked"; one closed
   from the brief doesn't. Opening the list takes the alerts off the count. A
   repo without gh/glab sign-in shows no error, only the other counts.
+- A queue row untouched for longer than "Stale after" shows its clock and age,
+  and none does at Off. With Bead review on, its button opens one `bead-review`
+  tab that reports and changes nothing before you pick.
 - A ready bead labeled `human` shows under NEEDS YOU with no ▶, is left out of
   READY and counted in the top bar's NEEDS YOU; Respond closes it with the
   answer as a comment, as `bd show` reports.
@@ -1104,6 +1130,12 @@ below), not as raw source; a pencil still edits the raw text.
   while bound repos keep theirs; ▶ on an issue makes
   one bead with external ref `jira-<KEY>` and engages it, and a second ▶ reuses
   that bead.
+- The Jira panel's WHO, WHERE and STATUS chips narrow the list and their counts
+  agree with what's listed; WHO offers only people on the list; a finished issue
+  in no current sprint shows only under DONE. Bound to a query limited by
+  assignee it says unassigned issues aren't loaded, and LOAD UNASSIGNED adds them.
+- With `twg login` done, Jira setup's TWG choice asks for no variables and the
+  panel lists the same issues as an API-token connection.
 - Clicking a Jira row (HERDRHELM, the real site, API-token connection) shows
   its brief below the list, not the browser: key, summary, status, type,
   priority, assignee, reporter, sprint or Backlog, labels, the description as
@@ -1286,6 +1318,9 @@ below), not as raw source; a pencil still edits the raw text.
   with it the crew's space closes, the owner's space stays shown, and the
   worktree and branch are gone. With a process left running in the worktree the
   space closes, the worktree stays and the reply names the process.
+- In a linked worktree, `scripts/install.sh` writes only that worktree's app
+  home, and `scripts/preview.sh start`, `shot` and `stop` work without changing
+  the person's window.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.

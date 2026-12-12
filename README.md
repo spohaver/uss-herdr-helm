@@ -10,37 +10,53 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 ## What's on screen
 
 - **Top bar:** the space and its branch; the repo's Jira board (the active
-  sprint on a scrum board) with your issues counted per column; ready,
-  in-flight and blocked bead counts; working agents; **Needs you**: agents waiting on you, beads labeled
-  `human`, and what happened since you last looked (PRs/MRs merged and checks
-  failed on bead branches, beads closed by agents). Click Needs you for the
-  list; opening it clears what you've seen. Click the Jira lanes for an
-  overview of every space: its beads and its lanes, and a click goes there.
-  Then the date and a clock. A soft
-  cyan comet sweeps along the bar while any agent works.
+  sprint on a scrum board) with your issues counted per column, or for My work
+  or a JQL query its issues by status; ready, in-flight and blocked bead counts;
+  working agents; **Needs you**: agents waiting on you, beads labeled `human`,
+  and what happened since you last looked (PRs/MRs merged and checks failed on
+  bead branches, beads closed by agents); the Captain's state while one runs;
+  then the date and a clock. Click Needs you for the list; opening it clears
+  what you've seen. Click the Jira lanes for an overview of every space: its
+  beads and its lanes, and a click goes there. A soft cyan comet sweeps along
+  the bar while any agent works.
 - **Left:** your spaces (with branch and ahead/behind) and agents by status,
   from Herdr's own sidebar.
 - **Center:** the tab strip and terminals. A tab named after a bead id shows
   the bead's title, and the brief follows that tab.
-- **Right:** a work column you switch with the strip on top: Beads (the ready
-  queue over the bead brief), Jira, Issues, PRs or MRs, previous Sessions and
-  Changes. Issues and PRs/MRs follow the repo's origin: GitHub's panels in a
-  GitHub repo, GitLab's (self-hosted too) in a GitLab repo; ▶ on an issue (or
-  a Jira issue) makes it a bead and starts an agent on it. Click an issue
-  for its brief underneath: labels, assignees, milestone, linked PRs/MRs,
-  description and comments, with the same controls as a PR/MR's (comment,
-  edit, labels, assignees, close, reopen); + opens a new issue. Click a PR/MR for
-  its brief underneath: state, review, checks, merge readiness, description,
-  comments, files and the bead it's for (the branch you're on opens by
-  itself), and the controls to comment, edit the title and description, mark
-  it ready or draft, change labels and reviewers, approve, close or reopen,
-  and merge (after a confirmation box; never with conflicts). On a bead's
-  branch with no PR/MR yet, NEW PR opens one with the bead's title and
-  description, pushing the branch first. Jira shows the
-  repo's own project, else a default for every other space (your open issues
-  until you pick one). Its + makes a new ticket: project, type, summary,
-  description, assignee and sprint, plus whatever fields Jira requires for that
-  project and type, then shows the new key and its link.
+- **Right:** a work column you switch with the strip on top:
+  - **Beads:** the ready queue over the bead brief.
+  - **Jira:** the repo's own project, else a default for every other space (your
+    open issues until you pick one), over the issue's brief.
+  - **Issues** and **PRs** or **MRs:** a list over a brief. They follow the
+    repo's origin: GitHub in a GitHub repo, GitLab (self-hosted too) in a
+    GitLab repo.
+  - **Sessions** (previous agent sessions to resume) and **Changes**.
+
+## Jira, Issues and PRs/MRs
+
+▶ on a Jira, GitHub or GitLab issue makes it a bead and starts an agent on it.
+Clicking a row shows it in the brief under the list, with OPEN for the browser.
+
+- **Jira list:** search, chips to narrow by person (WHO), sprint or backlog
+  (WHERE) and status, and on each issue its sprint or BACKLOG. Finished issues
+  outside a current sprint show only under DONE. A query limited by assignee
+  offers to load the unassigned issues too. **+** makes a new ticket: project,
+  type, summary, description, assignee and sprint, plus whatever fields Jira
+  requires for that project and type.
+- **Jira brief:** fields, description and comments, with a box to add one.
+  Start, assign to me or unassign, change status (with its resolution), move to
+  a sprint or the backlog, set story points, watch and manage watchers, and
+  delete (after an Are-you-sure box).
+- **Issue brief:** state, labels, milestone, assignees, linked PRs/MRs,
+  description and comments. Comment, edit the title and description, change
+  labels and assignees, close and reopen. **+** opens a new issue.
+- **PR/MR brief:** state, review, checks or pipeline, merge readiness,
+  description, comments, files and the bead it's for (the branch you're on opens
+  by itself). Comment, edit the title and description, mark it ready or draft,
+  change labels and reviewers, approve, close or reopen, and merge (after a
+  confirmation box; never with conflicts). On a bead's branch with no PR/MR yet,
+  NEW PR or NEW MR opens one with the bead's title and description, pushing the
+  branch first.
 
 ## Working with beads
 
@@ -51,7 +67,10 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   branch named after it, in its own space, told to claim and close the bead.
   If a tab for the bead is already open anywhere, it takes you there. A bead
   labeled `role:<name>` tells the agent to use the repo's `<name>` skill when
-  `.claude/skills/<name>/` exists.
+  `.claude/skills/<name>/` exists. In a plain (non-Git) folder, or with
+  **Engage in** set to Current checkout, the agent works in the folder itself.
+  It asks first (ENGAGE ANYWAY) when the bead is already in progress or closed,
+  or when the agent would share a checkout with another bead's.
 - **Needs a person:** beads labeled `human` wait under Needs you with no ▶.
   The brief offers Respond (answer and close), Dismiss, and Agent to research
   (an agent that lays out the options and recommends one, without deciding).
@@ -62,16 +81,18 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   search text, epic, label (grouped by `key:` prefix, like `milestone:` or
   `role:`), type and priority.
 - **From an issue:** ▶ on a Jira, GitHub or GitLab issue makes it a bead
-  (external ref `jira-<KEY>`, `gh-<n>`, or the issue's link on a self-hosted
-  host; reused while it's open) and engages it like any other. The bead
-  carries the issue's text, and the agent is told to name the issue in its
-  PR/MR so merging closes it.
+  (external ref `jira-<KEY>`, `gh-<n>` on github.com, `gl-<n>` on gitlab.com,
+  or the issue's link on any other host; reused while it's open) and engages it
+  like any other. The bead carries the issue's text, and a GitHub or GitLab
+  one tells the agent to name the issue in its PR/MR so merging closes it.
 - **New bead (+):** title, type, priority, description and acceptance.
 - **Bead brief:** everything about the selected bead, and the controls to
   change it:
   - Pencils edit the title, acceptance, description, design and notes;
     "+ Field" buttons add missing ones. Saving first checks whether an agent
     changed the bead meanwhile and asks before overwriting.
+  - Text and comments are shown as Markdown, and `- [ ]` checkboxes and `- ( )`
+    radios in a field can be clicked (also in PR/MR and issue descriptions).
   - The priority chip picks P0–P4. The `@ name` chip assigns: Me (your git
     name), anyone you type, or Unassign.
   - Claim (assigns you, in progress) becomes Release once claimed. Close asks
@@ -91,39 +112,41 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   Worktrees Claude Code or Codex made are left to them. Ported from
   [Coordinator](https://github.com/petekp/coordinator)'s fleet-sweep.
 
-- **Captain** (switch, off by default): a ship's-wheel button in the queue
-  header starts, or goes to, a Claude Code tab named `captain` in the repo's
-  main checkout: an ordinary interactive Claude Code session you can type to,
-  whose rules (`mods/helm-bridge/captain.md`) are part of its system prompt, so
-  the tab opens on a short ask and its short report, not on the rules. It is your
-  one point of contact for the repo: you ask it about the queue, Jira, Issues
-  and PRs/MRs and about the crew (its name for the worktree agents), and it
-  launches, watches and closes out the crew. Ask "what needs me?" and it answers
-  in order: blocked crew, crew waiting on your check, reviews waiting, failing
-  checks. It reads freely; it comments, assigns, changes status or sprint, opens
-  and merges only after your yes, through the same code the panels use. It never approves anything for a
-  crew member (and never takes a suggested prompt in a crew member's input box
-  for your answer), asks before every merge, dry-runs anything destructive,
-  closes a finished crew member out (checks the bead and branch, merges, then
-  removes the worktree and branch only on a SAFE sweep verdict), closes only
-  spaces Engage or it opened, puts your own space back after closing one,
-  launches crew in waves of about three through the same engage the
-  ▶ button uses (same worktree, branch, space, tab and task, without moving your
-  window), and takes the merge policy from the repo itself. Edit
-  `mods/helm-bridge/captain.md` to change how it behaves. While it has crew it
-  runs a small read-only watch in the background and is woken only by news: a
-  crew member waiting on your answer (it tells you what is asked and presses
-  nothing), stopped, finished or stalled. The top bar shows whether the Captain
-  is working, needs you or is idle. It talks to you with a light Star Trek
-  flavour (the crew's sessions are away teams, a blocked or stalled crew member
-  is a red alert with the reason on the same line, a status may open with a
-  Captain's log line). **Captain's voice** sets it to off, light or full; the
-  facts are the same at each, and none of it goes into commands, commits, beads
-  or what it sends the crew. The setting applies to a Captain started after you
-  change it; a running one drops the voice if you ask.
-
 `bd` decides which database a repo uses (local or a shared Dolt server); the
 helm just runs `bd` in the repo's folder.
+
+## The Captain
+
+A switch, off by default. A button (a navigation arrowhead) in the queue
+header starts, or goes to, a Claude Code tab named `captain` in the repo's
+main checkout: an ordinary interactive Claude Code session you can type to,
+whose rules (`mods/helm-bridge/captain.md`) are part of its system prompt, so
+the tab opens on a short ask and its short report, not on the rules. It is your
+one point of contact for the repo: you ask it about the queue, Jira, Issues
+and PRs/MRs and about the crew (its name for the worktree agents), and it
+launches, watches and closes out the crew. Ask "what needs me?" and it answers
+in order: blocked crew, crew waiting on your check, reviews waiting, failing
+checks. It reads freely; it comments, assigns, changes status or sprint, opens
+and merges only after your yes, through the same code the panels use. It never approves anything for a
+crew member (and never takes a suggested prompt in a crew member's input box
+for your answer), asks before every merge, dry-runs anything destructive,
+closes a finished crew member out (checks the bead and branch, merges, then
+removes the worktree and branch only on a SAFE sweep verdict), closes only
+spaces Engage or it opened, puts your own space back after closing one,
+launches crew in waves of about three through the same engage the
+▶ button uses (same worktree, branch, space, tab and task, without moving your
+window), and takes the merge policy from the repo itself. Edit
+`mods/helm-bridge/captain.md` to change how it behaves. While it has crew it
+runs a small read-only watch in the background and is woken only by news: a
+crew member waiting on your answer (it tells you what is asked and presses
+nothing), stopped, finished or stalled. The top bar shows whether the Captain
+is working, needs you or is idle. It talks to you with a light Star Trek
+flavour (the crew's sessions are away teams, a blocked or stalled crew member
+is a red alert with the reason on the same line, a status may open with a
+Captain's log line). **Captain's voice** sets it to off, light or full; the
+facts are the same at each, and none of it goes into commands, commits, beads
+or what it sends the crew. The setting applies to a Captain started after you
+change it; a running one drops the voice if you ask.
 
 ## Settings
 
@@ -133,7 +156,7 @@ All in Settings › Look while the helm is shown.
 |---|---|---|
 | Bezel | Pearl, Graphite | Pearl |
 | Work column | On, Off (hides the right column) | On |
-| Jira, Previous sessions | Show or hide each in the work column | All on |
+| Jira, Previous sessions | Show or hide each in the work column (Jira off also hides the top bar's lanes) | All on |
 | GitHub, GitLab | Use each host for Issues and PRs/MRs in repos whose origin is on it | All on |
 | Engage in | Fresh worktree, Current checkout | Fresh worktree |
 | Worktree sweep | On, Off | Off |
@@ -162,6 +185,8 @@ scripts/install.sh             # install or update (backs up what it replaces)
 scripts/install.sh --uninstall # remove (backs up first)
 ```
 
+Then `ctrl-shift-l` in Herdr, or `herdr-app do layout.switch --name uss-herdr-helm`.
+
 Herdr started from the desktop menu doesn't read your shell's rc files: export
 the Jira variables in `~/.profile`, then log out and back in, and link any
 program installed through a shell rc (like a `gh` or `glab` under your home) into a
@@ -178,13 +203,11 @@ pick a project (or My work) for this repo or for every space. Settings live in
 `~/.config/herdr-app/integrations/jira.json`; a Mission Control install's Jira
 connections are copied in the first time.
 
-Then `ctrl-shift-l` in Herdr, or `herdr-app do layout.switch --name uss-herdr-helm`.
-
 ## Mods
 
 | Mod | What it is |
 |---|---|
-| [`helm-bridge`](mods/helm-bridge/README.md) | The helm's own mod: the top bar, tab strip, source strip, ready queue, bead brief, Jira, Issues and PRs/MRs, the Needs you list and the worktree sweep |
+| [`helm-bridge`](mods/helm-bridge/README.md) | The helm's own mod: the top bar, tab strip, source strip, ready queue, bead brief, Jira, Issues and PRs/MRs with their briefs, the Needs you list, the Captain and the worktree sweep |
 | [`helm-sessions`](mods/helm-sessions/README.md) | Mission Control's Sessions panel, included: previous agent sessions to resume |
 
 The left column, panes, Changes and menus are Herdr's own built-in parts.
@@ -204,8 +227,10 @@ In a linked git worktree both scripts use that worktree's own app home
 (`~/.cache/uss-herdr-helm/<worktree>`), so sessions working side by side don't
 replace each other's files; `--live` uses yours instead. `scripts/preview.sh
 start` runs a private Herdr on it, on a virtual display (Linux; screenshots
-need Xvfb), with its own herdr-core session: `scripts/preview.sh shot x.png`.
-`RECIPE.md` describes the whole build.
+need Xvfb), with its own herdr-core session: `scripts/preview.sh shot x.png`,
+then `scripts/preview.sh stop`. Don't run `herdr-app` in a terminal inside the
+preview: for now it reaches your real window. `RECIPE.md` describes the whole
+build.
 
 ## Fonts
 
