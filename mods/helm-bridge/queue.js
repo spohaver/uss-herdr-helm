@@ -41,7 +41,7 @@ function inFolder(s, dir) {
 
 // The first message the captain template gets with its instructions: where it is.
 function captainTask(main) {
-  return `You are the Captain of the repo whose main checkout is ${main}. Look at its queue and its running agents with bd, hc ls and herdr-app ls, tell me in a few lines how things stand, and wait for what I ask.`;
+  return `You are the Captain of the repo whose main checkout is ${main}. Look at its queue and its running agents with bd, hc ls and herdr-app ls, tell me in a few lines how the queue and the crew stand, and wait for what I ask.`;
 }
 
 const isHuman = (b) => (b.labels ?? []).includes("human");

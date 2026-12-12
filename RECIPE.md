@@ -707,21 +707,43 @@ below), not as raw source; a pencil still edits the raw text.
   isn't shown); else a tab named `captain` opens in it with argv `["hc", "run",
   "captain", <task>]`; with no such space, a new space is made on the main
   checkout with that tab. The task only says which checkout this is and asks
-  for a short report of the queue and agents. The role and rules are the
+  for a short report of the queue and the crew. The role and rules are the
   `captain` hc template, `templates/captain.md` (frontmatter `name`,
   `description`, `command: claude`; the body is the instructions hc sends with
   the task as the first message). `scripts/install.sh` copies it to
   `~/.config/herdr-core/templates/` (`HC_TEMPLATES_DIR` overrides) and
-  `sync-from-herdr.sh` copies it back. It states the epic's rules in plain
-  prose: the Captain is the point of contact; never approves anything for an
-  agent (it reads the screen, says what is asked and waits; `hc send` only for
-  routine nudges to idle agents); flags stalled agents; dry-runs destructive
-  steps and follows the sweep's refusals (no uncommitted files, unpushed
-  commits, open terminal or running process); closes only spaces ▶ Engage or it
-  opened and leaves the person's window alone; takes the merge policy from the
-  repo (AGENTS.md, CLAUDE.md, `bd memories`) and asks before every merge by
-  default; leaves the database to `bd`; and takes one short turn per wake-up
-  with `hc wait` between. Its voice is not in the template (a later bead).
+  `sync-from-herdr.sh` copies it back. It is plain prose, and carries the epic's
+  rules. It calls the worktree agents the crew, and makes the Captain the owner's
+  point of contact and read-mostly liaison for beads, Jira, Issues and PRs/MRs.
+  Rules: never approve anything for a crew member (it reads the screen, says what
+  is asked and waits; `hc send` only for routine nudges to idle crew), and never
+  take text in a crew member's input box (Claude Code's suggested prompts) as the
+  owner's reply, since only the bead's status or a real message counts; flag
+  stalled crew; dry-run destructive steps and follow the sweep's refusals (no
+  uncommitted files, unpushed commits, open terminal or running process); close
+  only spaces ▶ Engage or it opened and leave the owner's window alone; take the
+  merge policy from the repo (AGENTS.md, CLAUDE.md, `bd memories`) and ask before
+  every merge by default; leave the database to `bd`; one short turn per wake-up
+  with `hc wait` between; keep shell commands simple (zsh does not word-split
+  variables). Launching follows ▶: `git worktree add -b <bead>`, then
+  `space.new` with `focus false` and the ▶ task text, plus standing lines for the
+  crew (shared app home: confirm its mod folder holds the worktree and
+  re-install if not; rebase on main right before merging; follow the repo's git
+  strategy; don't drive the display, say what to click and leave the bead open;
+  stop when finished; name anything made in a real tracker as throwaway and
+  report it), in waves of about three. Watching: `hc ls`, `hc get`, `herdr-app ls`
+  and `hc wait`, a read-only watch that reports only changes (working, idle or
+  blocked, bead status, uncommitted files, commits ahead, merged), a nudge after
+  45 minutes of work or when main is ahead of origin, and re-arming a watch
+  (they expire) only while crew are aboard. Ready to clean means the bead is
+  closed, no uncommitted files, the branch is an ancestor of main and main is
+  pushed; before closing, it reads the crew member's screen for a pending
+  question or unsent prompt, asks the owner, integrates by the repo's policy,
+  dry-runs, then `space.close` (confirmed), `git worktree remove`, `git branch
+  -d`, and `space.select` on the owner's own space (closing a space moves
+  focus). A crew member that finishes with a human check open stays idle; the
+  Captain carries the check to the owner in plain steps and closes the bead only
+  when the owner says it works. Its voice is not in the template (a later bead).
   **Watch out:** `hc run <template>` in a tab leaves the tab's own terminal an
   `hc` client and runs Claude as its child terminal, so the Agents list may
   not show the tab as Claude Code. The Captain's `hc` name is unset so several

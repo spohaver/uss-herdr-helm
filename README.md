@@ -95,10 +95,14 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   header starts, or goes to, a Claude Code tab named `captain` in the repo's
   main checkout, run from the `captain` [hc](https://herdr.dev) template that
   `scripts/install.sh` puts in `~/.config/herdr-core/templates/`. It is your
-  one point of contact for the repo: you ask it about the queue and the agents,
-  and it watches them. It never approves anything for an agent, asks before
-  every merge, dry-runs anything destructive, closes only spaces Engage or it
-  opened, and takes the merge policy from the repo itself. Edit
+  one point of contact for the repo: you ask it about the queue, Jira, Issues
+  and PRs/MRs and about the crew (its name for the worktree agents), and it
+  launches, watches and closes out the crew. It never approves anything for a
+  crew member (and never takes a suggested prompt in a crew member's input box
+  for your answer), asks before every merge, dry-runs anything destructive,
+  closes only spaces Engage or it opened, puts your own space back after
+  closing one, launches crew in waves of about three, and takes the merge policy
+  from the repo itself. Edit
   `templates/captain.md` to change how it behaves.
 
 `bd` decides which database a repo uses (local or a shared Dolt server); the
