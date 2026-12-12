@@ -21,6 +21,7 @@ block and picks the view with `props.view`.
 | `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking one shows it in the brief under the list |
 | `reviewbrief` | PRs/MRs, bottom | The PR/MR brief: state, review, checks or pipeline jobs, merge readiness, description, comments, files, and the bead it's for, with comment, edit, ready/draft, labels, reviewers, approve, close, reopen and merge |
 | `issuebrief` | Issues, bottom | The issue brief: state, labels, milestone, assignees, the PRs/MRs linked to it, description and comments, with Start, comment, edits, labels, assignees, close and reopen |
+| `jirabrief` | Jira, bottom | The Jira issue brief: status, type, priority, assignee, reporter, sprint or Backlog, labels, description (Atlassian Document Format as text) and comments, newest last, under an actions row (Start; the other actions plug in through `jiraactions.js`), with OPEN for the browser |
 | `create` | Dialog | New bead |
 | `hostcreate` | Dialog, from the Issues or PRs/MRs + | New issue (title, description, labels), or a new PR/MR for the checked-out branch, filled from its bead, pushing it first if needed |
 | `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in (twg, or an API token's variables), check, and what to show for this repo or every space |
@@ -44,7 +45,7 @@ block and picks the view with `props.view`.
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |
 | `needs.js` | The NEEDS YOU list |
 | `sprint.js`, `overview.js` | The top bar's Jira lanes (board, active sprint, your issues per column) and the overview of every space |
-| `jira.js`, `jiraview.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, and its setup dialog. `jira.js` also holds the one place Jira is changed (assign, comment, story points, status, sprint, watchers, create, delete), over REST or twg |
+| `jira.js`, `jiraview.js`, `jirabrief.js`, `jiraactions.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, its brief (fields, description, comments, an actions row) with the list of actions it draws, and the setup dialog. `jira.js` also holds the one place Jira is changed (assign, comment, story points, status, sprint, watchers, create, delete), over REST or twg |
 | `hosted.js` | The Issues and PRs/MRs panels |
 | `review.js`, `issue.js`, `hostbrief.js` | Read one PR/MR or issue into one shape for both hosts, and the brief that draws either with its controls |
 | `hostcli.js` | Runs `gh` and `glab` for the briefs: every change, who you are, the repo's labels, merge methods and default branch |

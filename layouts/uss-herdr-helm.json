@@ -446,13 +446,42 @@
                 },
                 {
                   "id": "jira",
-                  "type": "block",
-                  "content": {
-                    "mod": "helm-bridge",
-                    "props": {
-                      "view": "jira"
+                  "type": "column",
+                  "divider": {
+                    "width": 1,
+                    "color": "border",
+                    "hover": "accent"
+                  },
+                  "children": [
+                    {
+                      "id": "helm-jira",
+                      "type": "block",
+                      "size": {
+                        "weight": 3
+                      },
+                      "min": 120,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "jira"
+                        }
+                      }
+                    },
+                    {
+                      "id": "helm-jira-brief",
+                      "type": "block",
+                      "size": {
+                        "weight": 2
+                      },
+                      "min": 100,
+                      "content": {
+                        "mod": "helm-bridge",
+                        "props": {
+                          "view": "jirabrief"
+                        }
+                      }
                     }
-                  }
+                  ]
                 },
                 {
                   "id": "issues",

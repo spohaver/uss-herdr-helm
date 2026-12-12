@@ -395,21 +395,104 @@ export async function search(c, jql) {
   return { issues, more: Boolean(token), sprints: Boolean(sprintId) };
 }
 
-// The issue's description as plain text (Atlassian Document Format), for a bead.
+// Atlassian Document Format (what Jira stores a description or a comment as) as readable
+// plain text: paragraphs split by a blank line, lists with bullets or numbers, quotes with
+// "> ", tables a row a line, mentions as @name, links as "text (url)". A plain string (some
+// twg answers) comes back as it is. Anything it doesn't know contributes its text.
+export function adfText(doc) {
+  if (typeof doc === "string") return doc.trim();
+  const inline = (n) => {
+    if (!n || typeof n !== "object") return "";
+    switch (n.type) {
+      case "text": {
+        const href = n.marks?.find((m) => m.type === "link")?.attrs?.href, text = n.text ?? "";
+        return href && href !== text ? `${text} (${href})` : text;
+      }
+      case "hardBreak": return "\n";
+      case "mention": return n.attrs?.text ?? "@someone";
+      case "emoji": return n.attrs?.text ?? n.attrs?.shortName ?? "";
+      case "inlineCard": case "blockCard": case "embedCard": return n.attrs?.url ?? "";
+      case "status": return `[${n.attrs?.text ?? ""}]`;
+      case "date": { const ms = Number(n.attrs?.timestamp); return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : ""; }
+      case "media": case "mediaInline": case "mediaSingle": case "mediaGroup": return "[attachment]";
+      default: return (n.content ?? []).map(inline).join("");
+    }
+  };
+  // The lines of a list item, the marker on the first and the rest lined up under it.
+  const item = (marker, n) => {
+    const lines = (n.content ?? []).map(block).filter(Boolean).join("\n").split("\n");
+    return lines.map((l, i) => (i ? " ".repeat(marker.length) : marker) + l).join("\n");
+  };
+  const block = (n) => {
+    if (!n || typeof n !== "object") return "";
+    const kids = n.content ?? [];
+    switch (n.type) {
+      case "bulletList": return kids.map((k) => item("\u2022 ", k)).join("\n");
+      case "orderedList": return kids.map((k, i) => item(`${(n.attrs?.order ?? 1) + i}. `, k)).join("\n");
+      case "taskList": return kids.map((k) => item(k.attrs?.state === "DONE" ? "\u2611 " : "\u2610 ", k)).join("\n");
+      case "blockquote": return kids.map(block).filter(Boolean).join("\n\n").split("\n").map((l) => `> ${l}`).join("\n");
+      case "rule": return "\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500";
+      case "table": return kids.map((row) => (row.content ?? []).map((cell) => (cell.content ?? []).map(block).filter(Boolean).join(" ").replace(/\s*\n\s*/g, " ")).join(" | ")).join("\n");
+      case "paragraph": case "heading": case "codeBlock": case "text": return inline(n);
+      case "mediaSingle": case "mediaGroup": return "[attachment]";
+      default: return kids.some((k) => k?.type && !/^(text|hardBreak|mention|emoji|inlineCard|status|date|mediaInline)$/.test(k.type))
+        ? kids.map(block).filter(Boolean).join("\n\n") : inline(n);
+    }
+  };
+  return block(doc).replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// The issue's description as plain text, for a bead.
 export async function description(c, key) {
   const doc = isTwg(c)
     ? (await twg(c, ["jira", "workitem", "get", key, "--fields", "description"])).data?.[0]?.description
     : (await get(c, `/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: "description" })).fields?.description;
-  const parts = [];
-  const walk = (n) => {
-    if (!n || typeof n !== "object") return;
-    if (n.type === "text" && typeof n.text === "string") parts.push(n.text);
-    if (n.type === "hardBreak") parts.push("\n");
-    for (const k of n.content ?? []) walk(k);
-    if (["paragraph", "heading", "listItem", "codeBlock", "blockquote"].includes(n.type)) parts.push("\n");
+  return adfText(doc);
+}
+
+// One issue for the brief: its fields, description as text and comments, oldest first
+// (so the newest is last). `sprints` says whether the site has sprints; `sprint` is the
+// active or next one, else the latest it was in (closed), else null (the backlog).
+// Comments are best effort: a failure leaves `comments` null and the reason in
+// `commentsError`, not a blank brief.
+const DETAIL = "summary,status,priority,issuetype,assignee,reporter,labels,description,created,updated";
+const COMMENTS = 100;
+export async function issue(c, key) {
+  const k = needKey(key), sprintId = await sprintField(c);
+  const fields = sprintId ? `${DETAIL},${sprintId}` : DETAIL;
+  let x, raw = null, commentsError = null;
+  if (isTwg(c)) {
+    x = (await twg(c, ["jira", "workitem", "get", k, "--comments", "--fields", fields])).data?.[0];
+    raw = x?.comments ?? x?.comment?.comments ?? [];
+  } else {
+    x = await get(c, issuePath(k), { fields });
+    try {
+      // The newest 100 when there are more.
+      const first = await get(c, `${issuePath(k)}/comment`, { orderBy: "created", maxResults: COMMENTS });
+      raw = first.total > COMMENTS && first.comments?.length < first.total
+        ? (await get(c, `${issuePath(k)}/comment`, { orderBy: "created", startAt: first.total - COMMENTS, maxResults: COMMENTS })).comments
+        : first.comments;
+    } catch (e) { commentsError = e?.message ?? String(e); }
+  }
+  if (!x?.key) throw new JiraError("notfound", `Jira couldn't find ${k}, or this account can't see it.`);
+  const f = x.fields ?? x;   // the REST API nests fields; twg lists them on the issue
+  const spr = (Array.isArray(f[sprintId]) ? f[sprintId] : []).filter((v) => v && typeof v === "object");
+  const last = [...spr].reverse().find((v) => v.state === "closed");
+  const stamp = (v) => Date.parse(v ?? "") || 0;
+  return {
+    key: x.key, id: x.id, title: f.summary ?? "", url: `${site(c)}/browse/${x.key}`, project: x.key.split("-")[0],
+    status: f.status?.name ?? "", group: GROUP[f.status?.statusCategory?.key] ?? "todo",
+    type: f.issuetype?.name ?? null, priority: f.priority?.name ?? null,
+    assignee: f.assignee?.displayName ?? null, assigneeId: f.assignee?.accountId ?? null,
+    reporter: f.reporter?.displayName ?? null, labels: Array.isArray(f.labels) ? f.labels : [],
+    sprints: Boolean(sprintId), sprint: currentSprint(spr) ?? (last ? { name: last.name ?? "", state: "closed" } : null),
+    created: stamp(f.created), updated: stamp(f.updated), description: adfText(f.description),
+    comments: raw && raw.map((m) => ({
+      id: m.id ?? null, author: m.author?.displayName ?? m.author?.name ?? (typeof m.author === "string" ? m.author : "Someone"),
+      authorId: m.author?.accountId ?? null, at: stamp(m.created), body: adfText(m.body),
+    })).sort((a, b) => a.at - b.at),
+    commentsError,
   };
-  walk(doc);
-  return parts.join("").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 // --- Agile API (boards, columns, active sprint) ----------------------------------

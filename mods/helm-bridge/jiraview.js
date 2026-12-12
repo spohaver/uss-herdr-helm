@@ -1,13 +1,13 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, checking, shared, notify, openOverlay } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, location, openLink, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
+import { theme, checking, shared, setShared, notify, openOverlay } from "herdr";
+import { LABEL_FONT, MONO, GLYPH, label, location, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
 import { scopeFor, search, description, beadType, beadPriority, isTwg, MAX_ISSUES } from "./jira.js";
 
 // The Jira panel: issues for the focused folder's project (its repo binding), else the
-// install's "my work" query. A row opens the issue in the browser; its ▶ makes the issue a
-// bead (external ref jira-<KEY>, reused if it already exists) and engages it like the
-// queue's ▶.
+// install's "my work" query. A row shows the issue in the brief below (shared
+// helm.jira.issue = { key, cwd, on, at }; jirabrief.js); its ▶ makes the issue a bead
+// (external ref jira-<KEY>, reused if it already exists) and engages it like the queue's ▶.
 
 const POLL_MS = 120000;
 const JIRA_GLYPH = "\u{f0303}";
@@ -19,6 +19,44 @@ const NOBODY = "\u0000unassigned";   // the Who row's chip for issues with no as
 // An issue the default list shows: unfinished, or finished but in a current sprint.
 const listed = (x) => x.group !== "done" || Boolean(x.sprint);
 const placeOf = (x) => (x.group === "done" ? null : x.sprint ? "sprint" : "backlog");
+
+// What a scope that names no connection says, or null when it has one.
+export function noScope(scope) {
+  if (scope.none === "noconnection") return { error: "No Jira connection", hint: "There's no Jira site set up in this Herdr yet.", setup: "Set up Jira" };
+  if (scope.none) return { error: "Which Jira?", hint: "More than one Jira connection is set up and none is the default.", setup: "Choose for this repo" };
+  return null;
+}
+
+// A failed Jira read as what a panel shows: { error, hint?, detail?, setup? }, the plain
+// reason first.
+export function explain(e, scope) {
+  switch (e?.code) {
+    case "novars": return { error: e.message, setup: "Open setup", hint: "Export it in ~/.profile, then log out and back in: Herdr started from the desktop menu doesn't read shell rc files (see Watch out in RECIPE.md)." };
+    case "notwg": return { error: e.message, setup: "Open setup", hint: "twg is Atlassian's command line tool (developer.atlassian.com/cloud/twg-cli). Setup can use an API token instead." };
+    case "auth": return isTwg(scope?.connection)
+      ? { error: e.message, setup: "Open setup", hint: `Run twg login in a terminal, then refresh. ${e.detail ?? ""}`.trim() }
+      : { error: e.message, setup: "Open setup", hint: `Check the email and API token in $${scope?.connection?.auth?.usernameEnv ?? "?"} and $${scope?.connection?.auth?.tokenEnv ?? "?"} for ${scope?.connection?.site ?? "the site"}.` };
+    case "query": return { error: e.message, detail: e.detail || scope?.jql };
+    case undefined: return { error: "Jira failed", detail: String(e?.message ?? e) };
+    default: return { error: e.message, detail: e.detail };
+  }
+}
+
+// ▶: the issue as a bead in the folder's database (made once, reused after), then the
+// queue engages it. `text` is the description when the caller has it; else it is read.
+export async function startIssue(loc, connection, issue, text) {
+  try {
+    const body = text ?? await description(connection, issue.key).catch(() => "");
+    const { bead, made } = await importBead(loc, {
+      ref: `jira-${issue.key}`, title: `${issue.key}: ${issue.title}`, type: beadType(issue.type),
+      priority: beadPriority(issue.priority), description: `From Jira: ${issue.url}${body ? `\n\n${body.slice(0, 8000)}` : ""}`,
+    });
+    if (made) notify({ title: `${bead.id} made from ${issue.key}`, level: "success", timeout: 4000 });
+    engageBead(bead);
+  } catch (e) {
+    notify({ title: `Couldn't start ${issue.key}`, level: "error", body: noDatabase(e?.message ?? e, loc.cwd) });
+  }
+}
 
 export class JiraView {
   constructor(view) {
@@ -61,50 +99,32 @@ export class JiraView {
     let scope;
     try {
       scope = (await scopeFor(loc)).scope;
-      if (scope.none === "noconnection") return { error: "No Jira connection", hint: "There's no Jira site set up in this Herdr yet.", setup: "Set up Jira" };
-      if (scope.none) return { error: "Which Jira?", hint: "More than one Jira connection is set up and none is the default.", setup: "Choose for this repo" };
+      const none = noScope(scope);
+      if (none) return none;
       const { issues, more, sprints } = await search(scope.connection, scope.jql);
       return { scope, issues, more, sprints };
     } catch (e) {
-      return { scope, ...this.explain(e, scope) };
+      return { scope, ...explain(e, scope) };
     }
   }
 
-  explain(e, scope) {
-    switch (e?.code) {
-      case "novars": return { error: e.message, setup: "Open setup", hint: "Export it in ~/.profile, then log out and back in: Herdr started from the desktop menu doesn't read shell rc files (see Watch out in RECIPE.md)." };
-      case "notwg": return { error: e.message, setup: "Open setup", hint: "twg is Atlassian's command line tool (developer.atlassian.com/cloud/twg-cli). Setup can use an API token instead." };
-      case "auth": return isTwg(scope?.connection)
-        ? { error: e.message, setup: "Open setup", hint: `Run twg login in a terminal, then refresh. ${e.detail ?? ""}`.trim() }
-        : { error: e.message, setup: "Open setup", hint: `Check the email and API token in $${scope.connection.auth?.usernameEnv ?? "?"} and $${scope.connection.auth?.tokenEnv ?? "?"} for ${scope.connection.site}.` };
-      case "query": return { error: e.message, detail: e.detail || scope?.jql };
-      case undefined: return { error: "Jira failed", detail: String(e?.message ?? e) };
-      default: return { error: e.message, detail: e.detail };
-    }
-  }
-
-  // ▶: the issue as a bead in this folder's database, then the queue engages it.
+  // ▶ on a row.
   start(issue, cx) {
     if (this.starting) return;
     const loc = location(), scope = this.data?.scope;
     if (!loc.cwd || !scope?.connection) return;
     this.starting = issue.key; cx.notify();
     cx.spawn(async (cx) => {
-      try {
-        const text = await description(scope.connection, issue.key).catch(() => "");
-        const { bead, made } = await importBead(loc, {
-          ref: `jira-${issue.key}`, title: `${issue.key}: ${issue.title}`, type: beadType(issue.type),
-          priority: beadPriority(issue.priority), description: `From Jira: ${issue.url}${text ? `\n\n${text.slice(0, 8000)}` : ""}`,
-        });
-        if (made) notify({ title: `${bead.id} made from ${issue.key}`, level: "success", timeout: 4000 });
-        engageBead(bead);
-      } catch (e) {
-        notify({ title: `Couldn't start ${issue.key}`, level: "error", body: noDatabase(e?.message ?? e, loc.cwd) });
-      } finally {
-        this.starting = null;
-        cx.notify();
-      }
+      await startIssue(loc, scope.connection, issue);
+      this.starting = null;
+      cx.notify();
     });
+  }
+
+  // A row shows its brief below.
+  select(issue) {
+    const { cwd, on } = location();
+    setShared("helm.jira.issue", { key: issue.key, cwd, on: on ?? null, at: Date.now() });
   }
 
   // --- drawing ----------------------------------------------------------------
@@ -134,9 +154,10 @@ export class JiraView {
   row(t, x) {
     const place = this.data?.sprints ? placeOf(x) : null;
     const color = x.group === "done" ? t.done : x.group === "progress" ? t.working : t.accent;
-    const busy = this.starting === x.key;
-    return v_flex().id(`j-${x.key}`).px(12).py(6).gap(3).flex_none().hover((s) => s.bg(t.hover)).cursor_pointer()
-      .on_click(() => openLink(x.url))
+    const busy = this.starting === x.key, picked = shared("helm.jira.issue")?.key === x.key;
+    return v_flex().id(`j-${x.key}`).px(12).py(6).gap(3).flex_none().bg(picked ? t.raised : "#00000000").hover((s) => s.bg(t.hover)).cursor_pointer()
+      .tooltip("Show it in the brief below")
+      .on_click(() => this.select(x))
       .child(h_flex().gap(8).items_center().min_w(0)
         .child(div().size(6).rounded(3).flex_none().border(1).border_color(color).bg(x.group === "todo" ? "#00000000" : color))
         .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.accent).child(x.key))
@@ -179,7 +200,12 @@ export class JiraView {
     const loc = location(), key = JSON.stringify(loc);
     // A new folder, or setup saved: load again.
     const changed = shared("helm.jira.changed") ?? 0;
-    if (key !== this.key) { this.key = key; this.changed = changed; this.data = null; this.refresh(cx); }
+    if (key !== this.key) {
+      // The brief's pick belongs to the folder it was made in.
+      const sel = shared("helm.jira.issue");
+      if (sel && this.key !== null && (sel.cwd !== loc.cwd || (sel.on ?? null) !== (loc.on ?? null))) cx.spawn(async () => setShared("helm.jira.issue", null));
+      this.key = key; this.changed = changed; this.data = null; this.refresh(cx);
+    }
     else if (changed !== this.changed) { this.changed = changed; this.refresh(cx); }
     const d = this.data, scope = d?.scope;
     const text = (this.search?.value() ?? "").trim().toLowerCase();

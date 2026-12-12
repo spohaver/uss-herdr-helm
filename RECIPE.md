@@ -120,7 +120,35 @@ Propo. Body text in the brief uses Geist.
      a ▶ (not on done issues or epics); under it the status in its color, then
      `type · priority · assignee · age`, and at the right the issue's sprint
      name (accent: its active sprint, else the next planned) or BACKLOG (dim:
-     in no sprint, or only in closed ones). Done issues carry neither.
+     in no sprint, or only in closed ones). Done issues carry neither. A click
+     on a row shows the issue in the Jira brief below (shared `helm.jira.issue`:
+     key, folder; the row gets the raised background) instead of opening the
+     browser; a pick made in another folder is dropped when the focus moves.
+   - **Jira brief** (`helm-bridge` view `jirabrief`, jirabrief.js; reads
+     through jira.js `issue()`, REST or twg alike): JIRA BRIEF, the key, a
+     reload button and OPEN (the browser). Body: the status chip (its color by
+     status category), `type · priority`, the key and the summary, then the
+     ACTIONS row, then ASSIGNEE, REPORTER, SPRINT (the active or next one, the
+     latest closed one with "(closed)", else Backlog; hidden on sites with no
+     sprints), LABELS, UPDATED and CREATED, DESCRIPTION (Atlassian Document
+     Format as plain text: paragraphs, bullet and numbered lists, quotes, tables
+     a row a line, links as `text (url)`, mentions as `@name`) and COMMENTS
+     (oldest first, so the newest is last, up to the newest 100; author and
+     age; a failed comment read says so there and leaves the rest). The
+     actions row is drawn from `jiraactions.js`: its `ACTIONS` list holds one
+     entry per action (id, order, `when`, `button`, an optional `panel`), and
+     the brief's layout never changes for a new one. The file's header
+     documents what an entry gets (the issue, the connection, a per-action
+     state bag, `run`, which shows the action in the header while it runs,
+     reports a failure's plain message in a red box under the row and reads the
+     issue again). START (▶, as the row's: bead `jira-<KEY>`, then engage) is
+     the first entry, not on done issues or epics. The brief reads again on a
+     new pick, after each action, when anything changes Jira (`helm.jira.changed`)
+     and every minute while the Jira panel is the one shown (`workShown`, never
+     while an action runs). A failed read says why in plain words, with the same
+     hint and Open setup button as the list ("Jira couldn't find that.", twg or
+     token not signed in, a variable Herdr can't see), never a blank panel.
+     Nothing picked: "Nothing selected".
    - Sessions (`helm-sessions`), Mission Control's mod, included and renamed
      (see NOTICE.md), header hidden. Changes: Herdr's `changes`, bare.
 
@@ -563,11 +591,11 @@ below), not as raw source; a pencil still edits the raw text.
   (`helm-herdr-spaces` + `helm-herdr-agents`) + `helm-herdr-foot`;
   `helm-center` column (corners) → `helm-tabs` + `helm-main` (tab: active);
   `helm-right` column (corners) → `helm-sources` + `helm-work` stack (`beads`
-  column of `helm-queue` + `helm-brief`; `jira`, `issues`, `reviews`,
-  `sessions`, `changes` blocks; `issues` column of `helm-issues` +
+  column of `helm-queue` + `helm-brief`; `jira` column of `helm-jira` +
+  `helm-jira-brief`; `issues` column of `helm-issues` +
   `helm-issue-brief`; `reviews` column of `helm-reviews` +
-  `helm-review-brief`; the jira, issues and reviews blocks are
-  `helm-bridge` views).
+  `helm-review-brief`; `sessions`, `changes` blocks; the lists and briefs
+  are `helm-bridge` views).
 - **Options**: `bezel` (pearl/graphite, sets root background and the four
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
@@ -578,7 +606,8 @@ below), not as raw source; a pencil still edits the raw text.
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
   (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js; markdown.js
   draws its text and the PR/MR and issue briefs' text), `sources`
-  (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
+  (sources.js), `jira` (jiraview.js), `jirabrief` (jirabrief.js, its brief;
+  jiraactions.js lists the actions it draws), `issues` and `reviews` (hosted.js),
   `reviewbrief` and `issuebrief` (hostbrief.js; review.js reads a PR/MR and
   issue.js an issue for it, and hostcli.js runs every `gh`/`glab` read and
   change for them),
@@ -609,7 +638,7 @@ below), not as raw source; a pencil still edits the raw text.
 - **herdr calls**: `spaces`, `panes`, `agents`, `focused`, `layout`,
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`,
-  `helm.jira.changed`, `helm.review`, `helm.issue`, `helm.hosted.changed`), `exec`,
+  `helm.jira.changed`, `helm.jira.issue`, `helm.review`, `helm.issue`, `helm.hosted.changed`), `exec`,
   `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira, reads and changes),
   `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
@@ -762,6 +791,16 @@ below), not as raw source; a pencil still edits the raw text.
   while bound repos keep theirs; ▶ on an issue makes
   one bead with external ref `jira-<KEY>` and engages it, and a second ▶ reuses
   that bead.
+- Clicking a Jira row (HERDRHELM, the real site, API-token connection) shows
+  its brief below the list, not the browser: key, summary, status, type,
+  priority, assignee, reporter, sprint or Backlog, labels, the description as
+  readable text and the comments newest last; START is in the actions row and
+  OPEN is in the header. An issue with a sprint shows its name, one in none
+  says Backlog. A key Jira doesn't have says "Jira couldn't find that." in
+  the brief. The brief is drawn the same for a twg connection (twg returns the
+  same fields), reads again only while the Jira panel is shown, and after an
+  action. A new action is one entry in `jiraactions.js` and no change to
+  `jirabrief.js`.
 - ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
   (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
   view` command and "Closes #n", and engages it in its own worktree; a second
