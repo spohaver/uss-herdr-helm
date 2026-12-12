@@ -351,6 +351,27 @@ an add box.
   (common.js `importBead` and `engageBead`, shared with Issues).
   jira.js also reads the Agile API (boards, board columns, active sprint, sprint
   and board issues) for the top bar's Jira lanes.
+  **Jira writes** (jira.js; the shared layer the issue brief and its actions
+  build on): one function per change, each taking the connection and running
+  the REST call (`fetch` with a method and JSON body) or the matching `twg jira
+  workitem` command: `assign` (me, none or an account), `addComment`,
+  `setStoryPoints`, `transitions` + `resolutions` + `transition` (to a status,
+  with an optional resolution and comment), `addToSprint` / `removeFromSprint`,
+  `watchers` / `watch` / `unwatch`, `createIssue`, `deleteIssue` (the caller
+  confirms first). Text goes to REST as Atlassian Document Format (`adf`) and to
+  twg as `--body-format plain`; twg arguments are passed as `--flag=value`, so
+  text starting with a dash can't be read as an option. A failure is a
+  `JiraError` (exported) whose message is fit to show: `readonly` (a token that
+  can read but lacks the write scope, which Atlassian answers with "scope does
+  not match"; it can't be known without trying, so the first change says so),
+  `auth`, `forbidden`, `notfound`, `invalid` (Jira's own words follow), `ratelimit`,
+  `network`, `http`, with `status` and `detail`. A success sets shared
+  `helm.jira.changed`, so the panel, the top bar and the overview read again; a
+  failure doesn't. `access(c, {key | project})` asks what the account may do
+  (REST `mypermissions`; null for twg, which has no such command).
+  **Watch out:** a move's resolution is refused when its screen has none: REST
+  reports whether it does (`resolution`), twg can't, so it offers one on every
+  move to a done status.
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
@@ -558,7 +579,7 @@ an add box.
   `layoutOptions`, `shared`/`setShared` (`helm.queue`, `helm.bead`,
   `helm.refresh`, `helm.engage`, `helm.closedHere`, `helm.watch.since`,
   `helm.jira.changed`, `helm.review`, `helm.issue`, `helm.hosted.changed`), `exec`,
-  `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira),
+  `readTextFile`, `writeTextFile` and `appHome` (Jira settings), `fetch` (Jira, reads and changes),
   `openOverlay`, `closeOverlay`,
   `notify`, `fonts`, `window`, `settings`, `run` (`tab.new`, `tab.select`,
   `tab.close`, `tab.rename`, `space.new`, `space.select`, `agent.focus`,

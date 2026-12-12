@@ -1,4 +1,4 @@
-import { exec, appHome, readTextFile, writeTextFile } from "herdr";
+import { exec, appHome, readTextFile, writeTextFile, setShared } from "herdr";
 
 // Jira Cloud for the helm: settings, which project a folder shows, and a small reader
 // (JQL search, plus the Agile API's boards, columns and active sprint for the top bar).
@@ -72,7 +72,7 @@ export async function updateSettings(edit) {
   throw new JiraError("settings", "Jira settings kept changing; try again.");
 }
 
-class JiraError extends Error {
+export class JiraError extends Error {
   constructor(code, message, extra = {}) { super(message); this.code = code; Object.assign(this, extra); }
 }
 
@@ -208,8 +208,9 @@ async function twgPath() {
 }
 
 // One twg command for a connection, as parsed JSON ({ data, pageInfo?, ... }). The sign-in
-// is the program's own; only the site is passed.
-async function twg(c, args) {
+// is the program's own; only the site is passed. A change (write) maps its failures with
+// writeError, so a refusal reads as "not allowed to change" rather than "can't see".
+async function twg(c, args, write = false) {
   const bin = await twgPath();
   const argv = ["--output", "json", "--output-summary", "none", "--site", host(c), ...args];
   const r = await exec(bin, argv, { timeout: 45000 }).catch((e) => {
@@ -217,8 +218,13 @@ async function twg(c, args) {
   });
   let json = null;
   try { json = JSON.parse(r.stdout); } catch { /* an error: read below */ }
-  if (r.code === 0 && json) return json;
+  if (r.code === 0 && json && json.ok !== false) return json;
   const text = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim();
+  if (write) {
+    const status = Number(json?.error?.statusCode) || Number(/HTTP status:\s*(\d{3})/.exec(text)?.[1]) || null;
+    const signedOut = /not (logged|signed)|log ?in|sign ?in|expired|no (active )?(session|profile|credentials)/i.test(text);
+    throw writeError(c, signedOut && !status ? 401 : status, json?.error?.message ?? "", text);
+  }
   const detail = text.replace(/\s+/g, " ").slice(0, 300);
   if (/not (logged|signed)|log ?in|sign ?in|unauthori[sz]ed|\b401\b|expired|no (active )?(session|profile|credentials)|authenticat/i.test(text))
     throw new JiraError("auth", "twg isn't signed in to Jira. Run: twg login", { detail });
@@ -288,14 +294,24 @@ const host = (c) => site(c).replace(/^https?:\/\//, "");
 // Scoped tokens only work through Atlassian's gateway, addressed by the site's cloud ID.
 const base = (c) => (c.cloudId ? `${GATEWAY}/ex/jira/${c.cloudId.toLowerCase()}` : site(c));
 
-async function get(c, path, params = {}) {
+// One REST call. A GET is a read; any other method is a change, whose failures are mapped
+// by writeError. Returns the parsed JSON, or null for an empty answer (204).
+async function request(c, method, path, { params = {}, body } = {}) {
   const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== "")
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
   const url = `${base(c)}${path}${qs ? `?${qs}` : ""}`;
   const headers = { Authorization: await authHeader(c), Accept: "application/json" };
+  const init = { method, headers };
+  if (body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(body); }
   let r;
-  try { r = await fetch(url, { headers }); }
+  try { r = await fetch(url, init); }
   catch (e) { throw new JiraError("network", `Couldn't reach ${site(c)}.`, { detail: String(e?.message ?? e) }); }
+  if (method !== "GET" && !r.ok) {
+    const text = await r.text().catch(() => "");
+    let detail = "";
+    try { const j = JSON.parse(text); detail = [...(j.errorMessages ?? []), ...Object.values(j.errors ?? {}), j.message].filter((x) => typeof x === "string").join(" "); } catch { detail = text.slice(0, 200); }
+    throw writeError(c, r.status, detail, text);
+  }
   if (r.status === 401) throw new JiraError("auth", "Jira didn't accept the email and token.");
   if (r.status === 403) throw new JiraError("forbidden", "This account can't see that in Jira.");
   if (r.status === 404) throw new JiraError("notfound", "Jira couldn't find that.");
@@ -306,8 +322,11 @@ async function get(c, path, params = {}) {
     try { const j = JSON.parse(body); detail = [...(j.errorMessages ?? []), ...Object.values(j.errors ?? {})].join(" "); } catch {}
     throw new JiraError(r.status === 400 ? "query" : "http", r.status === 400 ? "Jira couldn't run the query." : `Jira answered ${r.status}.`, { detail });
   }
-  return r.json();
+  const text = await r.text();
+  return text ? JSON.parse(text) : null;
 }
+
+const get = (c, path, params = {}) => request(c, "GET", path, { params });
 
 // The site's Sprint field (a custom field, its id differs per site), asked once per
 // connection: the id, or null when the site has none (no Jira Software). Not cached on
@@ -460,3 +479,262 @@ export async function boardIssues(c, boardId, jql) {
 // Bead fields for a Jira issue.
 export const beadType = (type) => (/bug/i.test(type ?? "") ? "bug" : /story|feature/i.test(type ?? "") ? "feature" : "task");
 export const beadPriority = (p) => ({ highest: 0, high: 1, medium: 2, low: 3, lowest: 4 })[String(p ?? "").toLowerCase()] ?? 2;
+
+// --- changes ---------------------------------------------------------------------
+//
+// One function per change, each taking the connection: it runs the REST call for an "api"
+// connection or the matching twg workitem command for a "twg" one, so a panel never cares
+// which. A failure is a JiraError whose message is fit to show as it is (code: "readonly" |
+// "auth" | "forbidden" | "notfound" | "invalid" | "ratelimit" | "network" | "http", plus
+// `detail` and the HTTP `status` when known). A success bumps helm.jira.changed, which
+// every Jira view watches, so the panel, the top bar and the overview read Jira again.
+//
+// A token that can only read can't be told from one that can write without writing, so the
+// first change it attempts fails with code "readonly" and a message saying so; access()
+// asks Jira what the account itself may do, to hide what it never may.
+
+// A Jira failure of a change -> the JiraError to throw. `status` is the HTTP status (null
+// when unknown), `detail` Jira's own words, `text` the whole answer.
+function writeError(c, status, detail, text = "") {
+  const clean = String(detail ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const extra = { status, detail: clean || String(text).replace(/\s+/g, " ").trim().slice(0, 300) };
+  const tw = isTwg(c);
+  // Atlassian refuses a scoped token that lacks the write scope with "scope does not match".
+  if ((status === 401 || status === 403) && /scope/i.test(text))
+    return new JiraError("readonly", tw
+      ? "twg's sign-in can read Jira but isn't allowed to change it. Run: twg login, and allow write access."
+      : "This API token can read Jira but isn't allowed to change it. Make one that can write (a scoped token needs write:jira-work).", extra);
+  if (status === 401) return new JiraError("auth", tw ? "twg isn't signed in to Jira. Run: twg login" : "Jira didn't accept the email and token.", extra);
+  if (status === 403) return new JiraError("forbidden", "This account isn't allowed to make that change in Jira.", extra);
+  if (status === 404) return new JiraError("notfound", "Jira couldn't find that issue, or this account can't see it.", extra);
+  if (status === 429) return new JiraError("ratelimit", "Jira is limiting requests; try again in a moment.", extra);
+  if (status === 400 || status === 409 || status === 422)
+    return new JiraError("invalid", clean ? `Jira didn't accept that: ${clean}` : "Jira didn't accept that change.", extra);
+  return new JiraError("http", clean ? `Jira couldn't make that change: ${clean}` : "Jira couldn't make that change.", extra);
+}
+
+const KEY = /^[A-Za-z][A-Za-z0-9_]*-\d+$/;
+function needKey(key) {
+  if (!KEY.test(String(key ?? ""))) throw new JiraError("invalid", `"${key ?? ""}" isn't a Jira issue key.`);
+  return String(key).toUpperCase();
+}
+const issuePath = (key) => `/rest/api/3/issue/${encodeURIComponent(needKey(key))}`;
+const same = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+// Plain text as an Atlassian Document Format doc (what REST wants for a comment or a
+// description): blank lines split paragraphs, single newlines are line breaks.
+export const adf = (text) => ({
+  type: "doc", version: 1,
+  content: String(text ?? "").replace(/\r\n?/g, "\n").split(/\n{2,}/).filter((p) => p.trim()).map((p) => ({
+    type: "paragraph",
+    content: p.split("\n").flatMap((line, i) => [...(i ? [{ type: "hardBreak" }] : []), ...(line ? [{ type: "text", text: line }] : [])]),
+  })),
+});
+const needText = (text, what) => {
+  if (!String(text ?? "").trim()) throw new JiraError("invalid", `Write ${what} first.`);
+  return String(text);
+};
+
+// A change succeeded: tell every Jira view to read again.
+const changed = (value) => { setShared("helm.jira.changed", Date.now()); return value; };
+
+// The signed-in account's id (REST), asked once per connection.
+const accounts = new Map();
+async function accountId(c) {
+  const key = `${base(c)}|${c.auth?.usernameEnv ?? ""}`;
+  if (!accounts.has(key)) accounts.set(key, (await get(c, "/rest/api/3/myself")).accountId);
+  return accounts.get(key);
+}
+
+// What the account may do: { create, edit, comment, transition, assign, watchers, delete }
+// as booleans for an issue (or for a project, to create in), or null when this connection
+// can't be asked (twg has no such command; its changes report a refusal when tried).
+// This is the account's own permissions: a read-only token still shows true here.
+const PERMISSIONS = { create: "CREATE_ISSUES", edit: "EDIT_ISSUES", comment: "ADD_COMMENTS", transition: "TRANSITION_ISSUES", assign: "ASSIGN_ISSUES", watchers: "MANAGE_WATCHERS", delete: "DELETE_ISSUES" };
+export async function access(c, { key, project } = {}) {
+  if (isTwg(c)) return null;
+  const r = await get(c, "/rest/api/3/mypermissions", {
+    permissions: Object.values(PERMISSIONS).join(","),
+    issueKey: key ? needKey(key) : undefined, projectKey: key ? undefined : project,
+  });
+  return Object.fromEntries(Object.entries(PERMISSIONS).map(([k, p]) => [k, r?.permissions?.[p]?.havePermission === true]));
+}
+
+// Assigns the issue: who is "me", "none" (or null) to unassign, or an account id.
+export async function assign(c, key, who = "me") {
+  const none = who === null || who === "none";
+  if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--assignee=${none ? "none" : who}`], true);
+  else await request(c, "PUT", `${issuePath(key)}/assignee`, { body: { accountId: none ? null : who === "me" ? await accountId(c) : who } });
+  return changed();
+}
+
+// Adds a comment (plain text; blank lines make paragraphs): { id } of the new comment when known.
+export async function addComment(c, key, text) {
+  needText(text, "a comment");
+  if (isTwg(c)) {
+    const r = await twg(c, ["jira", "workitem", "comment", "create", `--issue-id=${needKey(key)}`, `--body=${text}`, "--body-format=plain"], true);
+    return changed({ id: r.data?.id ?? r.data?.comment?.id ?? null });
+  }
+  const r = await request(c, "POST", `${issuePath(key)}/comment`, { body: { body: adf(text) } });
+  return changed({ id: r?.id ?? null });
+}
+
+// The site's story points field, found by name and remembered per connection (its id
+// differs per site); null when the site has none. twg has no field list: the issue's own
+// editable fields say.
+const storyFields = new Map();
+async function storyField(c, key) {
+  const k = `${c.kind}|${base(c)}`;
+  if (storyFields.has(k)) return storyFields.get(k);
+  const named = (list) => {
+    const hits = list.filter((f) => /^story point(s| estimate)?$/i.test(f.name ?? ""));
+    return (hits.find((f) => /estimate/i.test(f.name)) ?? hits[0])?.id ?? null;
+  };
+  const id = isTwg(c)
+    ? named((await twg(c, ["jira", "workitem", "field", "update-metadata", `--id=${needKey(key)}`])).data?.fields ?? [])
+    : named((await get(c, "/rest/api/3/field")).filter((f) => f.custom));
+  if (id) storyFields.set(k, id);
+  return id;
+}
+
+// Sets the story points (a number, 0 or more) or clears them (null).
+export async function setStoryPoints(c, key, points) {
+  const clear = points === null || points === undefined || points === "";
+  const n = clear ? null : Number(points);
+  if (!clear && !(Number.isFinite(n) && n >= 0)) throw new JiraError("invalid", "Story points are a number, 0 or more.");
+  if (isTwg(c) && !clear) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--story-points=${n}`], true);
+  else {
+    const field = await storyField(c, key);
+    if (!field) throw new JiraError("invalid", "This Jira site has no story points field for that issue.");
+    if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--fields-json=${JSON.stringify({ [field]: null })}`], true);
+    else await request(c, "PUT", issuePath(key), { body: { fields: { [field]: n } } });
+  }
+  return changed();
+}
+
+// The moves open to the issue from where it is: [{ id, name, to, group, resolution }], to
+// being the status it lands in, group todo | progress | done, and resolution whether the
+// move asks for a resolution (REST knows from the move's screen; twg is told only the
+// category, so any move to a done status offers one).
+const TWG_GROUP = { "to do": "todo", "in progress": "progress", done: "done" };
+export const transitions = (c, key) => movesFrom(c, key, false);
+// `write` maps a failure as a change's would (the lookup is the first step of making one).
+async function movesFrom(c, key, write) {
+  if (isTwg(c)) {
+    const r = await twg(c, ["jira", "workitem", "transitions", "query", `--id=${needKey(key)}`], write);
+    return (r.data?.transitions ?? []).map((t) => {
+      const group = TWG_GROUP[String(t.category ?? "").toLowerCase()] ?? "todo";
+      return { id: String(t.id), name: t.name ?? t.toName ?? "", to: t.toName ?? t.name ?? "", group, resolution: group === "done" };
+    });
+  }
+  const r = await get(c, `${issuePath(key)}/transitions`, { expand: "transitions.fields" });
+  return (r?.transitions ?? []).map((t) => ({
+    id: String(t.id), name: t.name ?? "", to: t.to?.name ?? t.name ?? "",
+    group: GROUP[t.to?.statusCategory?.key] ?? "todo", resolution: Boolean(t.fields?.resolution),
+  }));
+}
+
+// The resolutions a site offers: names. twg can't list them, so it gets Jira Cloud's
+// defaults (a name the site lacks is refused, with Jira's own message).
+export async function resolutions(c) {
+  if (isTwg(c)) return ["Done", "Won't Do", "Duplicate", "Cannot Reproduce"];
+  return ((await get(c, "/rest/api/3/resolution")) ?? []).map((r) => r.name).filter(Boolean);
+}
+
+// Moves the issue to a status: `to` is a move's id, the status it lands in, or the move's
+// name. resolution (a name) and comment (plain text) go with it when given; Jira refuses a
+// resolution on a move that doesn't take one.
+export async function transition(c, key, { to, resolution, comment } = {}) {
+  const moves = await movesFrom(c, key, true);
+  const move = moves.find((t) => t.id === String(to)) ?? moves.find((t) => same(t.to, to)) ?? moves.find((t) => same(t.name, to));
+  if (!move) throw new JiraError("invalid", `Jira has no move to "${to}" from this issue's status.`);
+  const note = String(comment ?? "").trim();
+  if (isTwg(c))
+    await twg(c, ["jira", "workitem", "transition", `--id=${needKey(key)}`, `--transition-id=${move.id}`,
+      ...(resolution ? [`--fields-json=${JSON.stringify({ resolution: { name: resolution } })}`] : []),
+      ...(note ? [`--transition-comment=${note}`, "--transition-comment-format=plain"] : [])], true);
+  else await request(c, "POST", `${issuePath(key)}/transitions`, { body: {
+    transition: { id: move.id },
+    ...(resolution ? { fields: { resolution: { name: resolution } } } : {}),
+    ...(note ? { update: { comment: [{ add: { body: adf(note) } }] } } : {}),
+  } });
+  return changed(move);
+}
+
+// Puts the issue in a sprint (the sprint's id), taking it out of the one it was in.
+export async function addToSprint(c, key, sprintId) {
+  if (!/^\d+$/.test(String(sprintId ?? ""))) throw new JiraError("invalid", "Pick a sprint first.");
+  if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--sprint=${sprintId}`], true);
+  else await request(c, "POST", `/rest/agile/1.0/sprint/${sprintId}/issue`, { body: { issues: [needKey(key)] } });
+  return changed();
+}
+
+// Takes the issue out of its sprint, back to the backlog.
+export async function removeFromSprint(c, key) {
+  if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, "--sprint=none"], true);
+  else await request(c, "POST", "/rest/agile/1.0/backlog/issue", { body: { issues: [needKey(key)] } });
+  return changed();
+}
+
+// Who watches the issue: [{ accountId, name }].
+export async function watchers(c, key) {
+  const r = isTwg(c)
+    ? (await twg(c, ["jira", "workitem", "watcher", "query", `--issue-id=${needKey(key)}`])).data
+    : await get(c, `${issuePath(key)}/watchers`);
+  return (r?.watchers ?? []).map((w) => ({ accountId: w.accountId, name: w.displayName ?? w.accountId }));
+}
+
+// Adds a watcher: who is "me" or an account id.
+export async function watch(c, key, who = "me") {
+  if (isTwg(c)) await twg(c, ["jira", "workitem", "watcher", "add", `--id=${needKey(key)}`, ...(who === "me" ? [] : [`--watcher-id=${who}`])], true);
+  else await request(c, "POST", `${issuePath(key)}/watchers`, who === "me" ? {} : { body: who });
+  return changed();
+}
+
+// Removes a watcher: who is "me" or an account id.
+export async function unwatch(c, key, who = "me") {
+  if (isTwg(c)) await twg(c, ["jira", "workitem", "watcher", "remove", `--id=${needKey(key)}`, ...(who === "me" ? [] : [`--watcher-id=${who}`])], true);
+  else await request(c, "DELETE", `${issuePath(key)}/watchers`, { params: { accountId: who === "me" ? await accountId(c) : who } });
+  return changed();
+}
+
+// Creates an issue: { project (key), type (name), summary, description?, assignee? ("me" or
+// an account id), priority? (name), labels? [], parent? (key) } -> { key, id, url }.
+export async function createIssue(c, f = {}) {
+  const summary = needText(f.summary, "a summary").trim();
+  if (!f.project || !f.type) throw new JiraError("invalid", "Pick a project and an issue type first.");
+  const labels = (f.labels ?? []).map((l) => String(l).trim().replace(/\s+/g, "-")).filter(Boolean);
+  let made;
+  try {
+  if (isTwg(c)) {
+    const r = await twg(c, ["jira", "workitem", "create", `--space=${f.project}`, `--type=${f.type}`, `--summary=${summary}`,
+      ...(f.description?.trim() ? [`--description=${f.description}`, "--description-format=plain"] : []),
+      ...(f.assignee ? [`--assignee=${f.assignee}`] : []), ...(f.priority ? [`--priority=${f.priority}`] : []),
+      ...(labels.length ? [`--labels=${labels.join(",")}`] : []), ...(f.parent ? [`--parent=${needKey(f.parent)}`] : [])], true);
+    // The shape of twg's answer isn't pinned down: take the first issue key in it.
+    const find = (v) => typeof v === "string" ? (KEY.test(v) ? v : null) : v && typeof v === "object" ? [v.key, ...Object.values(v)].map(find).find(Boolean) ?? null : null;
+    made = { key: find(r.data), id: r.data?.id ?? null };
+  } else {
+    const r = await request(c, "POST", "/rest/api/3/issue", { body: { fields: {
+      project: { key: f.project }, issuetype: { name: f.type }, summary,
+      ...(f.description?.trim() ? { description: adf(f.description) } : {}),
+      ...(f.assignee ? { assignee: { accountId: f.assignee === "me" ? await accountId(c) : f.assignee } } : {}),
+      ...(f.priority ? { priority: { name: f.priority } } : {}),
+      ...(labels.length ? { labels } : {}), ...(f.parent ? { parent: { key: needKey(f.parent) } } : {}),
+    } } });
+    made = { key: r?.key ?? null, id: r?.id ?? null };
+  }
+  } catch (e) {
+    // A "not found" here is the project (or the parent), never the issue being made.
+    if (e.code === "notfound") e.message = "Jira couldn't find that project, or this account can't create issues in it.";
+    throw e;
+  }
+  return changed({ ...made, url: made.key ? `${site(c)}/browse/${made.key}` : null });
+}
+
+// Deletes the issue for good (and its subtasks when `subtasks`). The caller confirms first.
+export async function deleteIssue(c, key, { subtasks = false } = {}) {
+  if (isTwg(c)) await twg(c, ["jira", "workitem", "delete", `--id=${needKey(key)}`, ...(subtasks ? ["--delete-subtasks=true"] : [])], true);
+  else await request(c, "DELETE", issuePath(key), { params: { deleteSubtasks: subtasks ? "true" : undefined } });
+  return changed();
+}
