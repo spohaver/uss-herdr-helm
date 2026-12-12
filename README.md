@@ -114,7 +114,13 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   runs a small read-only watch in the background and is woken only by news: a
   crew member waiting on your answer (it tells you what is asked and presses
   nothing), stopped, finished or stalled. The top bar shows whether the Captain
-  is working, needs you or is idle.
+  is working, needs you or is idle. It talks to you with a light Star Trek
+  flavour (the crew's sessions are away teams, a blocked or stalled crew member
+  is a red alert with the reason on the same line, a status may open with a
+  Captain's log line). **Captain's voice** sets it to off, light or full; the
+  facts are the same at each, and none of it goes into commands, commits, beads
+  or what it sends the crew. The setting applies to a Captain started after you
+  change it; a running one drops the voice if you ask.
 
 `bd` decides which database a repo uses (local or a shared Dolt server); the
 helm just runs `bd` in the repo's folder.
@@ -134,6 +140,7 @@ All in Settings › Look while the helm is shown.
 | Stale after | 14, 30 or 60 days, Off | 30 days |
 | Bead review | On, Off | Off |
 | Captain | On, Off | Off |
+| Captain's voice | Off (plain), Light, Full | Light |
 | Display font | Chakra Petch, Roddenberry (if installed) | Chakra Petch |
 
 ## Install

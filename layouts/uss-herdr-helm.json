@@ -182,6 +182,26 @@
       "description": "Show a button in the ready queue that starts, or goes to, the Captain: a Claude Code tab named captain in the repo's main checkout. It is your one point of contact for the repo and runs the worktree agents. It never approves anything for an agent.",
       "default": false
     },
+    "captain_voice": {
+      "kind": "choice",
+      "label": "Captain's voice",
+      "description": "How much Star Trek the Captain puts in what it says to you: red alert, away teams, Captain's log. Off is plain prose with the same facts. Never in commands, commits, beads or what it sends the crew. Applies to a Captain started after you change it.",
+      "default": "light",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "light",
+          "label": "Light"
+        },
+        {
+          "value": "full",
+          "label": "Full"
+        }
+      ]
+    },
     "display_font": {
       "kind": "choice",
       "label": "Display font",

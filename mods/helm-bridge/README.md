@@ -36,7 +36,7 @@ block and picks the view with `props.view`.
 |---|---|
 | `main.js` | Picks the view from `props.view` |
 | `top.js`, `tabs.js`, `sources.js` | The top bar (which also takes the Captain's `helm-bridge.engage:<bead>:<machine>:<folder>` command and hands it to the queue, and its `helm-bridge.ask:<file>` requests), the tab strip and the source strip |
-| `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt |
+| `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt. Its last section is the voice, left out when **Captain's voice** is off |
 | `liaison.js`, `ask.sh` | The Captain's Jira and Issues, PRs/MRs requests: `ask.sh` sends one and prints the reply, `liaison.js` runs it through `jira.js` and `hostcli.js`; changes need `confirmed` |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task; also run for the Captain's requests), the Captain button and epics |
 | `closeout.js` | The Captain's close-out, sent through `ask.sh`: a check that changes nothing, then close the crew's space and remove its worktree and branch on a SAFE sweep verdict |
@@ -82,7 +82,7 @@ block and picks the view with `props.view`.
 
 - Layout options (Settings › Look while the helm is shown): which sources the
   work column shows, Engage in a worktree or the current checkout, stale-bead
-  age, bead review, the Captain, worktree sweep, display font. See the repo's `README.md`.
+  age, bead review, the Captain and its voice, worktree sweep, display font. See the repo's `README.md`.
 - Jira: `<app home>/integrations/jira.json` (connections, per-repo project
   bindings). The first time it's missing, it is copied once from Mission
   Control's `mission-control/config.json`. The ⚙ in the Jira panel opens

@@ -44,6 +44,15 @@ function captainTask(main) {
   return `The repo's main checkout is ${main}. Look at the queue and the crew (bd, hc ls, herdr-app ls) and tell me in a few lines how things stand, then wait for what I ask.`;
 }
 
+// The Captain's system prompt: captain.md, whose Voice section (kept last) is left out when
+// Settings › Look › Captain's voice is off, so a plain Captain never reads the flavour.
+function captainRules(text) {
+  const [rules, voice] = text.split("\n## Voice\n");
+  const level = layoutOptions().captain_voice ?? "light";
+  const full = level === "off" || !voice ? rules : `${rules}\n## Voice\n${voice.replaceAll("{voice}", level)}`;
+  return full.replaceAll("{watch}", `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`);
+}
+
 const isHuman = (b) => (b.labels ?? []).includes("human");
 const isEpic = (b) => b.issue_type === "epic";
 const roles = (b) => (b.labels ?? []).filter((l) => l.startsWith("role:")).map((l) => l.slice(5)).filter((r) => /^[A-Za-z0-9._-]+$/.test(r));
@@ -295,7 +304,7 @@ export class Queue {
         // mod) as part of the system prompt, so the first message is only the short ask.
         const role = await readTextFile(`${appHome()}/mods/helm-bridge/captain.md`).catch(() => null);
         if (!role) { notify({ title: "Couldn't start the Captain", body: "mods/helm-bridge/captain.md is missing; run scripts/install.sh.", level: "error" }); return; }
-        const argv = ["claude", "--append-system-prompt", role.replaceAll("{watch}", `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`)];
+        const argv = ["claude", "--append-system-prompt", captainRules(role)];
         const task = captainTask(main);
         if (space) {
           run("space.select", { id: space.id });

@@ -743,7 +743,25 @@ below), not as raw source; a pencil still edits the raw text.
   job (see **Captain's watch** below). Closing out is in **Captain close-out**
   below. A crew member that finishes with a human check open stays idle; the
   Captain carries the check to the owner in plain steps and closes the bead only
-  when the owner says it works. Its voice is not in `captain.md` (a later bead).
+  when the owner says it works.
+- **Captain's voice** (option `captain_voice`: off, light (default), full): a
+  light Star Trek flavour, a style layer in `captain.md`'s `## Voice` section.
+  The crew's sessions are away teams, the owner's own space is the bridge, a
+  blocked, errored or stalled crew member is a **red alert** with exactly what is
+  wrong on the same line, an idle one whose bead is closed is ready to be stood
+  down, a status summary may open with a one-line dated Captain's log, "Engage" /
+  "Make it so" announce the Captain's own action and "Aye" acknowledges an
+  instruction. A phrase or two per message. Full opens every status with the log
+  line and calls the owner "Admiral" now and then. It never changes behaviour: no
+  such phrase approves anything or stands in for the owner's yes. It is only in
+  prose to the owner: commands, commit and PR/MR text, beads, tracker comments,
+  docs and everything sent to the crew stay plain (the ▶ task text is built by
+  the helm and has none). Routine wake-ups get none, and a quiet watch prints
+  nothing. The button reads the option when it starts the tab, fills `{voice}`
+  with the level, and at off cuts the whole section from the system prompt, so a
+  plain Captain never reads it. **Watch out:** the section must stay the last one
+  in `captain.md` (everything after its heading is cut), and a running Captain
+  keeps the level it started with.
 - **Captain engages** (the same code as ▶; chosen over a shared script): the
   Captain runs `herdr-app do helm-bridge.engage:<bead>:<machine>:<folder>` (machine
   empty for this computer, folder the repo's main checkout, any worktree of it
@@ -892,7 +910,8 @@ below), not as raw source; a pencil still edits the raw text.
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
   `source_sessions` (read by the source strip), `engage_in` (worktree/checkout),
-  `captain` (switch, default off), `worktree_sweep` (switch, default off), `stale_after` (14/30/60/off days,
+  `captain` (switch, default off), `captain_voice` (off/light/full, default
+  light), `worktree_sweep` (switch, default off), `stale_after` (14/30/60/off days,
   default 30), `stale_review` (switch, default off), `display_font` (chakra/roddenberry;
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
@@ -1233,6 +1252,11 @@ below), not as raw source; a pencil still edits the raw text.
   report, and you can type a question to it and get an answer. A second click
   goes to that tab instead of opening another. `herdr-app ls` shows the tab's
   terminal as `claude-code`.
+- With Captain's voice at light or full, a throwaway crew member stopped at a
+  permission prompt is reported as a red alert naming what it asks, and it is
+  still at that prompt afterwards; at off the same report has the same facts and
+  none of the flavour. At every level the text the crew member was sent is plain.
+  The tab's system prompt has no `## Voice` section at off.
 - With a Captain running, the top bar's `CAPTAIN` reads `working` while it
   works, `needs you` when it finishes unseen, and a click goes to its tab.
 - Asked to watch, the Captain runs the watch in the background; a crew member
