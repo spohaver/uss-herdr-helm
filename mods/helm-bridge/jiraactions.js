@@ -1,4 +1,5 @@
 import { div } from "gpui-kit";
+import { openOverlay } from "herdr";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { GLYPH, MONO, LABEL_FONT, label } from "./common.js";
 import { startIssue } from "./jiraview.js";
@@ -125,6 +126,20 @@ export const ACTIONS = [
       run: (cx) => { if (ctx.state.open) closePoints(ctx.state); else openPoints(ctx); cx.notify(); },
     }),
     panel: (ctx) => (ctx.state.open ? pointsPanel(ctx) : null),
+  },
+  // Delete: opens the confirm dialog (jiradelete.js) naming the key and summary. Nothing is
+  // sent until the dialog's DELETE is pressed; the dialog sends it, shows a refusal in
+  // Jira's plain words and, on success, clears the brief's pick so the brief closes.
+  {
+    id: "delete", order: 90,
+    button: ({ issue, brief }) => ({
+      text: "Delete", glyph: GLYPH.trash, tone: "danger", tip: "Delete this issue (asks first)",
+      run: () => {
+        const loc = brief.where();
+        openOverlay({ mod: "helm-bridge", kind: "dialog", width: 460, height: 300,
+          props: { view: "jiradelete", cwd: loc.cwd, on: loc.on, key: issue.key, title: issue.title, subtasks: issue.subtasks ?? 0 } });
+      },
+    }),
   },
 ];
 

@@ -455,7 +455,7 @@ export async function description(c, key) {
 // active or next one, else the latest it was in (closed), else null (the backlog).
 // Comments are best effort: a failure leaves `comments` null and the reason in
 // `commentsError`, not a blank brief.
-const DETAIL = "summary,status,priority,issuetype,assignee,reporter,labels,description,created,updated";
+const DETAIL = "summary,status,priority,issuetype,assignee,reporter,labels,description,created,updated,subtasks";
 const COMMENTS = 100;
 
 // Whether the issue is assigned to the connection's own account (never a typed or fixed
@@ -514,6 +514,8 @@ export async function issue(c, key) {
       id: m.id ?? null, author: m.author?.displayName ?? m.author?.name ?? (typeof m.author === "string" ? m.author : "Someone"),
       authorId: m.author?.accountId ?? null, at: stamp(m.created), body: adfText(m.body),
     })).sort((a, b) => a.at - b.at),
+    // How many subtasks it has (a delete takes them with it).
+    subtasks: Array.isArray(f.subtasks) ? f.subtasks.length : 0,
     commentsError, watchers: watching, watchersError,
   };
 }

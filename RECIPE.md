@@ -204,6 +204,20 @@ Propo. Body text in the brief uses Geist.
      project for that." (a `forbidden` JiraError, rewritten from Jira's
      "User '<id>' is not allowed to add watchers"). Watching yourself needs no
      such permission.
+     POINTS follows (see Story points below), and DELETE (red) is last. It opens a dialog
+     (`jiradelete`, an overlay of helm-bridge) reading "Are you sure you want to delete
+     KEY?" with the key and summary under it and, when the issue has subtasks
+     (`issue.subtasks`, from the `subtasks` field), how many go with it. Nothing is sent
+     until the dialog's red DELETE is pressed: CANCEL and Esc close it and touch nothing
+     (Enter does not confirm; Esc is ignored while the call is in flight). DELETE calls
+     `deleteIssue` (with `deleteSubtasks` when there are subtasks) for the connection the
+     folder resolves to. A refusal (no Delete issues permission: "This account isn't
+     allowed to make that change in Jira." with Jira's words after it; issue already gone:
+     "Jira couldn't find that issue, or this account can't see it.") shows in a red "Not
+     deleted" box in the dialog, which stays open; nothing else changes and the issue stays
+     in the list. On success the dialog closes with a toast, the brief's pick is cleared (the
+     brief shows "Nothing selected") and `helm.jira.changed` makes the list, its chip counts,
+     the overview and, on its next refresh, the top bar's lanes read Jira again.
      The brief reads again on a
      new pick, after each action, when anything changes Jira (`helm.jira.changed`)
      and every minute while the Jira panel is the one shown (`workShown`, never
@@ -907,6 +921,21 @@ below), not as raw source; a pencil still edits the raw text.
   not on the appropriate screen, or unknown."; twg: "Story points cannot be set on KEY:
   no story points field … is on the edit screen"). Note: Jira accepts Jira Software's
   "Story point estimate" through the API even where editmeta doesn't list it.
+- DELETE in the Jira brief opens "Are you sure you want to delete KEY?" naming the key
+  and summary (and the subtask count when there is one). CANCEL, Esc and closing the
+  dialog send nothing and leave the issue and the pick as they were; the issue is gone
+  from Jira only after DELETE. A refusal shows "Not deleted" with Jira's reason in the
+  dialog, which stays open, and the list still has the issue. On success the brief shows
+  "Nothing selected", the row leaves the list and the chip counts drop. **Tried** (jira.js
+  `deleteIssue` with `fetch` and the twg binary stubbed, nothing sent to Jira): 403, 404 and
+  400 (has subtasks) refusals map to plain messages and send `deleteSubtasks=true` /
+  `--delete-subtasks=true` only when asked, for a REST and a twg connection; a malformed
+  key is refused before any call; a success bumps `helm.jira.changed`, a refusal doesn't.
+  **Tried live**: a scratch HERDRHELM ticket created for the test, one per connection
+  kind (HERDRHELM-14 REST, HERDRHELM-15 twg): the account's delete is refused with
+  "You do not have permission to delete issues in this project." on both, so a real delete
+  succeeding is **not tried** (those tickets stay for someone with permission to delete). The
+  dialog drawn on screen needs a person to look: DELETE in the brief, then CANCEL / Esc.
 - In the Jira brief, ADD is dim and does nothing while the comment box is
   empty (or only spaces); typing lights it. ADD posts the text as one comment,
   the box empties and the comment is last in COMMENTS without the panel

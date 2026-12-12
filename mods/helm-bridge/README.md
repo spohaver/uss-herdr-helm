@@ -45,7 +45,7 @@ block and picks the view with `props.view`.
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |
 | `needs.js` | The NEEDS YOU list |
 | `sprint.js`, `overview.js` | The top bar's Jira lanes (board, active sprint, your issues per column) and the overview of every space |
-| `jira.js`, `jiraview.js`, `jirabrief.js`, `jiraactions.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, its brief (fields, description, comments, an actions row) with the list of actions it draws, and the setup dialog. `jira.js` also holds the one place Jira is changed (assign, comment, story points, status, sprint, watchers, create, delete), over REST or twg |
+| `jira.js`, `jiraview.js`, `jirabrief.js`, `jiraactions.js`, `jiradelete.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel, its brief (fields, description, comments, an actions row) with the list of actions it draws, the delete confirm dialog, and the setup dialog. `jira.js` also holds the one place Jira is changed (assign, comment, story points, status, sprint, watchers, create, delete), over REST or twg |
 | `hosted.js` | The Issues and PRs/MRs panels |
 | `review.js`, `issue.js`, `hostbrief.js` | Read one PR/MR or issue into one shape for both hosts, and the brief that draws either with its controls |
 | `hostcli.js` | Runs `gh` and `glab` for the briefs: every change, who you are, the repo's labels, merge methods and default branch |

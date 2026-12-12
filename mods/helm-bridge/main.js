@@ -12,6 +12,7 @@ import { Needs } from "./needs.js";
 import { JiraView } from "./jiraview.js";
 import { JiraSetup } from "./jirasetup.js";
 import { JiraBrief } from "./jirabrief.js";
+import { JiraDelete } from "./jiradelete.js";
 import { Overview } from "./overview.js";
 import { HostBrief } from "./hostbrief.js";
 import { HostCreate } from "./hostcreate.js";
@@ -21,7 +22,7 @@ class Issues extends Hosted { constructor(view) { super(view, "issues"); } }
 class Reviews extends Hosted { constructor(view) { super(view, "reviews"); } }
 class ReviewBrief extends HostBrief { constructor(view) { super(view, "reviews"); } }
 class IssueBrief extends HostBrief { constructor(view) { super(view, "issues"); } }
-const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep, issues: Issues, reviews: Reviews, needs: Needs, jira: JiraView, jirabrief: JiraBrief, jirasetup: JiraSetup, overview: Overview, reviewbrief: ReviewBrief, issuebrief: IssueBrief, hostcreate: HostCreate };
+const VIEWS = { topbar: Top, tabs: Tabs, queue: Queue, brief: Brief, sources: Sources, create: Create, sweep: Sweep, issues: Issues, reviews: Reviews, needs: Needs, jira: JiraView, jirabrief: JiraBrief, jiradelete: JiraDelete, jirasetup: JiraSetup, overview: Overview, reviewbrief: ReviewBrief, issuebrief: IssueBrief, hostcreate: HostCreate };
 
 export default class Helm extends View {
   init(p, cx) {
