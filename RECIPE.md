@@ -144,10 +144,9 @@ Propo. Body text in the brief uses Geist.
      latest closed one with "(closed)", else Backlog; hidden on sites with no
      sprints), LABELS, WATCHERS (their display names and Jira's own count, `Ana, Bo · 2`;
      just the count with a note when Jira doesn't show this account the names;
-     "None"), UPDATED and CREATED, DESCRIPTION (Atlassian Document
-     Format as plain text: paragraphs, bullet and numbered lists, quotes, tables
-     a row a line, links as `text (url)`, mentions as `@name`) and COMMENTS
-     (oldest first, so the newest is last, up to the newest 100; author and
+     "None"), UPDATED and CREATED, DESCRIPTION (Jira's own formatting, see
+     **Jira formatting** below) and COMMENTS
+     (formatted the same way; oldest first, so the newest is last, up to the newest 100; author and
      age; a failed comment read says so there and leaves the rest), and under
      them the comment box: a growing text box and ADD (off while the box is
      empty or a post is in flight). ADD posts the text as one comment through
@@ -288,9 +287,26 @@ below), not as raw source; a pencil still edits the raw text.
   since it was shown, saves nothing and shows theirs (the bead's `updated_at`,
   the host's current body). Comments have no click: they show the boxes, and a
   comment can't be edited here. Fenced code is never read for controls. Edit
-  boxes show the raw source. The Jira brief doesn't use it: it shows Jira's
-  text as plain text. Any new panel with markdown text uses
+  boxes show the raw source. Any new panel with markdown text uses
   `renderMarkdown`; it draws its own markup nowhere else.
+- **Jira formatting** (adf.js converts, markdown.js draws): a Jira description or
+  comment is Atlassian Document Format (ADF), from an API-token connection and
+  from twg alike. The brief asks `issue(…, { markdown: true })`, which adds it as
+  Markdown (`adfMarkdown`): headings, bold, italic, strikethrough, inline code,
+  links (bare addresses too), bullet, numbered and task lists with their nesting,
+  code blocks, quotes, tables, rules; a panel is a quote with its kind in bold, an
+  expand is its title in bold and then its text, a status is a code span, a
+  mention `@name`, an attachment `[attachment]` (a link when it has a web
+  address). Underline and colors are dropped. Task boxes are drawn, never
+  clickable. A long description (6000 characters of Markdown) or comment (2000)
+  is cut between blocks with "…". Everything else that reads an issue (the bead
+  ▶ makes, the Captain's `jira.show`) still gets plain text (`adfText`).
+  **Watch out:** text typed in Jira is escaped, so `*`, `#`, `<b>` and `( )` show
+  as typed; no image syntax is written, and only `http(s):` and `mailto:` links
+  are links (anything else shows as `text (url)`). Geist, the panels' text font,
+  drew no bold or italic here, so the brief passes `renderMarkdown` the option
+  `font: emphasisFont()`: the first installed of Noto Sans, Segoe UI, Helvetica
+  Neue, Ubuntu and Liberation Sans, else Chakra Petch (bold only).
 - **Jira lanes** (sprint.js; the top bar draws them): the focused folder's
   project, as the Jira panel picks it (the repo's binding, else the default);
   a folder showing My work or a query has no single project, so no board: its
@@ -964,7 +980,8 @@ below), not as raw source; a pencil still edits the raw text.
   opening; worktree.js makes worktrees; filter.js is the queue filter's logic;
   jira.js is the Jira reader and settings; sprint.js works out the top bar's
   Jira lanes; watcher.js and alerts.js are Needs
-  you's watcher; markdown.js and mdcontrols.js draw Markdown; guard.js is what
+  you's watcher; markdown.js and mdcontrols.js draw Markdown (adf.js turns Jira's
+  formatting into it for the Jira brief); guard.js is what
   Engage checks first; liaison.js (with ask.sh) and closeout.js serve the
   Captain's requests, captain.md is its rules and captain-watch.py its watch. Each bundled mod has a README.md saying what it does for the
   layout.
@@ -1163,6 +1180,11 @@ below), not as raw source; a pencil still edits the raw text.
   same fields), reads again only while the Jira panel is shown, and after an
   action. A new action is one entry in `jiraactions.js` and no change to
   `jirabrief.js`.
+- In the Jira brief, a description and a comment with headings, bullet and
+  numbered lists, links, inline code, a code block, bold and italic show
+  formatted, not as raw markup, with an API-token connection and a twg one;
+  characters typed in Jira (`*stars*`, `# not a heading`) show as typed
+  (tried on throwaway HERDRHELM-17).
 - On an unassigned HERDRHELM issue the brief offers ASSIGN TO ME; clicking it
   shows the person as ASSIGNEE and the button becomes UNASSIGN, and the list
   row's assignee changes with it, with no reload. Clicking UNASSIGN shows

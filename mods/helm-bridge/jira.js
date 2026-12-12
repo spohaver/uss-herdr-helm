@@ -1,4 +1,5 @@
 import { exec, appHome, readTextFile, writeTextFile, setShared } from "herdr";
+import { adfMarkdown } from "./adf.js";
 
 // Jira Cloud for the helm: settings, which project a folder shows, and a small reader
 // (JQL search, plus the Agile API's boards, columns and active sprint for the top bar).
@@ -486,7 +487,9 @@ async function assignedToMe(c, key, assignee) {
   } catch { return false; }
 }
 
-export async function issue(c, key) {
+// `markdown` adds what the brief draws, Jira's formatting as Markdown (adf.js):
+// `descriptionMd` and each comment's `bodyMd`.
+export async function issue(c, key, { markdown = false } = {}) {
   const k = needKey(key), sprintId = await sprintField(c);
   const pointsId = await storyPointsField(c, k);
   const fields = [DETAIL, sprintId, pointsId].filter(Boolean).join(",");
@@ -521,11 +524,13 @@ export async function issue(c, key) {
     reporter: f.reporter?.displayName ?? null, labels: Array.isArray(f.labels) ? f.labels : [],
     sprints: Boolean(sprintId), sprint: currentSprint(spr) ?? (last ? { id: last.id != null ? String(last.id) : null, name: last.name ?? "", state: "closed" } : null),
     created: stamp(f.created), updated: stamp(f.updated), description: adfText(f.description),
+    ...(markdown ? { descriptionMd: adfMarkdown(f.description) } : {}),
     // pointsField is null when the site has no story points field (the brief hides the control).
     pointsField: pointsId, points: pointsId && typeof f[pointsId] === "number" ? f[pointsId] : null,
     comments: raw && raw.map((m) => ({
       id: m.id ?? null, author: m.author?.displayName ?? m.author?.name ?? (typeof m.author === "string" ? m.author : "Someone"),
       authorId: m.author?.accountId ?? null, at: stamp(m.created), body: adfText(m.body),
+      ...(markdown ? { bodyMd: adfMarkdown(m.body) } : {}),
     })).sort((a, b) => a.at - b.at),
     // How many subtasks it has (a delete takes them with it).
     subtasks: Array.isArray(f.subtasks) ? f.subtasks.length : 0,

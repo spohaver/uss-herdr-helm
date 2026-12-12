@@ -5,6 +5,8 @@ import { LABEL_FONT, MONO, GLYPH, label, openLink, ago, workShown } from "./comm
 import { scopeFor, issue as readIssue, addComment } from "./jira.js";
 import { explain, noScope } from "./jiraview.js";
 import { actionsFor } from "./jiraactions.js";
+import { renderMarkdown, emphasisFont } from "./markdown.js";
+import { clip } from "./adf.js";
 
 // The brief under the Jira list: the issue picked there (shared helm.jira.issue = { key,
 // cwd, on, at }), read through jira.js (REST or twg) and shown with its fields, description
@@ -74,7 +76,7 @@ export class JiraBrief {
     try {
       scope = (await scopeFor(this.where())).scope;
       error = noScope(scope);
-      if (!error) { connection = scope.connection; data = await readIssue(connection, sel.key); }
+      if (!error) { connection = scope.connection; data = await readIssue(connection, sel.key, { markdown: true }); }
     } catch (e) {
       error = explain(e, scope);
     }
@@ -198,12 +200,14 @@ export class JiraBrief {
       .when(Boolean(this.failed), (el) => el.child(this.failedBox(t)));
   }
 
+  // Jira's formatting, drawn as every panel draws Markdown. No onToggle: a Jira task list
+  // shows its boxes, and they aren't clickable here.
   descBlock(t, r) {
-    const text = r.description.length > BODY_MAX ? `${r.description.slice(0, BODY_MAX)}…` : r.description;
+    const text = clip(r.descriptionMd, BODY_MAX);
     return v_flex().gap(5)
       .child(this.heading(t, "Description", null, "jb-h-desc"))
       .when(this.isOpen("jb-h-desc"), (el) => el.child(text
-        ? div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist").child(text)
+        ? renderMarkdown(`jb-md-desc-${r.key}`, text, t, { font: emphasisFont() })
         : div().text_size(12).text_color(t.dim).child("No description")));
   }
 
@@ -214,10 +218,11 @@ export class JiraBrief {
       .when(this.isOpen("jb-h-comments"), (el) => el
         .when(!r.comments, (e2) => e2.child(div().text_size(12).text_color(t.blocked).child(`Couldn't read the comments: ${r.commentsError ?? "unknown"}`)))
         .when(Boolean(r.comments) && !list.length, (e2) => e2.child(div().text_size(12).text_color(t.dim).child("No comments")))
-        .children(list.map((c, i) => v_flex().id(`jb-cm-${i}`).gap(3)
+        .children(list.map((c, i) => v_flex().id(`jb-cm-${i}`).gap(3).min_w(0)
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${c.author} · ${since(c.at)}`))
-          .child(div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist")
-            .child(c.body.length > COMMENT_MAX ? `${c.body.slice(0, COMMENT_MAX)}…` : c.body || "(empty)"))))
+          .child(c.bodyMd
+            ? renderMarkdown(`jb-md-${r.key}-c${c.id ?? i}`, clip(c.bodyMd, COMMENT_MAX), t, { font: emphasisFont() })
+            : div().text_size(12).text_color(t.dim).child("(empty)"))))
         .child(this.commentBox(t)));
   }
 

@@ -1,4 +1,5 @@
 import { div } from "gpui-kit";
+import { fonts } from "herdr";
 import { v_flex, h_flex, TextView } from "gpui-base";
 import { MONO, GLYPH, openLink } from "./common.js";
 import { controls, toggleLine } from "./mdcontrols.js";
@@ -34,9 +35,18 @@ function split(source) {
   return parts;
 }
 
-function view(id, md, t, size) {
+// Geist, the panels' text font, has no bold or italic face everywhere. A caller that must
+// show emphasis passes `opts.font` with this: an installed font that has both, else the
+// bundled label font (bold only).
+const EMPHASIS_FONTS = ["Noto Sans", "Segoe UI", "Helvetica Neue", "Ubuntu", "Liberation Sans"];
+export const emphasisFont = () => {
+  const have = new Set(fonts());
+  return EMPHASIS_FONTS.find((f) => have.has(f)) ?? "Chakra Petch";
+};
+
+function view(id, md, t, size, font) {
   const v = TextView.markdown(id, md).raw_html(false).on_link_click((url) => { openLink(url); });
-  return div().text_size(size).line_height(`${Math.round(size * 1.45)}px`).text_color(t.muted).font_family("Geist").child(v);
+  return div().text_size(size).line_height(`${Math.round(size * 1.45)}px`).text_color(t.muted).font_family(font).child(v);
 }
 
 function box(t, c, id, onToggle) {
@@ -53,17 +63,17 @@ function box(t, c, id, onToggle) {
 
 // Draws `source` as a column. `opts.onToggle(line, cx)` makes task and radio items
 // clickable (it should save `toggleLine(full, line)`); without it they are drawn but not
-// clickable. `opts.size` is the text size (12.5).
-export function renderMarkdown(id, source, t, { onToggle = null, size = 12.5 } = {}) {
+// clickable. `opts.size` is the text size (12.5), `opts.font` the text font (Geist).
+export function renderMarkdown(id, source, t, { onToggle = null, size = 12.5, font = "Geist" } = {}) {
   const parts = split(source);
   const col = v_flex().gap(6).min_w(0);
   if (!parts.length) return col;
-  if (parts.length === 1 && parts[0].md !== undefined) return col.child(view(id, parts[0].md, t, size));
+  if (parts.length === 1 && parts[0].md !== undefined) return col.child(view(id, parts[0].md, t, size, font));
   return col.children(parts.map((p, i) => {
-    if (p.md !== undefined) return view(`${id}-${i}`, p.md, t, size);
+    if (p.md !== undefined) return view(`${id}-${i}`, p.md, t, size, font);
     const c = p.control, key = `${id}-c${c.line}`;
     return h_flex().gap(8).items_start().min_w(0)
       .child(box(t, c, key, onToggle))
-      .child(div().flex_1().min_w(0).child(view(`${key}-t`, c.text || " ", t, size)));
+      .child(div().flex_1().min_w(0).child(view(`${key}-t`, c.text || " ", t, size, font)));
   }));
 }

@@ -43,7 +43,7 @@ Clicking a row shows it in the brief under the list, with OPEN for the browser.
   offers to load the unassigned issues too. **+** makes a new ticket: project,
   type, summary, description, assignee and sprint, plus whatever fields Jira
   requires for that project and type.
-- **Jira brief:** fields, description and comments, with a box to add one.
+- **Jira brief:** fields, description and comments in Jira's own formatting, with a box to add one.
   Start, assign to me or unassign, change status (with its resolution), move to
   a sprint or the backlog, set story points, watch and manage watchers, and
   delete (after an Are-you-sure box).

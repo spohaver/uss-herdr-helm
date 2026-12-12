@@ -21,7 +21,7 @@ block and picks the view with `props.view`.
 | `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking one shows it in the brief under the list |
 | `reviewbrief` | PRs/MRs, bottom | The PR/MR brief: state, review, checks or pipeline jobs, merge readiness, description, comments, files, and the bead it's for, with comment, edit, ready/draft, labels, reviewers, approve, close, reopen and merge |
 | `issuebrief` | Issues, bottom | The issue brief: state, labels, milestone, assignees, the PRs/MRs linked to it, description and comments, with Start, comment, edits, labels, assignees, close and reopen |
-| `jirabrief` | Jira, bottom | The Jira issue brief: status, type, priority, assignee, reporter, sprint or Backlog, labels, description (Atlassian Document Format as text) and comments, newest last, with its watchers and a box to add a comment, under an actions row (Start, Assign to me / Unassign, Status, Sprint, Points, Watch / Unwatch and a Watchers panel to add or remove someone by name; the other actions plug in through `jiraactions.js`), with OPEN for the browser |
+| `jirabrief` | Jira, bottom | The Jira issue brief: status, type, priority, assignee, reporter, sprint or Backlog, labels, description and comments in Jira's own formatting (headings, lists, links, code, emphasis, tables), newest comment last, with its watchers and a box to add a comment, under an actions row (Start, Assign to me / Unassign, Status, Sprint, Points, Watch / Unwatch and a Watchers panel to add or remove someone by name; the other actions plug in through `jiraactions.js`), with OPEN for the browser |
 | `create` | Dialog | New bead |
 | `jiradelete` | Dialog, from the Jira brief's DELETE | Are you sure? Names the key and summary, and shows Jira's refusal |
 | `hostcreate` | Dialog, from the Issues or PRs/MRs + | New issue (title, description, labels), or a new PR/MR for the checked-out branch, filled from its bead, pushing it first if needed |
@@ -46,6 +46,7 @@ block and picks the view with `props.view`.
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |
 | `markdown.js`, `mdcontrols.js` | Markdown for every panel that shows it (bead fields and comments, PR/MR and issue descriptions and comments): rendered through Herdr's `TextView`, links open in the browser, HTML stays text, and `- [ ]` checkboxes and `- ( )` radios in a description or bead field are clickable and saved. `mdcontrols.js` is the pure part that finds and flips them |
+| `adf.js` | Jira's description and comment format (ADF) as Markdown, for the Jira brief to draw through `markdown.js`; text typed in Jira stays text |
 | `create.js` | The new-bead dialog |
 | `hostcreate.js` | The new PR/MR (and issue) dialog |
 | `jiracreate.js` | The new Jira ticket dialog (`jira.js` discovers its types, required fields and sprints and makes the issue) |
