@@ -134,7 +134,14 @@ Propo. Body text in the brief uses Geist.
      Format as plain text: paragraphs, bullet and numbered lists, quotes, tables
      a row a line, links as `text (url)`, mentions as `@name`) and COMMENTS
      (oldest first, so the newest is last, up to the newest 100; author and
-     age; a failed comment read says so there and leaves the rest). The
+     age; a failed comment read says so there and leaves the rest), and under
+     them the comment box: a growing text box and ADD (off while the box is
+     empty or a post is in flight). ADD posts the text as one comment through
+     `addComment` (line breaks kept: plain text to Atlassian Document Format
+     for REST, `--body-format plain` for twg), then reads the issue again so
+     the comment shows without leaving the panel; the box empties only once
+     Jira took it. A failure keeps the text and says the plain reason in red
+     under the box. A draft is dropped when another issue is picked. The
      actions row is drawn from `jiraactions.js`: its `ACTIONS` list holds one
      entry per action (id, order, `when`, `button`, an optional `panel`), and
      the brief's layout never changes for a new one. The file's header
@@ -841,6 +848,15 @@ below), not as raw source; a pencil still edits the raw text.
   a twg connection alike. A move whose screen has a required resolution shows the
   site's own values, none picked, and MOVE stays plain until one is. A move that needs
   a field the helm can't fill in is refused with the field's name.
+- In the Jira brief, ADD is dim and does nothing while the comment box is
+  empty (or only spaces); typing lights it. ADD posts the text as one comment,
+  the box empties and the comment is last in COMMENTS without the panel
+  closing or the pick changing; a comment with quotes, backticks, a blank
+  line, `${x}` and non-ASCII text (café, 日本語, 🚀) reads back identical on
+  an API-token connection and a twg connection (tried on throwaway HERDRHELM-8
+  and -9, comments deleted after). With the token's write scope missing, or
+  Jira unreachable, the text stays in the box and "Comment not posted: …" shows
+  under it. Picking another issue empties the box.
 - ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
   (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
   view` command and "Closes #n", and engages it in its own worktree; a second

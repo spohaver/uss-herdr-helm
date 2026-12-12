@@ -1,8 +1,8 @@
 import { div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { theme, shared, checking } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, openLink, ago, workShown } from "./common.js";
-import { scopeFor, issue as readIssue } from "./jira.js";
+import { scopeFor, issue as readIssue, addComment } from "./jira.js";
 import { explain, noScope } from "./jiraview.js";
 import { actionsFor } from "./jiraactions.js";
 
@@ -31,11 +31,17 @@ export class JiraBrief {
     this.loading = false;
     this.busy = null;       // the action running, for the header
     this.failed = null;     // { what, line }: Jira's own words when an action fails
+    this.commentFail = null; // the plain reason the last comment didn't post, under the box
+    this.clearComment = false;
     this.slots = {};        // per action: the state bag it keeps while this issue stays picked
     this.open = {};         // folded sections
   }
 
   init(cx) {
+    // Made here, not in render (a text state can't be created or released during a draw).
+    this.comment = TextareaState.new({ placeholder: "Add a comment", rows: 2 });
+    this.comment.set_auto_grow(2, 10);
+    this.comment.on("change", (_e, cx) => cx.notify());
     if (checking()) return;
     cx.timer.every(POLL_MS, (cx) => {
       // Each read is a few API calls: only while the Jira panel is the one shown.
@@ -95,6 +101,30 @@ export class JiraBrief {
       // A change bumped helm.jira.changed; this read is the one that answers it.
       this.changed = shared("helm.jira.changed") ?? 0;
       if (this.key === key && !keep) { this.loading = true; cx.notify(); await this.fill(cx); }
+      cx.notify();
+    });
+  }
+
+  // Posts the box's text as one comment, then reads the issue again so it shows in COMMENTS.
+  // The text stays in the box until Jira has taken it; a failure keeps it and says why
+  // under the box. Held as the brief's busy action, so nothing else runs meanwhile.
+  postComment(cx) {
+    const text = this.comment.value();
+    if (!text.trim() || this.busy || !this.data || !this.connection) return;
+    const key = this.key, connection = this.connection;
+    this.busy = "Comment"; this.commentFail = null; cx.notify();
+    cx.spawn(async (cx) => {
+      let ok = false;
+      try {
+        await addComment(connection, key, text);
+        ok = true;
+      } catch (e) {
+        if (this.key === key) this.commentFail = [e?.message ?? String(e), e?.detail && !String(e.message).includes(e.detail) ? e.detail : null].filter(Boolean).join(" ");
+      }
+      this.busy = null;
+      // addComment bumped helm.jira.changed; this read is the one that answers it.
+      this.changed = shared("helm.jira.changed") ?? 0;
+      if (ok && this.key === key) { this.comment.set_value(""); this.loading = true; cx.notify(); await this.fill(cx); }
       cx.notify();
     });
   }
@@ -187,7 +217,25 @@ export class JiraBrief {
         .children(list.map((c, i) => v_flex().id(`jb-cm-${i}`).gap(3)
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${c.author} · ${since(c.at)}`))
           .child(div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist")
-            .child(c.body.length > COMMENT_MAX ? `${c.body.slice(0, COMMENT_MAX)}…` : c.body || "(empty)")))));
+            .child(c.body.length > COMMENT_MAX ? `${c.body.slice(0, COMMENT_MAX)}…` : c.body || "(empty)"))))
+        .child(this.commentBox(t)));
+  }
+
+  // The box to write a comment in, and ADD under it: off while the box is empty or a post
+  // is in flight. A failed post says why right here and leaves the text.
+  commentBox(t) {
+    const posting = this.busy === "Comment";
+    const ready = Boolean(this.comment.value().trim()) && !this.busy;
+    const tone = ready ? "primary" : "plain";
+    return v_flex().gap(6).id("jb-comment-box")
+      .child(Textarea.new(this.comment).px(9).py(6).rounded(4).border_1().border_color(this.commentFail ? t.blocked : t.input).bg(t.background)
+        .text_size(12.5).text_color(t.foreground).font_family("Geist"))
+      .when(Boolean(this.commentFail), (el) => el.child(h_flex().gap(6).items_start()
+        .child(div().font_family(MONO).text_size(12).text_color(t.blocked).child(GLYPH.alert))
+        .child(div().flex_1().min_w(0).font_family(MONO).text_size(11).text_color(t.blocked).child(`Comment not posted: ${this.commentFail}`))))
+      .child(h_flex().justify_end()
+        .child(div().id("jb-cm-add-wrap").when(!ready, (el) => el.opacity(0.45))
+          .child(this.button(t, "jb-cm-add", posting ? "Posting…" : "Add", (_e, cx) => { if (ready) this.postComment(cx); }, { tone, glyph: GLYPH.comment }))));
   }
 
   body(t, r) {
@@ -222,12 +270,15 @@ export class JiraBrief {
     const changed = shared("helm.jira.changed") ?? 0;
     if (key !== this.key) {
       this.key = key; this.changed = changed; this.data = null; this.error = null; this.failed = null; this.slots = {}; this.open = {};
+      // A draft belongs to the issue it was written for.
+      this.commentFail = null; this.clearComment = true;
       if (key) this.load(cx);
     } else if (changed !== this.changed) {
       // Something changed Jira (this brief's own action, a sibling, the setup dialog).
       this.changed = changed;
       if (key && !this.busy) this.load(cx);
     }
+    if (this.clearComment) { this.clearComment = false; cx.spawn(async () => this.comment?.set_value("")); }
     const r = this.data;
 
     const head = v_flex().flex_none()
