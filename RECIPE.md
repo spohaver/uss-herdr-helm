@@ -293,8 +293,8 @@ below), not as raw source; a pencil still edits the raw text.
   comment is Atlassian Document Format (ADF), from an API-token connection and
   from twg alike. The brief asks `issue(…, { markdown: true })`, which adds it as
   Markdown (`adfMarkdown`): headings, bold, italic, strikethrough, inline code,
-  links (bare addresses too), bullet, numbered and task lists with their nesting,
-  code blocks, quotes, tables, rules; a panel is a quote with its kind in bold, an
+  links (bare addresses too), bullet and numbered lists with their nesting, task
+  lists (a nested one draws flat), code blocks, quotes, tables, rules; a panel is a quote with its kind in bold, an
   expand is its title in bold and then its text, a status is a code span, a
   mention `@name`, an attachment `[attachment]` (a link when it has a web
   address). Underline and colors are dropped. Task boxes are drawn, never
