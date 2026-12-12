@@ -4,14 +4,26 @@ import { exec, setShared } from "herdr";
 // CLI's own sign-in, so the helm never holds a token. `repo` is parseOrigin's
 // { kind, host, path }; `where` is { cwd, on } (the CLI runs on the space's machine);
 // `kind` is the list: "reviews" (pull/merge requests) or "issues". A failure throws the
-// CLI's own first line, which the brief shows as it is.
+// CLI's own reason (errorLine), which the brief shows as it is.
 
 export const ghRepo = (repo) => `${repo.host}/${repo.path}`;
 export const glRepo = (repo) => `https://${repo.host}/${repo.path}`;
 const glProject = (repo) => `projects/${encodeURIComponent(repo.path)}`;
 
+// The reason in a failed gh or glab run: its first line. glab's subcommands instead print
+// "ERROR" and then a message wrapped over several lines, which is put back together. A
+// refused `glab mr merge` words it "All attempts fail:" and a "#n:" line per try (the
+// request's URL, then the host's answer), so only the last try's answer is kept.
 export function errorLine(r, cmd) {
-  return `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter((l) => l && !/^error$/i.test(l))[0] ?? `${cmd} failed`;
+  const lines = `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim());
+  const box = lines.indexOf("ERROR");
+  if (box < 0) return lines.find((l) => l && !/^error$/i.test(l)) ?? `${cmd} failed`;
+  const rest = lines.slice(box + 1).join("\n").trim().split("\n\n")[0].replaceAll("\n", " ");
+  const tried = /^All attempts fail:.*#\d+: (.*)$/.exec(rest)?.[1];
+  if (!tried) return rest || `${cmd} failed`;
+  const answer = tried.replace(/^[A-Z]+ https?:\/\/.*?: (?=\d{3} )/, "");   // wrapping can split the URL
+  const m = /^(\d{3}) \{message: (.*)\}\.?$/.exec(answer);
+  return !m ? answer : m[2].startsWith(m[1]) ? m[2] : `${m[2]} (HTTP ${m[1]})`;
 }
 
 export async function cli(cmd, args, where, { json = true, timeout = 30000, both = false } = {}) {

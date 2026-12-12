@@ -670,6 +670,10 @@ below), not as raw source; a pencil still edits the raw text.
   the host refuse; `--auto-merge=false` merges now or fails rather than
   queueing. Conflicts, a draft or a closed one are refused in the brief, with
   no way past; anything else the host would block on asks for Merge anyway.
+  **Watch out:** `glab`'s subcommands print `ERROR` and then the message wrapped
+  over several lines, and a refused merge opens with `All attempts fail:` and a
+  `#n:` line per try, so the reason shown is the last try's answer (for
+  example "405 Method Not Allowed"), not the first line.
 - **Issues and PRs/MRs** come from the `gh` and `glab` CLIs, with no setup and
   no token in the helm. The repo is origin's (`git remote get-url origin`),
   named explicitly (`gh … -R host/owner/repo`, `glab … -R
