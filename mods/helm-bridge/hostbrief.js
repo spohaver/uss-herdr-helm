@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { theme, shared, setShared, run, checking, exec, notify } from "herdr";
+import { renderMarkdown, toggleLine } from "./markdown.js";
 import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, parseOrigin, importBead, engageBead, workShown } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { loadReview, beadCandidates } from "./review.js";
@@ -161,6 +162,17 @@ export class HostBrief {
   }
 
   endEdit() { this.edit?.state.release(); this.edit = null; this.conflict = null; }
+
+  // A click on a checkbox or radio in the description: saves the description with that line
+  // changed, unless someone changed it since it was read (then it shows theirs).
+  toggle(cx, line) {
+    const shown = this.data?.body ?? "";
+    this.act(cx, "Save", async (repo, n, where) => {
+      const now = (await current(this.kind, repo, n, where)).body ?? "";
+      if (now !== shown) { this.failed = { what: "Save", line: "The description changed meanwhile, so nothing was saved. It's shown again as it is now." }; return; }
+      await write(this.kind, repo, n, "body", toggleLine(now, line), where);
+    });
+  }
 
   // Saves unless someone changed the same field since the edit began; then it asks.
   save(cx, overwrite = false) {
@@ -480,14 +492,14 @@ export class HostBrief {
   }
 
   descBlock(t, r) {
-    const text = r.body.trim().length > BODY_MAX ? `${r.body.trim().slice(0, BODY_MAX)}…` : r.body.trim();
+    const text = r.body.trim() ? (r.body.length > BODY_MAX ? `${r.body.slice(0, BODY_MAX)}…` : r.body) : "";
     const editing = this.edit?.field === "body";
     return v_flex().gap(5)
       .child(this.heading(t, "Description", null, "rb-h-desc", false,
         editing ? null : this.pencil(t, "rb-ed-body", "Edit the description", (_e, cx) => { this.open["rb-h-desc"] = true; this.startEdit("body", cx); })))
       .when(editing, (e2) => e2.child(this.editor(t)))
       .when(!editing && this.isOpen("rb-h-desc"), (e2) => e2.child(text
-        ? div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist").child(text)
+        ? renderMarkdown("rb-md-desc", text, t, { onToggle: this.busy ? null : (line, cx) => this.toggle(cx, line) })
         : div().text_size(12).text_color(t.dim).child("No description")));
   }
 
@@ -498,8 +510,7 @@ export class HostBrief {
         .when(!r.comments.length, (e2) => e2.child(div().text_size(12).text_color(t.dim).child("No comments")))
         .children(r.comments.map((c, i) => v_flex().id(`rb-cm-${i}`).gap(3)
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@${c.author} · ${ago(c.at)}`))
-          .child(div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist")
-            .child(c.body.length > 2000 ? `${c.body.slice(0, 2000)}…` : c.body)))))
+          .child(renderMarkdown(`rb-md-c${i}`, c.body.length > 2000 ? `${c.body.slice(0, 2000)}…` : c.body, t)))))
       .child(Textarea.new(this.comment).px(9).py(6).rounded(4).border_1().border_color(t.input).bg(t.background)
         .text_size(12.5).text_color(t.foreground).font_family("Geist"))
       .child(h_flex().justify_end().child(this.button(t, "rb-cm-add", this.busy === "Comment" ? "Posting…" : "Comment", (_e, cx) => this.postComment(cx), { tone: "primary", glyph: GLYPH.comment })));

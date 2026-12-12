@@ -38,6 +38,7 @@ block and picks the view with `props.view`.
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |
+| `markdown.js`, `mdcontrols.js` | Markdown for every panel that shows it (bead fields and comments, PR/MR and issue descriptions and comments): rendered through Herdr's `TextView`, links open in the browser, HTML stays text, and `- [ ]` checkboxes and `- ( )` radios in a description or bead field are clickable and saved. `mdcontrols.js` is the pure part that finds and flips them |
 | `create.js` | The new-bead dialog |
 | `hostcreate.js` | The new PR/MR (and issue) dialog |
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |

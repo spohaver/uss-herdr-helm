@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { spaces, exec, theme, shared, setShared, window, checking, notify } from "herdr";
+import { renderMarkdown, toggleLine } from "./markdown.js";
 import { LABEL_FONT, MONO, PRIORITY, GLYPH, label, location, beadForTab, bd, bdErrorLine, requestRefresh, noteClosed } from "./common.js";
 
 // Text fields the brief shows and edits, in order, with their bd update flag.
@@ -189,6 +190,18 @@ export class Brief {
     });
   }
 
+  // A click on a checkbox or radio in a field: saves the field with that line changed,
+  // unless someone changed the bead since it was read (then it just shows theirs).
+  toggle(cx, field, line) {
+    const id = this.bead?.id, base = this.bead?.updated_at ?? null, shown = this.bead?.[field.key] ?? "";
+    if (!id) return;
+    this.act(cx, "Save", async (tgt) => {
+      const fresh = first(await bd(["show", id], tgt));
+      if (!fresh || fresh.updated_at !== base) return;
+      await bd(["update", id, field.flag, toggleLine(fresh[field.key] ?? shown, line)], tgt, { json: false });
+    });
+  }
+
   // --- delete, guarded --------------------------------------------------------
 
   // A dry run first. bd's --force both confirms and orphans dependents, so it is only
@@ -272,7 +285,7 @@ export class Brief {
         .child(div().flex_1().h(1).bg(t.border))
         .when(!editing, (el) => el.child(this.pencil(t, `ed-${field.key}`, (_e, cx) => this.startEdit(field, cx)))))
       .child(editing ? this.editor(t)
-        : div().text_size(12.5).line_height("18px").text_color(t.muted).font_family("Geist").child(text.trim()));
+        : renderMarkdown(`md-${field.key}`, text, t, { onToggle: (line, cx) => this.toggle(cx, field, line) }));
   }
 
   actions(t, b) {
@@ -392,7 +405,7 @@ export class Brief {
       .child(h_flex().gap(8)
         .child(div().font_family(LABEL_FONT()).font_weight(600).text_size(10.5).text_color(t.muted).child(c.author ?? c.actor ?? c.created_by ?? "—"))
         .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(when(c.created_at ?? c.timestamp))))
-      .child(div().text_size(12.5).line_height("18px").text_color(t.foreground).font_family("Geist").child(c.text ?? c.body ?? c.content ?? "")));
+      .child(renderMarkdown(`md-c${i}`, c.text ?? c.body ?? c.content ?? "", t)));
     return v_flex().gap(6).flex_none()
       .child(h_flex().gap(8).items_center()
         .child(label("Comments", t.dim, 9.5))

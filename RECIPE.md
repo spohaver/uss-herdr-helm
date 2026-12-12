@@ -151,10 +151,30 @@ and a red-outlined DELETE at the right end; for an open bead labeled `human`,
 RESPOND, DISMISS and AGENT TO RESEARCH instead of claim and close); sections for Acceptance,
 Description, Design and Notes, each with a pencil (missing ones offer
 "+ Acceptance" buttons); Depends on (amber dot open, green closed); Comments with
-an add box.
+an add box. Field text and comments are drawn as Markdown (see **Markdown**
+below), not as raw source; a pencil still edits the raw text.
 
 ## How it behaves
 
+- **Markdown** (markdown.js draws, mdcontrols.js holds its pure source logic): one
+  module for every panel that shows markdown text: a bead's Acceptance,
+  Description, Design and Notes and its comments (brief.js), and a PR/MR's or
+  issue's description and comments (hostbrief.js). `renderMarkdown(id, source,
+  theme, { onToggle })` hands the text to Herdr's `TextView.markdown`
+  (headings, emphasis, lists, quotes, tables, code, links, with HTML shown as
+  text, never rendered, so a body can't load remote images) and opens links in
+  this computer's browser. Task-list items (`- [ ]`, `- [x]`, also numbered)
+  and radio items (`- ( )`, `- (x)`; a convention, since Markdown has none)
+  are drawn as a box or circle with the item's text beside it. Where the text
+  can be saved (a bead's fields, a PR/MR or issue description) a click flips
+  that one line in the stored source and saves it: a checkbox toggles, a radio
+  becomes the chosen one of its run of radios (clicking the chosen one clears
+  it). Before saving, the panel re-reads the text and, if someone changed it
+  since it was shown, saves nothing and shows theirs (the bead's `updated_at`,
+  the host's current body). Comments have no click: they show the boxes, and a
+  comment can't be edited here. Fenced code is never read for controls. Edit
+  boxes show the raw source. Any new panel with markdown text uses
+  `renderMarkdown`; it draws its own markup nowhere else.
 - **Jira lanes** (sprint.js; the top bar draws them): the focused folder's
   project, as the Jira panel picks it (the repo's binding, else the default);
   a folder showing My work or a query has no single project, so no board: its
@@ -556,7 +576,8 @@ an add box.
   default 30), `stale_review` (switch, default off), `display_font` (chakra/roddenberry;
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
-  (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js), `sources`
+  (top.js), `tabs` (tabs.js), `queue` (queue.js), `brief` (brief.js; markdown.js
+  draws its text and the PR/MR and issue briefs' text), `sources`
   (sources.js), `jira` (jiraview.js), `issues` and `reviews` (hosted.js),
   `reviewbrief` and `issuebrief` (hostbrief.js; review.js reads a PR/MR and
   issue.js an issue for it, and hostcli.js runs every `gh`/`glab` read and
@@ -689,6 +710,10 @@ an add box.
   `bd blocked`, and the top bar shows those counts.
 - Naming a tab after a bead id shows the bead in the brief and its title in the
   tab strip.
+- A bead whose description holds a heading, bold, a link, a quote, a table,
+  `- [ ]` tasks and `- ( )` radios shows them rendered in the brief, not as
+  source; clicking a task or radio changes that one line in `bd show` and nothing
+  else, and a PR/MR or issue description does the same on its host.
 - With a bead's tab shown, clicking another bead in the queue shows that bead
   in the brief; switching tabs and back shows the tab's bead again.
 - Editing a field, changing priority, claiming, releasing, commenting, closing
