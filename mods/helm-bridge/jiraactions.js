@@ -1,5 +1,6 @@
 import { GLYPH } from "./common.js";
 import { startIssue } from "./jiraview.js";
+import { assign } from "./jira.js";
 
 // The actions row of the Jira brief (jirabrief.js). The brief draws whatever is listed
 // here, so a new action is one more entry in ACTIONS and no edit to the brief's layout.
@@ -26,7 +27,7 @@ import { startIssue } from "./jiraview.js";
 //               already bump helm.jira.changed, which the list, the top bar and the
 //               overview follow.
 //
-// Example (a sibling's entry):
+// Example (an entry like ASSIGN below):
 //   { id: "assign", order: 30, button: (ctx) => ({ text: "Assign to me", run: (cx) =>
 //       ctx.brief.run(cx, "Assign", () => assign(ctx.connection, ctx.issue.key)) }) }
 
@@ -46,6 +47,22 @@ export const ACTIONS = [
         return "keep";
       }),
     }),
+  },
+  // Assign to me / Unassign: one button, by who holds the issue now. `issue.mine` is read
+  // against the connection's own account (jira.js), so no id is typed or fixed here. A
+  // refusal shows Jira's plain reason under the row and the brief reads the issue again,
+  // so the assignee shown is Jira's, never a guess.
+  {
+    id: "assign", order: 20,
+    button: ({ issue, connection, brief }) => issue.mine
+      ? {
+        text: brief.busy === "Unassign" ? "Unassigning…" : "Unassign", tip: "Take yourself off this issue",
+        run: (cx) => brief.run(cx, "Unassign", () => assign(connection, issue.key, "none")),
+      }
+      : {
+        text: brief.busy === "Assign" ? "Assigning…" : "Assign to me", tip: issue.assignee ? `Take this over from ${issue.assignee}` : "Make this issue yours",
+        run: (cx) => brief.run(cx, "Assign", () => assign(connection, issue.key, "me")),
+      },
   },
 ];
 

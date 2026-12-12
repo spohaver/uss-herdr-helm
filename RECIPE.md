@@ -142,7 +142,16 @@ Propo. Body text in the brief uses Geist.
      state bag, `run`, which shows the action in the header while it runs,
      reports a failure's plain message in a red box under the row and reads the
      issue again). START (▶, as the row's: bead `jira-<KEY>`, then engage) is
-     the first entry, not on done issues or epics. The brief reads again on a
+     the first entry, not on done issues or epics. ASSIGN TO ME is next, and
+     UNASSIGN in its place when the issue is already the person's: which one is
+     `issue.mine`, read against the connection's own account (REST: `/myself`'s
+     account id against the assignee's; twg, which has no "who am I": Jira
+     answers `key = K AND assignee = currentUser()`), never a typed or fixed id.
+     The change goes through jira.js `assign`; the brief then reads the issue
+     again, so the ASSIGNEE fact and, through `helm.jira.changed`, the list
+     row follow with no refresh. A refusal (no permission, issue gone) shows
+     Jira's plain reason in the red box and the assignee stays what Jira says.
+     The brief reads again on a
      new pick, after each action, when anything changes Jira (`helm.jira.changed`)
      and every minute while the Jira panel is the one shown (`workShown`, never
      while an action runs). A failed read says why in plain words, with the same
@@ -801,6 +810,12 @@ below), not as raw source; a pencil still edits the raw text.
   same fields), reads again only while the Jira panel is shown, and after an
   action. A new action is one entry in `jiraactions.js` and no change to
   `jirabrief.js`.
+- On an unassigned HERDRHELM issue the brief offers ASSIGN TO ME; clicking it
+  shows the person as ASSIGNEE and the button becomes UNASSIGN, and the list
+  row's assignee changes with it, with no reload. Clicking UNASSIGN shows
+  Unassigned again. Someone else's issue offers ASSIGN TO ME too. An issue
+  deleted meanwhile says "Jira couldn't find that issue, or this account can't
+  see it." and the assignee shown is unchanged. The same with a twg connection.
 - ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
   (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
   view` command and "Closes #n", and engages it in its own worktree; a second

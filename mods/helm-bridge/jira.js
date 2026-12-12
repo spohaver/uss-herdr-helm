@@ -457,6 +457,22 @@ export async function description(c, key) {
 // `commentsError`, not a blank brief.
 const DETAIL = "summary,status,priority,issuetype,assignee,reporter,labels,description,created,updated";
 const COMMENTS = 100;
+
+// Whether the issue is assigned to the connection's own account (never a typed or fixed
+// id): REST compares the assignee with /myself; twg has no "who am I", so Jira itself
+// answers `assignee = currentUser()` for this key. Unassigned is never mine; a failed
+// check is false (the brief then offers Assign to me, which is harmless when already so).
+async function assignedToMe(c, key, assignee) {
+  if (!assignee) return false;
+  try {
+    if (isTwg(c)) {
+      const r = await twg(c, ["jira", "workitem", "query", "--jql", `key = ${needKey(key)} AND assignee = currentUser()`, "--fields", "assignee", "--limit", "1"]);
+      return Boolean(r.data?.issues?.length);
+    }
+    return Boolean(assignee.accountId) && assignee.accountId === await accountId(c);
+  } catch { return false; }
+}
+
 export async function issue(c, key) {
   const k = needKey(key), sprintId = await sprintField(c);
   const fields = sprintId ? `${DETAIL},${sprintId}` : DETAIL;
@@ -479,11 +495,12 @@ export async function issue(c, key) {
   const spr = (Array.isArray(f[sprintId]) ? f[sprintId] : []).filter((v) => v && typeof v === "object");
   const last = [...spr].reverse().find((v) => v.state === "closed");
   const stamp = (v) => Date.parse(v ?? "") || 0;
+  const mine = await assignedToMe(c, x.key, f.assignee);
   return {
     key: x.key, id: x.id, title: f.summary ?? "", url: `${site(c)}/browse/${x.key}`, project: x.key.split("-")[0],
     status: f.status?.name ?? "", group: GROUP[f.status?.statusCategory?.key] ?? "todo",
     type: f.issuetype?.name ?? null, priority: f.priority?.name ?? null,
-    assignee: f.assignee?.displayName ?? null, assigneeId: f.assignee?.accountId ?? null,
+    assignee: f.assignee?.displayName ?? null, assigneeId: f.assignee?.accountId ?? null, mine,
     reporter: f.reporter?.displayName ?? null, labels: Array.isArray(f.labels) ? f.labels : [],
     sprints: Boolean(sprintId), sprint: currentSprint(spr) ?? (last ? { name: last.name ?? "", state: "closed" } : null),
     created: stamp(f.created), updated: stamp(f.updated), description: adfText(f.description),
