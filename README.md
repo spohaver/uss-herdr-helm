@@ -229,7 +229,13 @@ replace each other's files; `--live` uses yours instead. `scripts/preview.sh
 start` runs a private Herdr on it, on a virtual display (Linux; screenshots
 need Xvfb), with its own herdr-core session: `scripts/preview.sh shot x.png`,
 then `scripts/preview.sh stop`. `herdr-app` in one of the preview's terminals
-drives the preview, not your window. `RECIPE.md` describes the whole build.
+drives the preview, not your window, and those terminals don't get your
+display. `RECIPE.md` describes the whole build.
+
+**`preview.sh` is a developer tool, not a security sandbox.** It runs a
+branch's code as you, so don't run it on code you don't trust. Its terminals
+can still reach your files and your desktop session's D-Bus (notifications, for
+example).
 
 ## Fonts
 

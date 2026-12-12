@@ -2,6 +2,7 @@
 # A private Herdr for this checkout, to try a change without touching the
 # person's window: its own app home (scripts/app-home.sh), its own herdr-core
 # session, and a virtual display, so nothing appears on screen. Linux only.
+# A developer tool, not a sandbox: it runs this checkout's code as you.
 #
 #   scripts/preview.sh start           install this checkout and start it (again: reinstall)
 #   scripts/preview.sh shot x.png      any herdr-app command, against it:
@@ -32,12 +33,15 @@ unset HC_TERMINAL_SOCKET HC_TERMINAL_ID
 
 running() { herdr-app status >/dev/null 2>&1; }
 
-# Ends a process this script started, if its pid still is that program.
+# Ends a process this script started: the pid must still be that program, with this
+# preview's app home. The person's app is a herdr-app too, and a pid file left by a
+# reboot or a crash can name a pid that has been used again.
 end_pid() { # pid file, program name
   local pid
   [[ -f "$1" ]] || return 0
   pid="$(cat "$1")"
-  if [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == "$2" ]]; then
+  if [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == "$2" ]] &&
+     grep -qzxF "HERDR_APP_HOME=$PREVIEW_HOME" "/proc/$pid/environ" 2>/dev/null; then
     kill "$pid" 2>/dev/null || true
     for _ in $(seq 50); do [[ -d "/proc/$pid" ]] || break; sleep 0.1; done
   fi
@@ -70,11 +74,17 @@ start() {
   [[ -e "$PREVIEW_HOME/shared.json" ]] ||
     echo '{"frame.welcomed":"skipped"}' > "$PREVIEW_HOME/shared.json"
 
-  local xvfb display=""
+  local xvfb display="" auth="$PREVIEW_HOME/preview-xauth"
   xvfb="${XVFB:-$(command -v Xvfb || true)}"
+  rm -f "$auth"
   if [[ -n "$xvfb" ]]; then
+    # A cookie, so no other account can watch or drive the preview's display. One
+    # entry for any host and number: Xvfb picks the number as it starts.
+    (umask 077; python3 -I -c 'import os, struct, sys
+name = b"MIT-MAGIC-COOKIE-1"
+sys.stdout.buffer.write(struct.pack(">4H", 0xFFFF, 0, 0, len(name)) + name + struct.pack(">H", 16) + os.urandom(16))' > "$auth")
     : > "$PREVIEW_HOME/preview-display"
-    setsid "$xvfb" -displayfd 3 -screen 0 1920x1100x24 -nolisten tcp \
+    setsid "$xvfb" -displayfd 3 -screen 0 1920x1100x24 -nolisten tcp -auth "$auth" \
       3> "$PREVIEW_HOME/preview-display" > "$PREVIEW_HOME/preview-x.log" 2>&1 &
     echo $! > "$PREVIEW_HOME/preview-x.pid"
     for _ in $(seq 100); do [[ -s "$PREVIEW_HOME/preview-display" ]] && break; sleep 0.1; done
@@ -96,11 +106,41 @@ start() {
         clean+=(-u "$v") ;;
     esac
   done
+  clean+=(XAUTHORITY="$auth")
   [[ -z "$display" ]] || clean+=(DISPLAY="$display")
+
+  # herdr-core asks the systemd user manager for the desktop's environment each time
+  # it opens a terminal, and that DISPLAY beats the core's. So the preview's core
+  # gets a busctl, first in its PATH, that fails that one query.
+  local bin="$PREVIEW_HOME/preview-bin" busctl
+  busctl="$(PATH="${PATH//"$bin:"/}" command -v busctl || true)"
+  mkdir -p "$bin"
+  if [[ -n "$busctl" ]]; then
+    cat > "$bin/busctl" <<SHIM
+#!/bin/sh
+# Written by scripts/preview.sh.
+case "\$*" in *"org.freedesktop.systemd1.Manager Environment"*) exit 1 ;; esac
+exec $(printf '%q' "$busctl") "\$@"
+SHIM
+    chmod +x "$bin/busctl"
+  fi
 
   # Terminals get the core's environment, so start the core here. One the app starts
   # drops HERDR_APP_HOME, and herdr-app in its terminals then drives the person's window.
-  "${clean[@]}" hc server start >/dev/null
+  # With no virtual display the core still gets a DISPLAY, one nothing serves: the core
+  # leaves that out of terminals, while an unset one is filled in by systemd.
+  "${clean[@]}" PATH="$bin:$PATH" DISPLAY="${display:-:9999}" WAYLAND_DISPLAY=helm-preview-none \
+    hc server start >/dev/null
+  # Ask a terminal what it got: a herdr-core that finds the display some other way
+  # must not hand out the person's.
+  local got
+  got="$("${clean[@]}" hc run --name display-check --no-parent --no-notify --timeout 20 \
+    sh -c 'echo "DISPLAY=$DISPLAY"' || true)"
+  hc rm display-check >/dev/null 2>&1 || true
+  if [[ "$got" != "DISPLAY=$display" ]]; then
+    echo "Not starting: a preview terminal should get DISPLAY=$display, but answered '$got'." >&2
+    stop; exit 1
+  fi
   "${clean[@]}" setsid herdr-app > "$PREVIEW_HOME/preview-app.log" 2>&1 &
   echo $! > "$PREVIEW_HOME/preview-app.pid"
   for _ in $(seq 150); do running && break; sleep 0.2; done

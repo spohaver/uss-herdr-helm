@@ -909,10 +909,18 @@ below), not as raw source; a pencil still edits the raw text.
   `HERDR_APP_HOME`, and terminals get the core's environment. A core the app
   starts drops that variable, so `herdr-app` in its terminals drives your real
   window. `preview.sh` therefore runs `hc server start` itself before the app,
-  leaving out the session variables of an agent that runs it. A preview started
-  before this needs `stop`, then `start`. **Watch out:** the core gives its
-  terminals your desktop's `DISPLAY`, not the virtual one, so don't run desktop
-  programs or pointer and key automation in them.
+  leaving out the session variables of an agent that runs it. **Watch out:** the
+  core asks the systemd user manager for the desktop's environment (a `busctl`
+  call) each time it opens a terminal, and that `DISPLAY` beats its own. So the
+  preview's core gets a `busctl`, first in its `PATH`, that fails that one
+  query; headless it also gets a `DISPLAY` nothing serves, because systemd fills
+  in an unset one. `start` asks a test terminal for its `DISPLAY` and stops if it
+  isn't the preview's. A preview started before this needs `stop`, then `start`.
+  Xvfb gets a cookie (`-auth`), so other accounts can't watch or drive it.
+  **Watch out:** your app is a `herdr-app` too, so `stop` ends a pid from a pid
+  file only if that process also has the preview's `HERDR_APP_HOME`. It is not a
+  sandbox: terminals still have your files and D-Bus, and on a Wayland desktop
+  (untested) a program with no `WAYLAND_DISPLAY` may still find your compositor.
 
 ## Built from
 
@@ -1330,7 +1338,10 @@ below), not as raw source; a pencil still edits the raw text.
 - In a linked worktree, `scripts/install.sh` writes only that worktree's app
   home, and `scripts/preview.sh start`, `shot` and `stop` work without changing
   the person's window. `herdr-app ls` run in one of the preview's terminals
-  lists the preview's spaces, not yours.
+  lists the preview's spaces, not yours, and `$DISPLAY` there is the virtual
+  display (empty without Xvfb). An X client without the preview's cookie is
+  refused. `stop` leaves alone a `herdr-app` the preview didn't start, even when
+  a pid file names it.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.
