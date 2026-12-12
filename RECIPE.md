@@ -151,7 +151,19 @@ Propo. Body text in the brief uses Geist.
      again, so the ASSIGNEE fact and, through `helm.jira.changed`, the list
      row follow with no refresh. A refusal (no permission, issue gone) shows
      Jira's plain reason in the red box and the assignee stays what Jira says.
-     The brief reads again on a
+     STATUS follows it: it opens a
+     panel under the row that reads the moves Jira offers for this issue right now
+     (`transitions()`, never a guessed list; a move shows the status it lands in,
+     colored by category) and, once one is picked, what that move's screen asks:
+     RESOLUTION (a chip per value the screen itself allows, never preselected;
+     marked `*` and required when the screen says so, else optional), any other
+     required screen field (a choice as chips, text or a number as a box) and an
+     optional COMMENT, then MOVE TO <status>. A move with something unfilled stays
+     plain and says what is missing when pressed; a field the helm can't ask for (a
+     person, several values) refuses the move with the plain reason, never filled
+     in. A failure shows Jira's own words in the red box and keeps the panel and
+     what was typed; success closes it and the brief and list read again (status,
+     sprint tag, Done filtering). The brief reads again on a
      new pick, after each action, when anything changes Jira (`helm.jira.changed`)
      and every minute while the Jira panel is the one shown (`workShown`, never
      while an action runs). A failed read says why in plain words, with the same
@@ -436,9 +448,15 @@ below), not as raw source; a pencil still edits the raw text.
   `helm.jira.changed`, so the panel, the top bar and the overview read again; a
   failure doesn't. `access(c, {key | project})` asks what the account may do
   (REST `mypermissions`; null for twg, which has no such command).
-  **Watch out:** a move's resolution is refused when its screen has none: REST
-  reports whether it does (`resolution`), twg can't, so it offers one on every
-  move to a done status.
+  `transitions()` returns each move with `resolution` (null, or `{ required,
+  values }` from the move's screen) and `fields` (the other required screen fields);
+  `transition()` takes `{ to, resolution, comment, fields }` and refuses, with the
+  reason, a move missing what its screen needs.
+  **Watch out:** a move's resolution is refused when its screen has none ("Field
+  'resolution' cannot be set"; on the HERDRHELM site Done has no screen, so Jira sets
+  it itself): REST reports whether it does, twg's discovery can't, so there a move to a
+  done status offers an optional resolution (from Jira Cloud's usual names) and Jira's
+  own refusal is shown if it isn't wanted.
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
@@ -816,6 +834,13 @@ below), not as raw source; a pencil still edits the raw text.
   Unassigned again. Someone else's issue offers ASSIGN TO ME too. An issue
   deleted meanwhile says "Jira couldn't find that issue, or this account can't
   see it." and the assignee shown is unchanged. The same with a twg connection.
+- STATUS in the Jira brief lists only the moves Jira offers for that issue (compare
+  with Jira's own transition menu). Moving to a done status with a comment (HERDRHELM,
+  a throwaway ticket) sets the status, shows the comment last in the brief, and the
+  list row turns done (no ▶); moving back to To Do restores it, for an API-token and
+  a twg connection alike. A move whose screen has a required resolution shows the
+  site's own values, none picked, and MOVE stays plain until one is. A move that needs
+  a field the helm can't fill in is refused with the field's name.
 - ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
   (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
   view` command and "Closes #n", and engages it in its own worktree; a second

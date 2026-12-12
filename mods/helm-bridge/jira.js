@@ -712,50 +712,93 @@ export async function setStoryPoints(c, key, points) {
   return changed();
 }
 
-// The moves open to the issue from where it is: [{ id, name, to, group, resolution }], to
-// being the status it lands in, group todo | progress | done, and resolution whether the
-// move asks for a resolution (REST knows from the move's screen; twg is told only the
-// category, so any move to a done status offers one).
+// The moves open to the issue from where it is, as Jira offers them right now (never a
+// guessed list): [{ id, name, to, group, resolution, fields }], `to` the status it lands
+// in, group todo | progress | done. `resolution` is null when the move's screen has no
+// resolution, else { required, values } with the site's own allowed values for it (names).
+// `fields` are the screen's other fields Jira insists on (required, no default of its own):
+// [{ id, name, kind: "choice" | "text" | "number" | "other", values: [{ id, name }] }]; a
+// field of kind "other" is one the helm can't ask for (a person, several values), so the
+// move is refused with the reason instead (see transition()).
+// twg's discovery lists no screens, so a move to a done status there offers a resolution
+// from Jira Cloud's usual names, optional (Jira refuses the move itself if it needed one).
 const TWG_GROUP = { "to do": "todo", "in progress": "progress", done: "done" };
 export const transitions = (c, key) => movesFrom(c, key, false);
+
+// One screen field of a REST move -> the field the form asks for.
+function screenField(id, f) {
+  const values = (f.allowedValues ?? []).map((v) => ({ id: v.id ?? null, name: v.name ?? v.value ?? String(v.id ?? "") })).filter((v) => v.name);
+  const type = f.schema?.type;
+  const kind = type === "array" ? "other" : values.length ? "choice" : type === "string" ? "text" : type === "number" ? "number" : "other";
+  return { id, name: f.name ?? id, kind, values };
+}
+
 // `write` maps a failure as a change's would (the lookup is the first step of making one).
 async function movesFrom(c, key, write) {
   if (isTwg(c)) {
     const r = await twg(c, ["jira", "workitem", "transitions", "query", `--id=${needKey(key)}`], write);
     return (r.data?.transitions ?? []).map((t) => {
       const group = TWG_GROUP[String(t.category ?? "").toLowerCase()] ?? "todo";
-      return { id: String(t.id), name: t.name ?? t.toName ?? "", to: t.toName ?? t.name ?? "", group, resolution: group === "done" };
+      return { id: String(t.id), name: t.name ?? t.toName ?? "", to: t.toName ?? t.name ?? "", group,
+        resolution: group === "done" ? { required: false, values: null } : null, fields: [] };
     });
   }
   const r = await get(c, `${issuePath(key)}/transitions`, { expand: "transitions.fields" });
-  return (r?.transitions ?? []).map((t) => ({
-    id: String(t.id), name: t.name ?? "", to: t.to?.name ?? t.name ?? "",
-    group: GROUP[t.to?.statusCategory?.key] ?? "todo", resolution: Boolean(t.fields?.resolution),
-  }));
+  return (r?.transitions ?? []).filter((t) => t.isAvailable !== false).map((t) => {
+    const screen = t.fields && typeof t.fields === "object" ? t.fields : {};
+    const res = screen.resolution;
+    return {
+      id: String(t.id), name: t.name ?? "", to: t.to?.name ?? t.name ?? "",
+      group: GROUP[t.to?.statusCategory?.key] ?? "todo",
+      resolution: res ? { required: res.required === true && res.hasDefaultValue !== true, values: (res.allowedValues ?? []).map((v) => v.name).filter(Boolean) } : null,
+      // The comment has its own box; the resolution has its own row.
+      fields: Object.entries(screen).filter(([id, f]) => id !== "resolution" && id !== "comment" && f?.required === true && f.hasDefaultValue !== true)
+        .map(([id, f]) => screenField(id, f)),
+    };
+  });
 }
 
-// The resolutions a site offers: names. twg can't list them, so it gets Jira Cloud's
-// defaults (a name the site lacks is refused, with Jira's own message).
-export async function resolutions(c) {
+// The resolutions to offer for a move: its screen's own allowed values, else the site's
+// whole list (REST), else Jira Cloud's usual names (twg can't list them).
+export async function resolutions(c, move) {
+  if (move?.resolution?.values?.length) return move.resolution.values;
   if (isTwg(c)) return ["Done", "Won't Do", "Duplicate", "Cannot Reproduce"];
   return ((await get(c, "/rest/api/3/resolution")) ?? []).map((r) => r.name).filter(Boolean);
 }
 
 // Moves the issue to a status: `to` is a move's id, the status it lands in, or the move's
-// name. resolution (a name) and comment (plain text) go with it when given; Jira refuses a
-// resolution on a move that doesn't take one.
-export async function transition(c, key, { to, resolution, comment } = {}) {
+// name. resolution (a name), comment (plain text) and fields ({ id: value }, for the
+// screen's other required fields: a choice's name, text, or a number) go with it when
+// given. Nothing is filled in for the caller: a move whose screen needs a resolution or a
+// field that isn't given, or a field the helm can't ask for, is refused with the reason.
+export async function transition(c, key, { to, resolution, comment, fields = {} } = {}) {
   const moves = await movesFrom(c, key, true);
   const move = moves.find((t) => t.id === String(to)) ?? moves.find((t) => same(t.to, to)) ?? moves.find((t) => same(t.name, to));
   if (!move) throw new JiraError("invalid", `Jira has no move to "${to}" from this issue's status.`);
+  if (move.resolution?.required && !String(resolution ?? "").trim()) throw new JiraError("invalid", `Choose a resolution first: ${move.to} needs one.`);
+  const extra = {};
+  for (const f of move.fields) {
+    if (f.kind === "other") throw new JiraError("invalid", `Moving to ${move.to} needs "${f.name}", which the helm can't fill in. Make this move in Jira.`);
+    const v = fields[f.id];
+    if (v === undefined || v === null || !String(v).trim()) throw new JiraError("invalid", `Fill in "${f.name}" first: ${move.to} needs it.`);
+    if (f.kind === "choice") {
+      const hit = f.values.find((x) => same(x.name, v) || (x.id !== null && String(x.id) === String(v)));
+      if (!hit) throw new JiraError("invalid", `"${v}" isn't one of the choices Jira allows for "${f.name}".`);
+      extra[f.id] = hit.id !== null ? { id: String(hit.id) } : { name: hit.name };
+    } else if (f.kind === "number") {
+      if (!Number.isFinite(Number(v))) throw new JiraError("invalid", `"${f.name}" is a number.`);
+      extra[f.id] = Number(v);
+    } else extra[f.id] = String(v).trim();
+  }
+  const set = { ...extra, ...(resolution ? { resolution: { name: resolution } } : {}) };
   const note = String(comment ?? "").trim();
   if (isTwg(c))
     await twg(c, ["jira", "workitem", "transition", `--id=${needKey(key)}`, `--transition-id=${move.id}`,
-      ...(resolution ? [`--fields-json=${JSON.stringify({ resolution: { name: resolution } })}`] : []),
+      ...(Object.keys(set).length ? [`--fields-json=${JSON.stringify(set)}`] : []),
       ...(note ? [`--transition-comment=${note}`, "--transition-comment-format=plain"] : [])], true);
   else await request(c, "POST", `${issuePath(key)}/transitions`, { body: {
     transition: { id: move.id },
-    ...(resolution ? { fields: { resolution: { name: resolution } } } : {}),
+    ...(Object.keys(set).length ? { fields: set } : {}),
     ...(note ? { update: { comment: [{ add: { body: adf(note) } }] } } : {}),
   } });
   return changed(move);

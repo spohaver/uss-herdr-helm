@@ -1,6 +1,8 @@
-import { GLYPH } from "./common.js";
+import { div } from "gpui-kit";
+import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
+import { GLYPH, MONO, LABEL_FONT, label } from "./common.js";
 import { startIssue } from "./jiraview.js";
-import { assign } from "./jira.js";
+import { assign, transitions, resolutions, transition } from "./jira.js";
 
 // The actions row of the Jira brief (jirabrief.js). The brief draws whatever is listed
 // here, so a new action is one more entry in ACTIONS and no edit to the brief's layout.
@@ -64,7 +66,128 @@ export const ACTIONS = [
         run: (cx) => brief.run(cx, "Assign", () => assign(connection, issue.key, "me")),
       },
   },
+  // Status: the moves Jira offers from here, a resolution when the move's screen wants one
+  // (never preselected), the screen's other required fields, and an optional comment.
+  {
+    id: "status", order: 30,
+    button: (ctx) => ({
+      text: "Status", tip: "Move the issue to another status", active: Boolean(ctx.state.open),
+      run: (cx) => { if (ctx.state.open) closeStatus(ctx.state); else openStatus(cx, ctx); cx.notify(); },
+    }),
+    panel: (ctx) => (ctx.state.open ? statusPanel(ctx) : null),
+  },
 ];
+
+// --- Status ----------------------------------------------------------------------
+//
+// state: { open, moves (null while reading), error, pick (a move), resolution (a name or
+// null), resolutions (the names offered), values ({ field id: text or a choice's name }),
+// inputs ({ field id: InputState }), comment (TextareaState), hint }.
+
+const release = (state) => {
+  for (const i of Object.values(state.inputs ?? {})) i.release();
+  state.comment?.release();
+  state.inputs = {}; state.comment = null;
+};
+function closeStatus(state) {
+  release(state);
+  Object.assign(state, { open: false, moves: null, error: null, pick: null, resolution: null, resolutions: null, values: {}, hint: null });
+}
+
+function openStatus(cx, ctx) {
+  const { state, issue, connection } = ctx;
+  Object.assign(state, { open: true, moves: null, error: null, pick: null, resolution: null, resolutions: null, values: {}, inputs: {}, hint: null });
+  state.comment = TextareaState.new({ placeholder: "Add a comment (optional)", rows: 3 });
+  cx.spawn(async (cx) => {
+    try { state.moves = await transitions(connection, issue.key); }
+    catch (e) { state.error = e?.message ?? String(e); }
+    cx.notify();
+  });
+}
+
+function pickMove(cx, ctx, move) {
+  const { state, connection } = ctx;
+  for (const i of Object.values(state.inputs)) i.release();
+  Object.assign(state, { pick: move, resolution: null, resolutions: null, values: {}, inputs: {}, hint: null });
+  for (const f of move.fields) if (f.kind === "text" || f.kind === "number") state.inputs[f.id] = InputState.new({ placeholder: f.name });
+  if (move.resolution) {
+    if (move.resolution.values?.length) state.resolutions = move.resolution.values;
+    else cx.spawn(async (cx) => {
+      try { const list = await resolutions(connection, move); if (state.pick === move) state.resolutions = list; }
+      catch (e) { if (state.pick === move) state.error = e?.message ?? String(e); }
+      cx.notify();
+    });
+  }
+  cx.notify();
+}
+
+// What's still missing before the move can run (a plain sentence), or null when it can.
+function missing(state) {
+  const m = state.pick;
+  if (!m) return "Pick a status first.";
+  if (m.resolution?.required && !state.resolution) return "Choose a resolution first.";
+  for (const f of m.fields) {
+    if (f.kind === "other") return `Moving to ${m.to} needs "${f.name}", which the helm can't fill in. Make this move in Jira.`;
+    const v = f.kind === "choice" ? state.values[f.id] : state.inputs[f.id]?.value();
+    if (!String(v ?? "").trim()) return `Fill in "${f.name}" first.`;
+    if (f.kind === "number" && !Number.isFinite(Number(v))) return `"${f.name}" is a number.`;
+  }
+  return null;
+}
+
+function statusPanel(ctx) {
+  const { t, state, issue, connection, brief } = ctx;
+  const tone = (g) => (g === "done" ? t.done : g === "progress" ? t.working : t.accent);
+  const choice = (id, text, on, color, action) => div().id(id).px(9).h(26).flex().items_center().rounded(4).flex_none()
+    .border_1().border_color(on ? color : t.border).bg(on ? t.selected : t.background)
+    .font_family(MONO).text_size(11).text_color(on ? color : t.muted).hover((s) => s.bg(t.hover)).on_click(action).child(text);
+  const row = (name, ...kids) => v_flex().gap(5).child(label(name, t.dim, 9.5)).child(h_flex().gap(5).flex_wrap().children(kids));
+  const note = (text, color) => div().font_family(MONO).text_size(11).text_color(color ?? t.dim).child(text);
+  const m = state.pick;
+  const body = v_flex().p(10).gap(10).rounded(4).border_1().border_color(t.border).bg(t.raised);
+
+  if (state.error) return body.child(note(state.error, t.blocked));
+  if (!state.moves) return body.child(note("Reading the moves Jira offers…"));
+  if (!state.moves.length) return body.child(note(`Jira offers no move from ${issue.status}.`));
+
+  body.child(row("Move to", ...state.moves.map((mv) => choice(`jb-st-${mv.id}`, mv.to, m === mv, tone(mv.group),
+    (_e, cx) => { if (!brief.busy) pickMove(cx, ctx, mv); }))));
+  if (!m) return body;
+
+  if (m.resolution) body.child(row(`Resolution${m.resolution.required ? " *" : m.resolution.values ? " (optional)" : " (leave empty unless Jira asks for one)"}`,
+    ...(state.resolutions ?? []).map((r, i) => choice(`jb-rs-${i}`, r, state.resolution === r, t.done,
+      (_e, cx) => { state.resolution = state.resolution === r && !m.resolution.required ? null : r; state.hint = null; cx.notify(); })),
+    ...(state.resolutions ? [] : [note("Reading the resolutions…")])));
+  for (const f of m.fields) {
+    if (f.kind === "other") body.child(note(`Moving to ${m.to} needs "${f.name}", which the helm can't fill in. Make this move in Jira.`, t.blocked));
+    else if (f.kind === "choice") body.child(row(`${f.name} *`, ...f.values.map((v, i) => choice(`jb-f-${f.id}-${i}`, v.name, state.values[f.id] === v.name, t.accent,
+      (_e, cx) => { state.values[f.id] = v.name; state.hint = null; cx.notify(); }))));
+    else body.child(v_flex().gap(5).child(label(`${f.name} *`, t.dim, 9.5))
+      .child(Input.new(state.inputs[f.id]).h(28).px(8).rounded(4).border_1().border_color(t.border).bg(t.background)
+        .text_size(12).text_color(t.foreground).font_family("Geist")));
+  }
+  body.child(v_flex().gap(5).child(label("Comment", t.dim, 9.5))
+    .child(Textarea.new(state.comment).px(9).py(6).rounded(4).border_1().border_color(t.border).bg(t.background)
+      .text_size(12.5).text_color(t.foreground).font_family("Geist")));
+
+  const why = missing(state);
+  const go = (_e, cx) => {
+    if (brief.busy) return;
+    const w = missing(state);
+    if (w) { state.hint = w; cx.notify(); return; }
+    const fields = Object.fromEntries(m.fields.map((f) => [f.id, f.kind === "choice" ? state.values[f.id] : state.inputs[f.id].value()]));
+    const comment = state.comment.value();
+    brief.run(cx, "Move", async () => {
+      await transition(connection, issue.key, { to: m.id, resolution: state.resolution ?? undefined, comment, fields });
+      closeStatus(state);
+    });
+  };
+  return body
+    .when(Boolean(state.hint), (el) => el.child(note(state.hint, t.blocked)))
+    .child(h_flex().gap(6).justify_end()
+      .child(brief.button(t, "jb-st-cancel", "Cancel", (_e, cx) => { closeStatus(state); cx.notify(); }))
+      .child(brief.button(t, "jb-st-go", `Move to ${m.to}`, go, { tone: why ? "plain" : "primary-solid" })));
+}
 
 // The actions that apply to this issue, in order, each with its ctx (`ctxOf(action)`).
 export const actionsFor = (ctxOf) => ACTIONS.map((a) => ({ a, ctx: ctxOf(a) }))
