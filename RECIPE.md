@@ -130,7 +130,9 @@ Propo. Body text in the brief uses Geist.
      status category), `type · priority`, the key and the summary, then the
      ACTIONS row, then ASSIGNEE, REPORTER, SPRINT (the active or next one, the
      latest closed one with "(closed)", else Backlog; hidden on sites with no
-     sprints), LABELS, UPDATED and CREATED, DESCRIPTION (Atlassian Document
+     sprints), LABELS, WATCHERS (their display names and Jira's own count, `Ana, Bo · 2`;
+     just the count with a note when Jira doesn't show this account the names;
+     "None"), UPDATED and CREATED, DESCRIPTION (Atlassian Document
      Format as plain text: paragraphs, bullet and numbered lists, quotes, tables
      a row a line, links as `text (url)`, mentions as `@name`) and COMMENTS
      (oldest first, so the newest is last, up to the newest 100; author and
@@ -170,7 +172,7 @@ Propo. Body text in the brief uses Geist.
      person, several values) refuses the move with the plain reason, never filled
      in. A failure shows Jira's own words in the red box and keeps the panel and
      what was typed; success closes it and the brief and list read again (status,
-     sprint tag, Done filtering). SPRINT is the last entry: it opens a panel that
+     sprint tag, Done filtering). SPRINT follows it: it opens a panel that
      reads the active and planned sprints of the issue's project's scrum boards
      (`sprintChoices()`, at most 3 boards, a sprint two boards share listed once,
      active first), as chips with ACTIVE or PLANNED, plus BACKLOG; the one the issue
@@ -182,7 +184,25 @@ Propo. Body text in the brief uses Geist.
      just closes the panel: no call, no error. A site with no sprints, a project
      with no board, a board that isn't scrum, or no active or planned sprint shows
      one line saying so instead of chips. A failure (a sprint closed meanwhile, no
-     permission) shows Jira's words in the red box and keeps the panel. The brief reads again on a
+     permission) shows Jira's words in the red box and keeps the panel.
+     WATCH / UNWATCH comes after SPRINT (`issue.watchers.mine`, Jira's own `isWatching`):
+     one click takes the person on or off, the WATCHERS fact and count follow
+     after the re-read. WATCHERS <n> opens a panel: WATCHING lists each watcher
+     with REMOVE (by account id), and ADD SOMEONE has a box and FIND (Enter
+     too), which looks people up by name or email (`findUsers`: REST
+     `/user/search`, people only, active; twg `user search`) and lists every
+     match with ADD, never choosing for the person (one match is still listed;
+     someone already watching says so; no match says so). ADD / REMOVE call
+     `watch` / `unwatch` with the account id and the list re-reads, so the
+     count and names are Jira's. Removing someone who isn't watching, or
+     adding someone who already is, is a no-op (Jira answers success). Watching
+     or removing someone else needs the project's Manage watchers permission:
+     without it the red box says "This account isn't allowed to change who else
+     watches issues here. Jira needs the Manage watchers permission in the
+     project for that." (a `forbidden` JiraError, rewritten from Jira's
+     "User '<id>' is not allowed to add watchers"). Watching yourself needs no
+     such permission.
+     The brief reads again on a
      new pick, after each action, when anything changes Jira (`helm.jira.changed`)
      and every minute while the Jira panel is the one shown (`workShown`, never
      while an action runs). A failed read says why in plain words, with the same
@@ -877,6 +897,23 @@ below), not as raw source; a pencil still edits the raw text.
   and -9, comments deleted after). With the token's write scope missing, or
   Jira unreachable, the text stays in the box and "Comment not posted: …" shows
   under it. Picking another issue empties the box.
+- In the Jira brief a throwaway issue shows its watchers by name and the count;
+  UNWATCH removes the person (count goes down by one, button becomes WATCH) and
+  WATCH restores it, an API-token connection and a twg connection alike. In
+  WATCHERS, typing part of a name and FIND lists every match (the person picks;
+  a name matching nobody says so), ADD puts that account on the list and the
+  count and names follow, REMOVE takes it off; REMOVE on someone no longer
+  watching, or ADD on someone already watching, changes nothing and shows no
+  error. In a project where the account lacks Manage watchers (HERDRHELM here),
+  ADD / REMOVE of someone else shows the plain permission reason and the list
+  stays as Jira has it; WATCH / UNWATCH of yourself still works. **Tried**
+  (jira.js called against the site, both connection kinds): self watch/unwatch
+  and their no-ops on HERDRHELM-8; the account-id path (add, no-op add, remove,
+  no-op remove) on a throwaway SEANOSITE issue (deleted after) using an Atlassian
+  app account, since the site has no second person; the refusal on HERDRHELM-8.
+  **Not tried**: adding or removing another *human*, and the panel drawn on
+  screen (a person looks: see the bead's notes). twg's `--watcher-id` is
+  documented as a user ARI but takes the bare account id.
 - ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
   (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
   view` command and "Closes #n", and engages it in its own worktree; a second

@@ -238,6 +238,16 @@ export class JiraBrief {
           .child(this.button(t, "jb-cm-add", posting ? "Posting…" : "Add", (_e, cx) => { if (ready) this.postComment(cx); }, { tone, glyph: GLYPH.comment }))));
   }
 
+  // The watchers' display names and Jira's own count; the count alone when Jira doesn't
+  // show this account who they are, or when they couldn't be read.
+  watching(t, r) {
+    const w = r.watchers;
+    if (!w) return `Couldn't read: ${r.watchersError ?? "unknown"}`;
+    if (!w.count) return "None";
+    if (w.list === null) return `${w.count} (names not shown to this account)`;
+    return `${w.list.map((x) => x.name).join(", ")} · ${w.count}`;
+  }
+
   body(t, r) {
     const color = r.group === "done" ? t.done : r.group === "progress" ? t.working : t.accent;
     const sprint = !r.sprints ? null : r.sprint ? `${r.sprint.name}${r.sprint.state === "closed" ? " (closed)" : ""}` : "Backlog";
@@ -257,6 +267,7 @@ export class JiraBrief {
           ? h_flex().flex_1().min_w(0).gap(4).flex_wrap().children(r.labels.map((l, i) => div().id(`jb-l-${i}`).px(5).rounded(3).border(1).border_color(t.border)
             .font_family(MONO).text_size(10).text_color(t.muted).child(l)))
           : "None", t.dim))
+        .child(this.fact(t, "Watchers", this.watching(t, r), r.watchers?.count ? t.muted : t.dim))
         .child(this.fact(t, "Updated", since(r.updated), t.dim))
         .child(this.fact(t, "Created", since(r.created), t.dim)))
       .child(this.descBlock(t, r))

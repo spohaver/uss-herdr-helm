@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { GLYPH, MONO, LABEL_FONT, label } from "./common.js";
 import { startIssue } from "./jiraview.js";
-import { assign, transitions, resolutions, transition, sprintChoices, addToSprint, removeFromSprint } from "./jira.js";
+import { assign, transitions, resolutions, transition, sprintChoices, addToSprint, removeFromSprint, watch, unwatch, findUsers } from "./jira.js";
 
 // The actions row of the Jira brief (jirabrief.js). The brief draws whatever is listed
 // here, so a new action is one more entry in ACTIONS and no edit to the brief's layout.
@@ -86,6 +86,32 @@ export const ACTIONS = [
       run: (cx) => { if (ctx.state.open) closeSprint(ctx.state); else openSprint(cx, ctx); cx.notify(); },
     }),
     panel: (ctx) => (ctx.state.open ? sprintPanel(ctx) : null),
+  },
+  // Watch / Unwatch: yourself, one click, by whether Jira says the connection's own account
+  // watches (the brief's `issue.watchers.mine`). Not shown when the watchers couldn't be read.
+  {
+    id: "watch", order: 50,
+    when: ({ issue }) => Boolean(issue.watchers),
+    button: ({ issue, connection, brief }) => issue.watchers.mine
+      ? {
+        text: brief.busy === "Unwatch" ? "Unwatching…" : "Unwatch", tip: "Stop getting this issue's notifications",
+        run: (cx) => brief.run(cx, "Unwatch", () => unwatch(connection, issue.key, "me")),
+      }
+      : {
+        text: brief.busy === "Watch" ? "Watching…" : "Watch", tip: "Get this issue's notifications",
+        run: (cx) => brief.run(cx, "Watch", () => watch(connection, issue.key, "me")),
+      },
+  },
+  // Watchers: who watches, take one off, and add someone by typing a name (every match is
+  // listed to choose from; nobody is picked for the person).
+  {
+    id: "watchers", order: 60,
+    when: ({ issue }) => Boolean(issue.watchers),
+    button: (ctx) => ({
+      text: `Watchers ${ctx.issue.watchers.count}`, tip: "See who watches, add or remove someone", active: Boolean(ctx.state.open),
+      run: (cx) => { if (ctx.state.open) closeWatchers(ctx.state); else openWatchers(cx, ctx); cx.notify(); },
+    }),
+    panel: (ctx) => (ctx.state.open ? watchersPanel(ctx) : null),
   },
 ];
 
@@ -252,6 +278,84 @@ function statusPanel(ctx) {
     .child(h_flex().gap(6).justify_end()
       .child(brief.button(t, "jb-st-cancel", "Cancel", (_e, cx) => { closeStatus(state); cx.notify(); }))
       .child(brief.button(t, "jb-st-go", `Move to ${m.to}`, go, { tone: why ? "plain" : "primary-solid" })));
+}
+
+// --- Watchers --------------------------------------------------------------------
+//
+// state: { open, input (InputState), results (null before a search, else the people
+// found), searching, error (why the lookup failed), token }.
+
+function closeWatchers(state) {
+  state.input?.release();
+  Object.assign(state, { open: false, input: null, results: null, searching: false, error: null, token: (state.token ?? 0) + 1 });
+}
+
+function openWatchers(cx, ctx) {
+  const { state } = ctx;
+  Object.assign(state, { open: true, results: null, searching: false, error: null, token: (state.token ?? 0) + 1 });
+  state.input = InputState.new({ placeholder: "Find someone by name or email" });
+  state.input.on("submit", (_e, cx2) => findWatcher(cx2, ctx));
+  state.input.focus();
+}
+
+function findWatcher(cx, ctx) {
+  const { state, connection } = ctx;
+  const text = state.input?.value().trim();
+  if (!text || state.searching || ctx.brief.busy) return;
+  const token = ++state.token;
+  Object.assign(state, { searching: true, error: null, results: null });
+  cx.notify();
+  cx.spawn(async (cx) => {
+    let results = null, error = null;
+    try { results = await findUsers(connection, text); }
+    catch (e) { error = e?.message ?? String(e); }
+    if (state.token === token) Object.assign(state, { searching: false, results, error });
+    cx.notify();
+  });
+}
+
+function watchersPanel(ctx) {
+  const { t, state, issue, connection, brief } = ctx;
+  const w = issue.watchers;
+  const note = (text, color) => div().font_family(MONO).text_size(11).text_color(color ?? t.dim).child(text);
+  const person = (id, name, sub, ...kids) => h_flex().id(id).gap(8).items_center().min_h(26)
+    .child(v_flex().flex_1().min_w(0)
+      .child(div().truncate().font_family(MONO).text_size(11.5).text_color(t.foreground).child(name))
+      .when(Boolean(sub), (el) => el.child(div().truncate().font_family(MONO).text_size(10).text_color(t.dim).child(sub))))
+    .children(kids);
+  const watching = new Set((w.list ?? []).map((x) => x.accountId));
+  const body = v_flex().p(10).gap(10).rounded(4).border_1().border_color(t.border).bg(t.raised);
+
+  body.child(v_flex().gap(4).child(label(`Watching (${w.count})`, t.dim, 9.5))
+    .when(w.list === null, (el) => el.child(note("Jira doesn't show this account who they are.")))
+    .when(w.list !== null && !w.list.length, (el) => el.child(note("Nobody is watching this issue.")))
+    .children((w.list ?? []).map((x, i) => person(`jb-w-${i}`, x.name, null,
+      brief.button(t, `jb-w-rm-${i}`, "Remove", (_e, cx) => {
+        if (!brief.busy) brief.run(cx, "Remove watcher", () => unwatch(connection, issue.key, x.accountId));
+      })))));
+
+  const typed = Boolean(state.input?.value().trim());
+  body.child(v_flex().gap(5).child(label("Add someone", t.dim, 9.5))
+    .child(h_flex().gap(6).items_center()
+      .child(Input.new(state.input).flex_1().h(28).px(8).rounded(4).border_1().border_color(t.border).bg(t.background)
+        .text_size(12).text_color(t.foreground).font_family("Geist"))
+      .child(brief.button(t, "jb-w-find", state.searching ? "Looking…" : "Find", (_e, cx) => findWatcher(cx, ctx), { tone: typed ? "primary" : "plain" })))
+    .when(Boolean(state.error), (el) => el.child(note(state.error, t.blocked)))
+    .when(Boolean(state.results) && !state.results.length, (el) => el.child(note("Nobody by that name. Try part of the name or the email.")))
+    .when(Boolean(state.results?.length), (el) => el
+      .child(note(state.results.length === 1 ? "One match:" : `${state.results.length} matches; choose one:`))
+      .children(state.results.map((u, i) => person(`jb-wf-${i}`, u.name, u.email,
+        watching.has(u.accountId)
+          ? div().font_family(MONO).text_size(10.5).text_color(t.dim).child("Already watching")
+          : brief.button(t, `jb-wf-add-${i}`, "Add", (_e, cx) => {
+            if (brief.busy) return;
+            brief.run(cx, "Add watcher", async () => {
+              await watch(connection, issue.key, u.accountId);
+              state.results = null;
+              state.input?.set_value("");
+            });
+          }, { tone: "primary" }))))));
+  return body;
 }
 
 // The actions that apply to this issue, in order, each with its ctx (`ctxOf(action)`).

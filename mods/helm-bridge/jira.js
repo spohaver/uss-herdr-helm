@@ -496,6 +496,9 @@ export async function issue(c, key) {
   const last = [...spr].reverse().find((v) => v.state === "closed");
   const stamp = (v) => Date.parse(v ?? "") || 0;
   const mine = await assignedToMe(c, x.key, f.assignee);
+  // Best effort, as the comments: a failure leaves `watchers` null and says why.
+  let watching = null, watchersError = null;
+  try { watching = await watchers(c, x.key); } catch (e) { watchersError = e?.message ?? String(e); }
   return {
     key: x.key, id: x.id, title: f.summary ?? "", url: `${site(c)}/browse/${x.key}`, project: x.key.split("-")[0],
     status: f.status?.name ?? "", group: GROUP[f.status?.statusCategory?.key] ?? "todo",
@@ -508,7 +511,7 @@ export async function issue(c, key) {
       id: m.id ?? null, author: m.author?.displayName ?? m.author?.name ?? (typeof m.author === "string" ? m.author : "Someone"),
       authorId: m.author?.accountId ?? null, at: stamp(m.created), body: adfText(m.body),
     })).sort((a, b) => a.at - b.at),
-    commentsError,
+    commentsError, watchers: watching, watchersError,
   };
 }
 
@@ -845,26 +848,58 @@ export async function removeFromSprint(c, key) {
   return changed();
 }
 
-// Who watches the issue: [{ accountId, name }].
+// Who watches the issue: { count, mine, list } where `count` is Jira's own watcher count,
+// `mine` whether the connection's own account is among them, and `list` the watchers as
+// [{ accountId, name }] (null when Jira doesn't show this account the names: viewing them
+// is its own permission, so the count is all there is).
 export async function watchers(c, key) {
   const r = isTwg(c)
     ? (await twg(c, ["jira", "workitem", "watcher", "query", `--issue-id=${needKey(key)}`])).data
     : await get(c, `${issuePath(key)}/watchers`);
-  return (r?.watchers ?? []).map((w) => ({ accountId: w.accountId, name: w.displayName ?? w.accountId }));
+  const list = Array.isArray(r?.watchers) ? r.watchers.map((w) => ({ accountId: w.accountId, name: w.displayName ?? w.accountId })) : null;
+  return { count: Number.isFinite(r?.watchCount) ? r.watchCount : list?.length ?? 0, mine: r?.isWatching === true, list };
 }
 
-// Adds a watcher: who is "me" or an account id.
+// Watching someone else (or taking them off) needs the project's Manage watchers
+// permission; Jira's own words for the refusal name an account id, so say it plainly.
+const watchRefused = (e, who) => {
+  if (who !== "me" && e?.code === "forbidden")
+    e.message = "This account isn't allowed to change who else watches issues here. Jira needs the Manage watchers permission in the project for that.";
+  return e;
+};
+
+// Adds a watcher: who is "me" or an account id. Someone already watching stays watching.
 export async function watch(c, key, who = "me") {
-  if (isTwg(c)) await twg(c, ["jira", "workitem", "watcher", "add", `--id=${needKey(key)}`, ...(who === "me" ? [] : [`--watcher-id=${who}`])], true);
-  else await request(c, "POST", `${issuePath(key)}/watchers`, who === "me" ? {} : { body: who });
+  try {
+    if (isTwg(c)) await twg(c, ["jira", "workitem", "watcher", "add", `--id=${needKey(key)}`, ...(who === "me" ? [] : [`--watcher-id=${who}`])], true);
+    else await request(c, "POST", `${issuePath(key)}/watchers`, who === "me" ? {} : { body: who });
+  } catch (e) { throw watchRefused(e, who); }
   return changed();
 }
 
-// Removes a watcher: who is "me" or an account id.
+// Removes a watcher: who is "me" or an account id. Someone who isn't watching is left as
+// they are (Jira itself answers that with success).
 export async function unwatch(c, key, who = "me") {
-  if (isTwg(c)) await twg(c, ["jira", "workitem", "watcher", "remove", `--id=${needKey(key)}`, ...(who === "me" ? [] : [`--watcher-id=${who}`])], true);
-  else await request(c, "DELETE", `${issuePath(key)}/watchers`, { params: { accountId: who === "me" ? await accountId(c) : who } });
+  try {
+    if (isTwg(c)) await twg(c, ["jira", "workitem", "watcher", "remove", `--id=${needKey(key)}`, ...(who === "me" ? [] : [`--watcher-id=${who}`])], true);
+    else await request(c, "DELETE", `${issuePath(key)}/watchers`, { params: { accountId: who === "me" ? await accountId(c) : who } });
+  } catch (e) { throw watchRefused(e, who); }
   return changed();
+}
+
+// People matching a typed name or email, for picking one: [{ accountId, name, email }],
+// at most 20, people only (REST skips the site's app accounts and deactivated users).
+// Never a guess: the caller lists them all and the person chooses.
+export async function findUsers(c, text) {
+  const q = String(text ?? "").trim();
+  if (!q) throw new JiraError("invalid", "Type a name or an email first.");
+  if (isTwg(c)) {
+    const r = (await twg(c, ["user", "search", "--name", q, "--limit", "20"])).data;
+    return (Array.isArray(r) ? r : []).map((u) => ({ accountId: u.accountId, name: u.name ?? u.accountId, email: u.email ?? null })).filter((u) => u.accountId);
+  }
+  const r = await get(c, "/rest/api/3/user/search", { query: q, maxResults: 20 });
+  return (Array.isArray(r) ? r : []).filter((u) => u.accountType === "atlassian" && u.active !== false)
+    .map((u) => ({ accountId: u.accountId, name: u.displayName ?? u.accountId, email: u.emailAddress ?? null }));
 }
 
 // Creates an issue: { project (key), type (name), summary, description?, assignee? ("me" or
