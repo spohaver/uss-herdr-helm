@@ -740,13 +740,8 @@ below), not as raw source; a pencil still edits the raw text.
   the repo's git strategy; don't drive the display, say what to click and leave
   the bead open; stop when finished; name anything made in a real tracker as
   throwaway and report it), in waves of about three. Watching is the watch script's
-  job (see **Captain's watch** below). Ready to clean means the bead is
-  closed, no uncommitted files, the branch is an ancestor of main and main is
-  pushed; before closing, it reads the crew member's screen for a pending
-  question or unsent prompt, asks the owner, integrates by the repo's policy,
-  dry-runs, then `space.close` (confirmed), `git worktree remove`, `git branch
-  -d`, and `space.select` on the owner's own space (closing a space moves
-  focus). A crew member that finishes with a human check open stays idle; the
+  job (see **Captain's watch** below). Closing out is in **Captain close-out**
+  below. A crew member that finishes with a human check open stays idle; the
   Captain carries the check to the owner in plain steps and closes the bead only
   when the owner says it works. Its voice is not in `captain.md` (a later bead).
 - **Captain engages** (the same code as ▶; chosen over a shared script): the
@@ -775,6 +770,34 @@ below), not as raw source; a pencil still edits the raw text.
   A command is answered `ok` at once whatever happens, so the Captain checks with
   `herdr-app ls` and `git worktree list`. The task text carries no notes of the
   Captain's own (so it stays the ▶'s); the Captain sends them in one `hc send`.
+- **Captain close-out** (`mods/helm-bridge/closeout.js`): the Captain first
+  reads the crew member's screen for a pending question or unsent prompt, then
+  sends `closeout.check` `{ cwd, bead }` through `ask.sh` (see **Captain
+  liaison**). It changes nothing and answers with the bead's status, the base
+  branch (origin's default, else `main` or `master`), the commits ahead,
+  `integrated` (the sweep calls the branch finished, or it has commits of its
+  own and none ahead), uncommitted files, unpushed commits, the space, the
+  sweep's verdict, `stops` and `next` (`stop`, `merge`, `close`). It stops on: a
+  bead that isn't closed; a branch with no commits of its own; uncommitted
+  files; merged commits on no remote (in a repo with one); a crew member working,
+  blocked or with no status; extra or non-agent terminals in its space; a space
+  on the worktree with other tabs; a terminal of another space in the worktree;
+  and, with no terminal left, any verdict but finished (a running process).
+  On `merge` the Captain asks, then integrates by the policy the repo documents
+  (here: rebase, `herdr-app check` on touched mods, `merge --ff-only`, push); the
+  merge is the only thing it does in the main checkout. `closeout` with
+  `"confirmed": true` runs the check again and refuses unless it says `close`,
+  and while the owner is looking at that space. It closes **only the space
+  Engage opened** (on the same machine, its folder the worktree and every tab
+  named for the bead), selects the owner's space again, runs the sweep until the
+  verdict is `SAFE` (its processes take a moment to end) and only then calls the
+  sweep's own remove (checks once more, parks ignored files, `git worktree
+  remove`, deletes the branch). If the verdict never gets there the worktree
+  stays, and the reply says the space is already closed and why. **Watch out:**
+  the space is closed before the sweep can see processes (with a terminal open
+  its verdict is `CLOSE`), so a process the crew left running is reported after
+  the close. A repo on a machine without the mod has no close-out: the Captain
+  says so and leaves it.
 - **Captain's watch** (`mods/helm-bridge/captain-watch.py`, Python 3, no
   dependencies; read-only: `hc ls`, `get`, `read`, `wait`, `events`, `bd show`
   and `git`, never a key or message): the Captain runs it in the background from
@@ -1229,6 +1252,14 @@ below), not as raw source; a pencil still edits the raw text.
   in the Jira brief and one on a throwaway PR/MR in its brief. With the Captain
   off every request is refused. Asked "what needs me", the Captain answers from
   all five sources in order.
+- Close-out, on a throwaway bead with a crew space like Engage's: `closeout.check`
+  says `stop` while the bead is open, the branch has no commits, a file is
+  uncommitted, the crew member is working or another terminal is open in the
+  worktree, and changes nothing; `merge` once it is committed and closed; `close`
+  after `git merge --ff-only`. `closeout` without `"confirmed": true` is refused;
+  with it the crew's space closes, the owner's space stays shown, and the
+  worktree and branch are gone. With a process left running in the worktree the
+  space closes, the worktree stays and the reply names the process.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.

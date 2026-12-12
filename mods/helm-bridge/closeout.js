@@ -1,0 +1,150 @@
+import { exec, spaces, panes, run } from "herdr";
+import { report, remove, mainCheckout } from "./sweep.js";
+
+// The Captain's close-out of one crew member: its bead's worktree, the space ▶ Engage opened
+// for it, and the branch. Two requests (liaison.js, sent by ask.sh):
+//
+//   closeout.check  changes nothing: what stands in the way, and whether to merge or close next
+//   closeout        after the merge: closes that space, then removes the worktree and branch,
+//                   only on a SAFE verdict from the worktree sweep (sweep.js)
+//
+// The merge itself is the Captain's, by the repo's own policy (captain.md). Nothing here
+// touches the main checkout's branch or files (the sweep parks ignored files under its
+// .scratch/), and the main checkout is never a candidate for removal.
+
+export const closeoutOps = {
+  "closeout.check": { run: (r, loc) => look(r.bead, loc) },
+  "closeout": { write: true, run: (r, loc) => closeOut(r.bead, loc) },
+};
+
+const BEAD = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const TRIES = 8; // looks, a second apart, for the closed space's processes to end
+
+async function out(cmd, args, { on, cwd }) {
+  const r = await exec(cmd, args, { on, cwd, timeout: 30000 });
+  if (r.code !== 0) throw new Error(`${cmd} ${args.slice(0, 2).join(" ")} failed: ${(r.stderr || r.stdout).trim().slice(0, 200)}`);
+  return r.stdout.trim();
+}
+const pause = () => exec("sleep", ["1"]);
+const lines = (text) => text.split("\n").filter(Boolean);
+const inside = (path, folder) => `${path}/`.startsWith(`${folder}/`);
+
+// Real paths, since git reports them and a space or a pane may not.
+async function realPaths(paths, on) {
+  if (!paths.length) return [];
+  const real = (await out("realpath", ["-m", ...paths], { on })).split("\n");
+  return paths.map((p, i) => real[i] || p);
+}
+
+// The space ▶ Engage (or the Captain, through it) opened for the bead, and every reason
+// the terminals around its worktree aren't just that crew member, finished. That space is
+// recognized by what Engage makes: its folder is the worktree and its tabs are named for
+// the bead. Anything else open in the worktree is the owner's.
+async function terminalsAround(bead, tree, on) {
+  const here = spaces().filter((s) => (s.machine ?? null) === (on ?? null));
+  const terms = panes().filter((p) => p.terminal);
+  const real = await realPaths([...here.map((s) => s.folder || "/"), ...terms.map((p) => p.cwd || "/")], on);
+  const folderOf = new Map(here.map((s, i) => [s.id, real[i]]));
+  const cwdOf = new Map(terms.map((p, i) => [p.pane, real[here.length + i]]));
+  const spaceOf = new Map(spaces().flatMap((s) => s.tabs.map((t) => [t.id, s])));
+  const crews = (t) => t.named && t.name === bead;
+
+  const space = here.find((s) => folderOf.get(s.id) === tree && s.tabs.length && s.tabs.every(crews)) ?? null;
+  const stops = [];
+  for (const s of here) {
+    if (folderOf.get(s.id) !== tree || s === space) continue;
+    const others = s.tabs.filter((t) => !crews(t)).map((t) => t.name);
+    stops.push(`space "${s.name}" on the worktree has tabs that aren't the crew's (${others.join(", ") || "none"}), so it isn't closed for you`);
+  }
+
+  const mine = new Set(space?.tabs.map((t) => t.id) ?? []);
+  const crew = terms.filter((p) => mine.has(p.tab));
+  if (crew.length > 1) stops.push(`the crew's space has ${crew.length} terminals: close the extra ones first`);
+  for (const p of crew) {
+    if (!p.program?.agent) stops.push(`the crew's space runs ${p.program?.name ?? "a program"}, not an agent`);
+    else if (p.status === "working") stops.push("the crew member is still working");
+    else if (p.status === "blocked") stops.push("the crew member is waiting on an answer");
+    else if (!p.status) stops.push("the crew member has no status yet (starting, or at a dialog)");
+  }
+  // A terminal of another machine carries "machine/" on its tab, so only this repo's compare.
+  for (const p of terms) {
+    if (mine.has(p.tab) || !spaceOf.has(p.tab) || (spaceOf.get(p.tab).machine ?? null) !== (on ?? null)) continue;
+    if (inside(cwdOf.get(p.pane) ?? "", tree)) stops.push(`a terminal is open in the worktree from space "${spaceOf.get(p.tab).name}"`);
+  }
+  return { space: space && { id: space.id, name: space.name, active: space.active }, stops };
+}
+
+async function sweepRow(repo, bead, on) {
+  const row = (await report(repo, on)).rows.find((r) => r.branch === bead);
+  if (!row) throw new Error(`No worktree of its own is on branch ${bead} (the main checkout is never closed out). Nothing to close.`);
+  return row;
+}
+
+// The dry run. `stops` is what forbids going on; `next` is "stop", "merge" or "close".
+async function look(bead, { cwd, on }) {
+  if (!BEAD.test(bead ?? "")) throw new Error(`"bead" is the bead id.`);
+  const repo = await mainCheckout(cwd, on);
+  if (!repo) throw new Error(`${cwd} isn't in a Git repository.`);
+  const git = (args, at = repo) => out("git", ["-C", at, ...args], { on });
+  const has = async (ref) => (await exec("git", ["-C", repo, "rev-parse", "--verify", "-q", ref], { on })).code === 0;
+
+  const row = await sweepRow(repo, bead, on);
+  const shown = JSON.parse(await out("bd", ["show", bead, "--json"], { cwd: repo, on }) || "null");
+  const status = (Array.isArray(shown) ? shown[0] : shown)?.status ?? null;
+
+  const head = await git(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).catch(() => "");
+  const base = head.replace(/^origin\//, "") || (await has("refs/heads/main") ? "main" : await has("refs/heads/master") ? "master" : null);
+  if (!base) throw new Error("Couldn't tell the base branch (no origin/HEAD, main or master).");
+
+  const ahead = Number(await git(["rev-list", "--count", `${base}..${bead}`]));
+  // A branch nothing was committed to sits on its base like a merged one (sweep.js).
+  const committed = lines(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`])).some((e) => /^(commit|cherry-pick|revert)/.test(e));
+  const finished = row.verdict === "SAFE" || row.verdict === "CLOSE";
+  const integrated = finished || (ahead === 0 && committed);
+  const dirty = lines(await git(["status", "--porcelain"], row.path)).length;
+  // Merged locally is not yet safe where there is a remote; a merged PR/MR's head already is.
+  const unpushed = integrated && !row.merged && lines(await git(["remote"])).length
+    ? Number(await git(["rev-list", "--count", bead, "--not", "--remotes"])) : 0;
+
+  const around = await terminalsAround(bead, row.path, on);
+  const stops = [];
+  if (status !== "closed") stops.push(`bead ${bead} is ${status ?? "not found"}, not closed`);
+  if (!ahead && !committed) stops.push(`branch ${bead} has no commits ahead of ${base}`);
+  if (dirty) stops.push(`${dirty} uncommitted file(s) in the worktree`);
+  if (unpushed) stops.push(`${unpushed} commit(s) of ${bead} are on no remote: push by the repo's policy first`);
+  stops.push(...around.stops);
+  // With no terminal left the sweep sees processes too, and says why it won't call it SAFE.
+  if (integrated && !finished && !stops.length) stops.push(`the worktree sweep says ${row.verdict}: ${row.notes.join("; ")}`);
+
+  return {
+    bead, beadStatus: status, repo, base, worktree: row.path, branch: bead, ahead, integrated, dirty, unpushed,
+    space: around.space, verdict: row.verdict, notes: row.notes, stops,
+    next: stops.length ? "stop" : integrated ? "close" : "merge",
+  };
+}
+
+// Closes the crew's space, waits for the sweep to call the worktree SAFE, removes it.
+async function closeOut(bead, loc) {
+  const c = await look(bead, loc);
+  if (c.stops.length) throw new Error(`Nothing was changed. ${c.stops.join("; ")}.`);
+  if (!c.integrated) throw new Error(`Nothing was changed. ${bead} isn't merged into ${c.base} yet.`);
+  if (c.space?.active) throw new Error(`Nothing was changed. The owner is looking at space "${c.space.name}"; close it out when they've moved on.`);
+
+  let closed = null;
+  if (c.space) {
+    const back = spaces().find((s) => s.active)?.id;
+    run("space.close", { id: c.space.id, confirmed: true });
+    for (let i = 0; i < TRIES && spaces().some((s) => s.id === c.space.id); i++) await pause();
+    if (spaces().some((s) => s.id === c.space.id)) throw new Error(`Space "${c.space.name}" didn't close, so the worktree is kept.`);
+    // Closing a space can move focus: put the owner back where they were.
+    if (back && spaces().find((s) => s.active)?.id !== back) run("space.select", { id: back });
+    closed = c.space.name;
+  }
+
+  let row = await sweepRow(c.repo, bead, loc.on);
+  for (let i = 0; i < TRIES && row.verdict !== "SAFE"; i++) { await pause(); row = await sweepRow(c.repo, bead, loc.on); }
+  const kept = (why) => new Error(`${closed ? `Space "${closed}" is closed, but the` : "The"} worktree ${c.worktree} is kept: ${why}.`);
+  if (row.verdict !== "SAFE") throw kept(`the worktree sweep says ${row.verdict} (${row.notes.join("; ")})`);
+  const done = await remove(row.path, loc.on).catch((e) => { throw kept(e.message); });
+  return { bead, closedSpace: closed, ...done };
+}

@@ -39,6 +39,7 @@ block and picks the view with `props.view`.
 | `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt |
 | `liaison.js`, `ask.sh` | The Captain's Jira and Issues, PRs/MRs requests: `ask.sh` sends one and prints the reply, `liaison.js` runs it through `jira.js` and `hostcli.js`; changes need `confirmed` |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task; also run for the Captain's requests), the Captain button and epics |
+| `closeout.js` | The Captain's close-out, sent through `ask.sh`: a check that changes nothing, then close the crew's space and remove its worktree and branch on a SAFE sweep verdict |
 | `captain-watch.py` | The Captain's read-only watch: waits with `hc wait`, exits with news of the crew (blocked, stopped, stalled, ready to clean) |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
@@ -75,7 +76,7 @@ block and picks the view with `props.view`.
   Requests use Herdr's built-in `fetch`; there's no helper program.
   Changing issues needs a token that can write (a scoped token needs `write:jira-work`);
   a read-only one is told so on the first change. twg needs a sign-in that may write.
-- `lsof` for the sweep.
+- `lsof` for the sweep and the Captain's close-out.
 
 ## Settings and state
 

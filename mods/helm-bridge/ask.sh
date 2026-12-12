@@ -1,7 +1,8 @@
 #!/bin/sh
 # The Captain's request to the helm: Jira, Issues and PRs/MRs through the panels' own code
-# (liaison.js). The request is JSON on standard input, or the first argument; the reply is
-# printed: { "ok": true, "result": ... } or { "ok": false, "error": "..." }.
+# (liaison.js), and closing out a crew member (closeout.js). The request is JSON on standard
+# input, or the first argument; the reply is printed:
+# { "ok": true, "result": ... } or { "ok": false, "error": "..." }.
 #
 #   sh ask.sh <<'EOF'
 #   { "op": "jira.list", "cwd": "/path/to/repo" }

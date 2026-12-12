@@ -104,8 +104,10 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   and merges only after your yes, through the same code the panels use. It never approves anything for a
   crew member (and never takes a suggested prompt in a crew member's input box
   for your answer), asks before every merge, dry-runs anything destructive,
-  closes only spaces Engage or it opened, puts your own space back after
-  closing one, launches crew in waves of about three through the same engage the
+  closes a finished crew member out (checks the bead and branch, merges, then
+  removes the worktree and branch only on a SAFE sweep verdict), closes only
+  spaces Engage or it opened, puts your own space back after closing one,
+  launches crew in waves of about three through the same engage the
   ▶ button uses (same worktree, branch, space, tab and task, without moving your
   window), and takes the merge policy from the repo itself. Edit
   `mods/helm-bridge/captain.md` to change how it behaves. While it has crew it
@@ -143,7 +145,7 @@ All in Settings › Look while the helm is shown.
 | `python3` | The Sessions panel's helper and the Captain's watch |
 | A Jira Cloud site, and either Atlassian's [`twg`](https://developer.atlassian.com/cloud/twg-cli/) signed in (`twg login`, no variables), or your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
 | `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
-| `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
+| `lsof` | Worktree sweep and the Captain's close-out: making sure nothing still runs in a worktree |
 
 ```sh
 git clone https://github.com/spohaver/uss-herdr-helm.git

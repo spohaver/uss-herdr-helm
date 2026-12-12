@@ -6,12 +6,14 @@ import { command, normalize } from "./hosted.js";
 import { cli, write, create, whoami, mergeOptions, hostChanged } from "./hostcli.js";
 import { loadReview } from "./review.js";
 import { loadIssue } from "./issue.js";
+import { closeoutOps } from "./closeout.js";
 
 // The Captain's way to what only the mod can reach: the Jira and Issues / PRs/MRs readers
 // and changes the panels use. ask.sh writes a request file and runs
 // `herdr-app do helm-bridge.ask:<file>`; top.js hands the file here; the answer goes to
 // <file>.out, then <file>.done marks it complete. Nothing here writes to Jira or a host by
-// its own means: each op is one of the panels' functions.
+// its own means: each op is one of the panels' functions. The close-out ops are the same
+// way in for the worktree sweep and Herdr's space commands (closeout.js).
 //
 // A request is { op, cwd, on?, ... }: cwd is the repo (it decides the Jira project, as the
 // Jira panel does, and the host, from origin), on its machine. A change also needs
@@ -136,6 +138,8 @@ const OPS = {
   "host.show": { run: hostShow },
   "host.write": { write: true, run: hostWrite },
   "host.create": { write: true, run: hostCreate },
+  // Closing out a finished crew member (closeout.js).
+  ...closeoutOps,
 };
 
 async function run(request) {

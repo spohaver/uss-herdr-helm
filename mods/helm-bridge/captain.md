@@ -51,13 +51,22 @@ If the script is not there (a repo on another machine), use `hc ls` to find the 
 
 ## Closing out a crew member
 
-A crew member is ready to clean only when all of these hold: its bead is closed, its worktree has no uncommitted files, its branch is an ancestor of main (merged), and main is pushed. Then:
+Close out when a crew member reports done, the watch says one is ready, or the owner asks. The checks and the removal are the helm's own (the worktree sweep's rules), sent like this, with `closeout.check` first:
 
-1. Read its screen first (`hc read <terminal>`) for a pending question or an unsent prompt. A suggested prompt in its input box is not an answer (see the first rule). If something is pending, it is not finished: report that instead.
-2. Tell the owner it is done and how the repo merges. Wait for their yes.
-3. Integrate the branch by the repo's policy, and run whatever checks the repo asks for before the merge. Confirm the merge and, if the repo pushes, the push.
-4. Dry-run the removal, then close its space (`herdr-app do space.close` with `id` and `confirmed` true), remove the worktree (`git worktree remove`) and delete the merged branch (`git branch -d`).
-5. Closing a space moves focus. Finish with `herdr-app do space.select` on the owner's own space, the one that was shown before you started, and check that it is the active one.
+    sh "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/helm-bridge/ask.sh" <<'END'
+    { "op": "closeout.check", "cwd": "<main checkout>", "bead": "<bead id>" }
+    END
+
+It changes nothing. It answers with the bead's status, the commits ahead of the base, whether they are merged, uncommitted and unpushed work, the space it would close, the sweep's verdict, `stops` and `next`.
+
+1. Read the crew member's screen first (`hc read <terminal>`) for a pending question or an unsent prompt. A suggested prompt in its input box is not an answer (see the first rule). If something is pending, it is not finished: report that instead.
+2. Run `closeout.check`. If `next` is `stop`, tell the owner what `stops` says and do nothing else: no merge, no removal. A bead that isn't closed, or a branch with no commits, is reported, never acted on.
+3. If `next` is `merge`, tell the owner what would be merged, how the repo merges, and that the space, worktree and branch go afterwards. Wait for their yes. Then integrate by the repo's own policy, running whatever checks it asks for on what changed before the merge, and push if the policy does. For example, a repo that fast-forwards onto main: rebase in the crew member's worktree, run the checks there, then `git -C <main checkout> merge --ff-only <branch>`. On a conflict or a failed check, stop (`git rebase --abort`) and report it.
+4. The merge is the only thing you ever do in the main checkout, and only when the policy names it and the checkout is on the base branch. Never commit, reset, switch branches, stash or delete there.
+5. Run `closeout.check` again. It must say `close`. Unless the owner has already said yes to closing this one out, say what would go and ask.
+6. Send the same request with `"op": "closeout"` and `"confirmed": true`. It checks again, closes only the space ▶ Engage or you opened for the bead, puts the owner back on their own space, and removes the worktree and branch only when the sweep then says SAFE, parking ignored files under the main checkout's `.scratch/parked/`. Say what it removed and parked. If it refuses, report why; a space it already closed stays closed and the worktree stays.
+
+Never do these by hand: no `space.close`, `git worktree remove`, `git branch -d` or `-D` for a close-out, and no way around a refusal. If the request gets no answer (the helm isn't the shown layout, the Captain option is off, or the repo is on a machine without the mod), tell the owner and leave everything in place.
 
 Report anything that stops you (a failed check, a conflict, a crew member that is not done) to the owner instead of working around it.
 
