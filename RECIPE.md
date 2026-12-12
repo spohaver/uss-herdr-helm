@@ -82,7 +82,7 @@ Propo. Body text in the brief uses Geist.
      glyph, amber when blocked, a draft says to mark it ready); folding
      sections CHECKS (`p/n passed · f failed`; each check or job with its state
      glyph, by workflow or stage, a click opens its run; folded when all
-     none has failed or is running), REVIEWERS (each one's state, an × on those that
+     finished and none failed), REVIEWERS (each one's state, an × on those that
      can be removed, + ADD), DESCRIPTION (a pencil), COMMENTS (count; `@author ·
      age` and the text; a box and COMMENT), FILES (path, +/−, the first 40).
      The header shows SAVE…, COMMENT… and so on while a change runs. Nothing

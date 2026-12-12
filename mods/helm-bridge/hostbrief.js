@@ -564,7 +564,7 @@ export class HostBrief {
     const open = r.state === "open";
 
     // All checks done and none failed: the list starts folded.
-    const quiet = r.checks.length > 0 && !r.checks.some((c) => c.state === "fail" || c.state === "running");
+    const quiet = r.checks.length > 0 && !r.checks.some((c) => c.state === "fail" || c.state === "running" || c.state === "pending");
     const merge = r.merge && r.draft ? { ok: false, text: "Draft: mark it ready before merging" } : r.merge;
     // GitHub only withdraws a request (someone who reviewed stays); GitLab removes any reviewer.
     const removable = (x) => open && (host === "gitlab" || x.state === "requested");
