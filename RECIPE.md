@@ -547,9 +547,20 @@ below), not as raw source; a pencil still edits the raw text.
   no standard required ones such as components) and may give an empty `allowedValues`
   for a select, so such a field is a typed value (`{value: …}`) and Jira's refusal
   says what it wanted. REST's textarea and environment fields take a document, so they
-  get one; twg is given the plain text. Some accounts can create but not delete (the
-  helm's own test project, for both the twg sign-in and the API token): test tickets
-  there can only be moved to Done, so test with as few as possible.
+  get one; twg is given the plain text.
+  **Watch out (testing against a real site):** Jira's default permission schemes give
+  *Delete Issues* only to the project role Administrators (and the Atlassian apps
+  role), and being a site admin doesn't put an account in that role. On the helm's
+  test project (HERDRHELM, "Default software scheme") the account has Create Issues
+  but not Delete Issues, for the API token and the twg sign-in alike (`access()`
+  reports `delete: false`; twg answers 403 "You do not have permission to delete
+  issues"). Test tickets there can't be deleted, only moved to Done, so test with as
+  few as possible, label them ("safe to delete") and list their keys for the owner
+  to delete in Jira (or after adding the account to the project's Administrators
+  role). To check: `GET /rest/api/3/permissionscheme/<id>/permission` and the
+  project's `role/<id>` members. `deleteIssue` on such an account fails with
+  "This account isn't allowed to make that change in Jira."; `access().delete` is how a
+  caller knows beforehand (REST only).
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
