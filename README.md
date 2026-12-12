@@ -102,8 +102,9 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   crew member (and never takes a suggested prompt in a crew member's input box
   for your answer), asks before every merge, dry-runs anything destructive,
   closes only spaces Engage or it opened, puts your own space back after
-  closing one, launches crew in waves of about three, and takes the merge policy
-  from the repo itself. Edit
+  closing one, launches crew in waves of about three through the same engage the
+  ▶ button uses (same worktree, branch, space, tab and task, without moving your
+  window), and takes the merge policy from the repo itself. Edit
   `mods/helm-bridge/captain.md` to change how it behaves.
 
 `bd` decides which database a repo uses (local or a shared Dolt server); the

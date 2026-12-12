@@ -89,6 +89,8 @@ export class Queue {
     this.showFilter = false;
     this.confirmClose = null; // epic id while its Close asks to confirm
     this.guard = null;        // { bead, key, notes } while Engage asks to confirm
+    this.captainSeq = Math.max(0, ...(shared("helm.captain")?.reqs ?? []).map((r) => r.seq));
+    this.draining = false;
   }
 
   init(cx) {
@@ -111,9 +113,51 @@ export class Queue {
     });
   }
 
+  // The Captain's requests (shared helm.captain, put there by the top bar from the command
+  // `herdr-app do helm-bridge.engage:<bead>:<machine>:<folder>`; see top.js). Run one after the
+  // other, in order. Called from the follow timer, so a hidden queue serves them too; requests
+  // from before this copy started are not replayed.
+  drainCaptain(cx) {
+    if (this.draining) return;
+    const todo = (shared("helm.captain")?.reqs ?? []).filter((r) => r.seq > this.captainSeq).sort((a, b) => a.seq - b.seq);
+    if (!todo.length) return;
+    this.draining = true;
+    cx.spawn(async (cx) => {
+      try {
+        for (const r of todo) {
+          this.captainSeq = r.seq;
+          await this.captainEngage(r, cx).catch((e) => notify({ title: `Couldn't engage ${r.id}`, body: String(e?.message ?? e), level: "error" }));
+        }
+      } finally { this.draining = false; }
+    });
+  }
+
+  // One request, { id, on, cwd }: the repo's checkout (any of its worktrees) and the machine
+  // (null for this computer). It does what the ▶ does for that bead (goTo, vet, start), but in
+  // the Captain's repo and without moving the owner's window. Beads ▶ is never offered on
+  // (closed, epics, a person's call) are refused.
+  async captainEngage({ id, on, cwd }, cx) {
+    const loc = { cwd, on: on || null };
+    let b;
+    try {
+      const shown = await runBd(["show", id], loc);
+      b = (Array.isArray(shown) ? shown[0] : shown) ?? null;
+    } catch (e) {
+      notify({ title: `Couldn't engage ${id}`, body: String(e?.message ?? e), level: "error" });
+      return;
+    }
+    if (!b?.id) { notify({ title: `Couldn't engage ${id}`, body: "No such bead here.", level: "error" }); return; }
+    if (this.goTo(b, { quiet: true })) return;
+    const why = b.status === "closed" ? "it is closed" : b.issue_type === "epic" ? "it is an epic" : (b.labels ?? []).includes("human") ? "it needs a person's decision" : null;
+    if (why) { notify({ title: `Not engaging ${id}`, body: `The ▶ is not offered on it: ${why}.`, level: "warning" }); return; }
+    if (!this.engaging) { this.engaging = b.id; this.guard = null; cx.notify(); }
+    await this.vet(b, cx, loc, { quiet: true });
+  }
+
   // Reloads when the folder moved or a reload was asked for (shared helm.refresh). Called
   // from render and from the follow timer; the first of them to see a change does it.
   follow(cx) {
+    this.drainCaptain(cx);
     const key = JSON.stringify(location());
     const asked = shared("helm.refresh") ?? 0;
     if (key === this.key && asked === this.asked) return;
@@ -296,8 +340,8 @@ export class Queue {
   // Looks at what else is going on before an agent starts (guard.js): a bead someone else
   // may hold, or other agents in the checkout it would use, asks to confirm in the banner;
   // other beads in progress are only mentioned. Runs in a task, with this.engaging set.
-  async vet(b, cx) {
-    const loc = location(), { cwd, on } = loc;
+  async vet(b, cx, loc = location(), opts = {}) {
+    const { cwd, on } = loc;
     let notes;
     try {
       const [shown, active] = await Promise.all([runBd(["show", b.id], loc), runBd(["list", "--status", "in_progress", "--limit", "0"], loc)]);
@@ -312,16 +356,18 @@ export class Queue {
       });
     } catch {
       // Couldn't look (bd slow or down): the guard is advice, so engage as before.
-      return this.start(b, cx);
+      return this.start(b, cx, loc, opts);
     }
     if (notes.stop.length) {
       this.guard = { bead: b, key: JSON.stringify(loc), notes: notes.stop };
       this.engaging = null;
+      // The Captain's repo may not be the one shown, where the banner would never be seen.
+      if (opts.quiet) notify({ title: `Engage ${b.id}? Not started`, body: `${notes.stop.join(" ")} Open the queue for that repo to confirm.`, level: "warning" });
       cx.notify();
       return;
     }
     if (notes.heads.length) notify({ title: `Engaging ${b.id}`, body: notes.heads.join(" "), level: "warning" });
-    await this.start(b, cx);
+    await this.start(b, cx, loc, opts);
   }
 
   // The banner's ENGAGE ANYWAY.
@@ -335,10 +381,12 @@ export class Queue {
   }
 
   // Goes to the tab already working this bead, in any space. True when there is one.
-  goTo(b) {
+  // `quiet` (the Captain's) only reports that there is one: the owner's window stays put.
+  goTo(b, { quiet = false } = {}) {
     for (const s of spaces()) {
       const tab = s.tabs.find((t) => t.named && t.name === b.id);
       if (!tab) continue;
+      if (quiet) return true;
       if (!s.active) run("space.select", { id: s.id });
       run("tab.select", { id: tab.id });
       this.select(b);
@@ -348,24 +396,28 @@ export class Queue {
   }
 
   // Starts the agent: worktree (or checkout), then a tab or a new space. Runs in a task.
-  async start(b, cx) {
-    const { cwd, on } = location();
+  // `loc` is the repo to work in (the Captain's, else the shown folder); `quiet` keeps the
+  // owner's window where it is (new tabs and spaces open without focus).
+  async start(b, cx, loc = location(), { quiet = false } = {}) {
+    const { cwd, on } = loc;
+    const focus = quiet ? { focus: false } : {};
     try {
       const task = `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.${await roleLine(b, cwd, on)}`;
       // A plain folder (no Git) has no worktree to make: the agent works in the folder itself.
       if (layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on))) {
-        this.select(b);
-        run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
+        if (!quiet) this.select(b);
+        const here = quiet ? spaces().find((s) => s.folder === cwd && (s.machine ?? null) === (on ?? null)) : null;
+        run("tab.new", { space: (here ?? spaces().find((s) => s.active))?.id, name: b.id, folder: cwd, argv: ["claude"], task, ...focus });
         return;
       }
       const wt = await ensureWorktree({ cwd, on, branch: b.id });
-      setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
+      if (!quiet) setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
       const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
       if (space) {
-        run("space.select", { id: space.id });
-        run("tab.new", { space: space.id, name: b.id, folder: wt.path, argv: ["claude"], task });
+        if (!quiet) run("space.select", { id: space.id });
+        run("tab.new", { space: space.id, name: b.id, folder: wt.path, argv: ["claude"], task, ...focus });
       } else {
-        run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task });
+        run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task, ...focus });
       }
     } catch (e) {
       notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error" });

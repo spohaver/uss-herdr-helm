@@ -731,13 +731,13 @@ below), not as raw source; a pencil still edits the raw text.
   merge policy from the repo (AGENTS.md, CLAUDE.md, `bd memories`) and ask before
   every merge by default; leave the database to `bd`; one short turn per wake-up
   with `hc wait` between; keep shell commands simple (zsh does not word-split
-  variables). Launching follows ▶: `git worktree add -b <bead>`, then
-  `space.new` with `focus false` and the ▶ task text, plus standing lines for the
-  crew (shared app home: confirm its mod folder holds the worktree and
-  re-install if not; rebase on main right before merging; follow the repo's git
-  strategy; don't drive the display, say what to click and leave the bead open;
-  stop when finished; name anything made in a real tracker as throwaway and
-  report it), in waves of about three. Watching: `hc ls`, `hc get`, `herdr-app ls`
+  variables). Launching is the helm's own engage (see **Captain engages**
+  below), not a hand-made worktree and space, followed by one `hc send` with the
+  standing lines for the crew (shared app home: confirm its mod folder holds the
+  worktree and re-install if not; rebase on main right before merging; follow
+  the repo's git strategy; don't drive the display, say what to click and leave
+  the bead open; stop when finished; name anything made in a real tracker as
+  throwaway and report it), in waves of about three. Watching: `hc ls`, `hc get`, `herdr-app ls`
   and `hc wait`, a read-only watch that reports only changes (working, idle or
   blocked, bead status, uncommitted files, commits ahead, merged), a nudge after
   45 minutes of work or when main is ahead of origin, and re-arming a watch
@@ -750,6 +750,32 @@ below), not as raw source; a pencil still edits the raw text.
   focus). A crew member that finishes with a human check open stays idle; the
   Captain carries the check to the owner in plain steps and closes the bead only
   when the owner says it works. Its voice is not in `captain.md` (a later bead).
+- **Captain engages** (the same code as ▶; chosen over a shared script): the
+  Captain runs `herdr-app do helm-bridge.engage:<bead>:<machine>:<folder>` (machine
+  empty for this computer, folder the repo's main checkout, any worktree of it
+  works). A mod command takes no arguments, so they ride in the command's name.
+  **Watch out:** a command reaches only the views on screen, and the queue
+  is often hidden behind another work panel, so the top bar (always shown) listens
+  and passes `{ id, on, cwd }` on in shared `helm.captain` (a list of requests,
+  each with a rising `seq`, the last 20 kept). The queue serves it from its follow
+  timer, which runs when the queue is hidden too; it takes only requests newer than
+  the newest one when it started, so a restart replays nothing, and runs them one
+  at a time, in order, so a wave of three is not dropped by the one-at-a-time
+  guard. It reads the bead (`bd show` in the Captain's folder, not the shown
+  one), then does what ▶ does: `goTo` (a tab named for the bead in any space
+  is left as it is), the guard (`vet`) and `start`, so the worktree
+  (`ensureWorktree`: `<worktrees.directory>/<repo>/<bead>`, branch `<bead>`), the
+  space (named for the worktree folder), the tab (the bead id) and the task text
+  (with the role line) are the ▶'s by construction. The differences are only
+  these: it works in the Captain's repo and not the shown folder; nothing takes
+  the owner's focus (no `space.select`, `tab.select` or brief selection; the new
+  space and tab open with `focus false`); it refuses closed beads, epics and beads
+  that need a person (▶ is not offered on them) with a notice; and when the guard
+  would ask (the bead is in progress with no tab, or checkout mode shares a
+  tree) it also sends a notice, since the banner only shows for the shown repo.
+  A command is answered `ok` at once whatever happens, so the Captain checks with
+  `herdr-app ls` and `git worktree list`. The task text carries no notes of the
+  Captain's own (so it stays the ▶'s); the Captain sends them in one `hc send`.
 - **Worktree sweep** (option on): the queue header's broom opens a 720×620
   dialog for the shown folder's repo. Every worktree except the main checkout
   and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
@@ -1126,6 +1152,12 @@ below), not as raw source; a pencil still edits the raw text.
   report, and you can type a question to it and get an answer. A second click
   goes to that tab instead of opening another. `herdr-app ls` shows the tab's
   terminal as `claude-code`.
+- `herdr-app do helm-bridge.engage:<throwaway bead>::<repo checkout>` makes the
+  worktree `<worktrees.directory>/<repo>/<bead>` on branch `<bead>`, a space
+  named for it with one tab named for the bead running `claude` with the ▶ task
+  text, and does not move the owner's focus; a second request makes no second tab;
+  `git branch -d` and `git worktree remove` take it away again. Closed beads and
+  epics are refused with a notice.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.

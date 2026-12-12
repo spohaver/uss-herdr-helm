@@ -35,9 +35,9 @@ block and picks the view with `props.view`.
 | File | What it is |
 |---|---|
 | `main.js` | Picks the view from `props.view` |
-| `top.js`, `tabs.js`, `sources.js` | The top bar, the tab strip and the source strip |
+| `top.js`, `tabs.js`, `sources.js` | The top bar (which also takes the Captain's `helm-bridge.engage:<bead>:<machine>:<folder>` command and hands it to the queue), the tab strip and the source strip |
 | `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt |
-| `queue.js` | The ready queue, Engage (worktree, tab, the agent's task), the Captain button and epics |
+| `queue.js` | The ready queue, Engage (worktree, tab, the agent's task; also run for the Captain's requests), the Captain button and epics |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |

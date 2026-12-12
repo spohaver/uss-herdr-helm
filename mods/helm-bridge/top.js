@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, theme, run, window, checking, settings, openOverlay, shared, layoutOptions } from "herdr";
+import { spaces, agents, theme, run, window, checking, settings, openOverlay, shared, setShared, layoutOptions, nextCommand, notify } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, queueHere, location } from "./common.js";
 import { Watcher } from "./watcher.js";
 import { lanesFor, lanesNote, forget, LANES_MS } from "./sprint.js";
@@ -23,6 +23,21 @@ export class Top {
   init(cx) {
     if (checking()) return;
     this.watcher.init(cx);
+    // The Captain engages beads with `herdr-app do helm-bridge.engage:<bead>:<machine>:<folder>`
+    // (machine empty for this computer). A command carries no arguments, so they ride in its name.
+    // Commands reach only the views on screen and this is the one that always is, so it passes
+    // the request on to the queue (shared helm.captain), which does what its ▶ does.
+    cx.spawn(async () => {
+      for (;;) {
+        const c = String(await nextCommand());
+        if (!c.startsWith("engage:")) continue;
+        const [id, on, ...rest] = c.slice(7).split(":"), cwd = rest.join(":");
+        if (!id || !cwd) { notify({ title: "Captain engage", body: `Expected engage:<bead>:<machine>:<folder>, got "${c}".`, level: "error" }); continue; }
+        const reqs = shared("helm.captain")?.reqs ?? [];
+        const seq = Math.max(Date.now(), ...reqs.map((r) => r.seq + 1));
+        setShared("helm.captain", { reqs: [...reqs, { seq, id, on: on || null, cwd }].slice(-20) });
+      }
+    });
     // Jira lanes: the focused folder's, every LANES_MS while the window is visible.
     cx.timer.every(LANES_MS, (cx) => {
       if (window()?.visible === false) return;
