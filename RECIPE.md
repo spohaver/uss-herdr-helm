@@ -128,7 +128,9 @@ Propo. Body text in the brief uses Geist.
      through jira.js `issue()`, REST or twg alike): JIRA BRIEF, the key, a
      reload button and OPEN (the browser). Body: the status chip (its color by
      status category), `type · priority`, the key and the summary, then the
-     ACTIONS row, then ASSIGNEE, REPORTER, SPRINT (the active or next one, the
+     ACTIONS row, then ASSIGNEE, REPORTER, POINTS (the site's story points, or None; hidden
+     when the site has no such field; a set value also shows as a `3 PTS` chip by the
+     status), SPRINT (the active or next one, the
      latest closed one with "(closed)", else Backlog; hidden on sites with no
      sprints), LABELS, WATCHERS (their display names and Jira's own count, `Ana, Bo · 2`;
      just the count with a note when Jira doesn't show this account the names;
@@ -473,7 +475,7 @@ below), not as raw source; a pencil still edits the raw text.
   build on): one function per change, each taking the connection and running
   the REST call (`fetch` with a method and JSON body) or the matching `twg jira
   workitem` command: `assign` (me, none or an account), `addComment`,
-  `setStoryPoints`, `transitions` + `resolutions` + `transition` (to a status,
+  `setStoryPoints` (see Story points below), `transitions` + `resolutions` + `transition` (to a status,
   with an optional resolution and comment), `addToSprint` / `removeFromSprint`,
   `watchers` / `watch` / `unwatch`, `createIssue`, `deleteIssue` (the caller
   confirms first). Text goes to REST as Atlassian Document Format (`adf`) and to
@@ -888,6 +890,23 @@ below), not as raw source; a pencil still edits the raw text.
   lane counts after its next refresh; clicking the highlighted place changes
   nothing and shows no error. A project with no board, or a site with no sprints,
   shows one line where the chips would be. The same with a twg connection.
+- Story points in the Jira brief (POINTS in the actions row; `storyPointsField`,
+  `parsePoints`, `setStoryPoints` in jira.js). The field is custom and its id differs
+  per site, so it is found by name ("Story point estimate", Jira Software's, first, or
+  "Story Points") and remembered per connection: REST reads `/field` (a site may have
+  both; the one on the issue's edit screen wins, via editmeta), twg reads the issue's
+  own editable fields (it has no field list) and remembers the id per site. A site
+  with no such field hides POINTS and the POINTS fact (never an error); twg can't tell
+  "no field on this site" from "not on this issue's screen" until it has seen the field
+  once, so it hides the control for such issues until then. POINTS opens a box holding
+  the current value: SET sends it, CLEAR removes the points, and anything that isn't a
+  number (0 or more, decimals such as 0.5 or 3,5; not `abc`, `-2`, `1e3`) is refused in
+  the panel before Jira is asked. After saving the brief reads again, so the POINTS fact
+  and the `PTS` chip show the new value. A field Jira won't take on that screen shows
+  Jira's own words under the row (REST: "Field 'customfield_10034' cannot be set. It is
+  not on the appropriate screen, or unknown."; twg: "Story points cannot be set on KEY:
+  no story points field … is on the edit screen"). Note: Jira accepts Jira Software's
+  "Story point estimate" through the API even where editmeta doesn't list it.
 - In the Jira brief, ADD is dim and does nothing while the comment box is
   empty (or only spaces); typing lights it. ADD posts the text as one comment,
   the box empties and the comment is last in COMMENTS without the panel

@@ -254,7 +254,8 @@ export class JiraBrief {
     return v_flex().p(14).gap(14)
       .child(h_flex().gap(6).items_center().flex_wrap().flex_none()
         .child(this.chip(t, r.status.toUpperCase(), color, "jb-status"))
-        .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child([r.type, r.priority].filter(Boolean).join(" · "))))
+        .child(div().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child([r.type, r.priority].filter(Boolean).join(" · ")))
+        .when(r.points !== null, (el) => el.child(this.chip(t, `${r.points} ${r.points === 1 ? "PT" : "PTS"}`, t.muted, "jb-points"))))
       .child(v_flex().gap(3)
         .child(div().font_family(MONO).text_size(11.5).text_color(t.accent).child(r.key))
         .child(div().text_size(15).line_height("21px").font_weight(500).text_color(t.foreground).child(r.title)))
@@ -262,6 +263,7 @@ export class JiraBrief {
       .child(v_flex().gap(5)
         .child(this.fact(t, "Assignee", r.assignee ?? "Unassigned", r.assignee ? t.foreground : t.dim))
         .child(this.fact(t, "Reporter", r.reporter ?? "Unknown"))
+        .when(Boolean(r.pointsField), (el) => el.child(this.fact(t, "Points", r.points === null ? "None" : String(r.points), r.points === null ? t.dim : t.foreground)))
         .when(sprint !== null, (el) => el.child(this.fact(t, "Sprint", sprint, r.sprint ? t.accent : t.dim)))
         .child(this.fact(t, "Labels", r.labels.length
           ? h_flex().flex_1().min_w(0).gap(4).flex_wrap().children(r.labels.map((l, i) => div().id(`jb-l-${i}`).px(5).rounded(3).border(1).border_color(t.border)

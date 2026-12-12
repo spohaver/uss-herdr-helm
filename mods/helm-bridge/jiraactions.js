@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { GLYPH, MONO, LABEL_FONT, label } from "./common.js";
 import { startIssue } from "./jiraview.js";
-import { assign, transitions, resolutions, transition, sprintChoices, addToSprint, removeFromSprint, watch, unwatch, findUsers } from "./jira.js";
+import { assign, transitions, resolutions, transition, sprintChoices, addToSprint, removeFromSprint, watch, unwatch, findUsers, setStoryPoints, parsePoints } from "./jira.js";
 
 // The actions row of the Jira brief (jirabrief.js). The brief draws whatever is listed
 // here, so a new action is one more entry in ACTIONS and no edit to the brief's layout.
@@ -113,6 +113,19 @@ export const ACTIONS = [
     }),
     panel: (ctx) => (ctx.state.open ? watchersPanel(ctx) : null),
   },
+  // Points: the site's story points field (found by name, jira.js), shown and edited here.
+  // Hidden when the site has none. The panel opens with the current value; SET checks the
+  // text first (a number, 0 or more) and CLEAR removes the points. Jira's refusal (a field
+  // not on the issue's screen) shows its own words under the row, as every action's does.
+  {
+    id: "points", order: 70,
+    when: ({ issue }) => Boolean(issue.pointsField),
+    button: (ctx) => ({
+      text: "Points", tip: "Set or clear the story points", active: Boolean(ctx.state.open),
+      run: (cx) => { if (ctx.state.open) closePoints(ctx.state); else openPoints(ctx); cx.notify(); },
+    }),
+    panel: (ctx) => (ctx.state.open ? pointsPanel(ctx) : null),
+  },
 ];
 
 // --- Sprint ----------------------------------------------------------------------
@@ -167,6 +180,50 @@ function sprintPanel(ctx) {
         go("Move to sprint", s.id, () => addToSprint(connection, issue.key, s.id))))))
     .child(h_flex().gap(5)
       .child(choice("jb-sp-backlog", "Backlog", null, now === "backlog", go("Move to backlog", "backlog", () => removeFromSprint(connection, issue.key)))));
+}
+
+// --- Points ----------------------------------------------------------------------
+//
+// state: { open, input (InputState), hint }.
+
+function closePoints(state) {
+  state.input?.release();
+  Object.assign(state, { open: false, input: null, hint: null });
+}
+
+function openPoints({ state, issue }) {
+  Object.assign(state, { open: true, hint: null });
+  state.input = InputState.new({ placeholder: "Story points, such as 3 or 0.5", value: issue.points === null ? "" : String(issue.points) });
+}
+
+function pointsPanel(ctx) {
+  const { t, state, issue, connection, brief } = ctx;
+  const text = () => state.input.value();
+  // The number typed, or null with the reason (a plain sentence) in `hint`.
+  const typed = () => {
+    if (!text().trim()) return { hint: "Type a number, or press Clear to remove the points." };
+    try { return { n: parsePoints(text()) }; } catch (e) { return { hint: e.message }; }
+  };
+  const set = (_e, cx) => {
+    if (brief.busy) return;
+    const r = typed();
+    if (r.hint) { state.hint = r.hint; cx.notify(); return; }
+    state.hint = null;
+    brief.run(cx, "Points", async () => { await setStoryPoints(connection, issue.key, r.n); closePoints(state); });
+  };
+  const clear = (_e, cx) => {
+    if (brief.busy) return;
+    brief.run(cx, "Points", async () => { await setStoryPoints(connection, issue.key, null); closePoints(state); });
+  };
+  return v_flex().p(10).gap(8).rounded(4).border_1().border_color(t.border).bg(t.raised)
+    .child(label(`Story points · now ${issue.points === null ? "none" : issue.points}`, t.dim, 9.5))
+    .child(Input.new(state.input).h(28).px(8).rounded(4).border_1().border_color(state.hint ? t.blocked : t.border).bg(t.background)
+      .text_size(12).text_color(t.foreground).font_family("Geist"))
+    .when(Boolean(state.hint), (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.blocked).child(state.hint)))
+    .child(h_flex().gap(6).justify_end()
+      .child(brief.button(t, "jb-pt-cancel", "Cancel", (_e, cx) => { closePoints(state); cx.notify(); }))
+      .when(issue.points !== null, (el) => el.child(brief.button(t, "jb-pt-clear", "Clear", clear, { tone: "danger" })))
+      .child(brief.button(t, "jb-pt-go", "Set", set, { tone: typed().hint ? "plain" : "primary-solid" })));
 }
 
 // --- Status ----------------------------------------------------------------------

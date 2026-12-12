@@ -475,7 +475,8 @@ async function assignedToMe(c, key, assignee) {
 
 export async function issue(c, key) {
   const k = needKey(key), sprintId = await sprintField(c);
-  const fields = sprintId ? `${DETAIL},${sprintId}` : DETAIL;
+  const pointsId = await storyPointsField(c, k);
+  const fields = [DETAIL, sprintId, pointsId].filter(Boolean).join(",");
   let x, raw = null, commentsError = null;
   if (isTwg(c)) {
     x = (await twg(c, ["jira", "workitem", "get", k, "--comments", "--fields", fields])).data?.[0];
@@ -507,6 +508,8 @@ export async function issue(c, key) {
     reporter: f.reporter?.displayName ?? null, labels: Array.isArray(f.labels) ? f.labels : [],
     sprints: Boolean(sprintId), sprint: currentSprint(spr) ?? (last ? { id: last.id != null ? String(last.id) : null, name: last.name ?? "", state: "closed" } : null),
     created: stamp(f.created), updated: stamp(f.updated), description: adfText(f.description),
+    // pointsField is null when the site has no story points field (the brief hides the control).
+    pointsField: pointsId, points: pointsId && typeof f[pointsId] === "number" ? f[pointsId] : null,
     comments: raw && raw.map((m) => ({
       id: m.id ?? null, author: m.author?.displayName ?? m.author?.name ?? (typeof m.author === "string" ? m.author : "Someone"),
       authorId: m.author?.accountId ?? null, at: stamp(m.created), body: adfText(m.body),
@@ -682,36 +685,79 @@ export async function addComment(c, key, text) {
   return changed({ id: r?.id ?? null });
 }
 
-// The site's story points field, found by name and remembered per connection (its id
-// differs per site); null when the site has none. twg has no field list: the issue's own
-// editable fields say.
-const storyFields = new Map();
-async function storyField(c, key) {
-  const k = `${c.kind}|${base(c)}`;
-  if (storyFields.has(k)) return storyFields.get(k);
-  const named = (list) => {
-    const hits = list.filter((f) => /^story point(s| estimate)?$/i.test(f.name ?? ""));
-    return (hits.find((f) => /estimate/i.test(f.name)) ?? hits[0])?.id ?? null;
-  };
-  const id = isTwg(c)
-    ? named((await twg(c, ["jira", "workitem", "field", "update-metadata", `--id=${needKey(key)}`])).data?.fields ?? [])
-    : named((await get(c, "/rest/api/3/field")).filter((f) => f.custom));
-  if (id) storyFields.set(k, id);
-  return id;
+// --- story points ----------------------------------------------------------------
+//
+// The story points field is a custom field whose id differs per site, and a site may have
+// two ("Story Points", a plain number, and "Story point estimate", Jira Software's), only
+// one of them on a given issue's edit screen. Found by name, never by a fixed id, and
+// remembered so the brief doesn't ask on every read.
+const POINTS_NAME = /^story point(s| estimate)?$/i;
+const pointsCache = new Map();   // `${kind}|${site}` -> { ids: [custom field id], at } (REST) / { id, at } (twg)
+const POINTS_NONE_MS = 600000;   // "this site has none" is asked again after 10 min
+
+// REST: every field on the site named like story points, Jira Software's first. A failure
+// isn't remembered (so a blip never hides the control for good) and counts as none now.
+async function restPointsFields(c) {
+  const k = `${c.kind}|${base(c)}`, hit = pointsCache.get(k);
+  if (hit && (hit.ids.length || Date.now() - hit.at < POINTS_NONE_MS)) return hit.ids;
+  try {
+    const hits = (await get(c, "/rest/api/3/field")).filter((f) => f.custom && POINTS_NAME.test(f.name ?? ""));
+    const ids = [...hits.filter((f) => /estimate/i.test(f.name)), ...hits.filter((f) => !/estimate/i.test(f.name))].map((f) => f.id);
+    pointsCache.set(k, { ids, at: Date.now() });
+    return ids;
+  } catch { return []; }
 }
 
-// Sets the story points (a number, 0 or more) or clears them (null).
-export async function setStoryPoints(c, key, points) {
-  const clear = points === null || points === undefined || points === "";
-  const n = clear ? null : Number(points);
-  if (!clear && !(Number.isFinite(n) && n >= 0)) throw new JiraError("invalid", "Story points are a number, 0 or more.");
-  if (isTwg(c) && !clear) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--story-points=${n}`], true);
-  else {
-    const field = await storyField(c, key);
-    if (!field) throw new JiraError("invalid", "This Jira site has no story points field for that issue.");
-    if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--fields-json=${JSON.stringify({ [field]: null })}`], true);
-    else await request(c, "PUT", issuePath(key), { body: { fields: { [field]: n } } });
+// The field to read and set for an issue, or null when the site has none (the control is
+// then hidden, never an error). REST: of the site's candidates, the one on this issue's
+// edit screen (asked only when there are two); when none is on the screen the first is
+// still returned, so a save says Jira's own reason. twg has no field list: the issue's own
+// editable fields name it, remembered per site once seen; an issue whose screen lacks it
+// uses the remembered one, and with none remembered twg can't tell "no field on this site"
+// from "not on this screen", so the control is hidden.
+export async function storyPointsField(c, key) {
+  if (!isTwg(c)) {
+    const ids = await restPointsFields(c);
+    if (ids.length < 2) return ids[0] ?? null;
+    try {
+      const screen = (await get(c, `${issuePath(key)}/editmeta`))?.fields ?? {};
+      return ids.find((id) => id in screen) ?? ids[0];
+    } catch { return ids[0]; }
   }
+  const k = `${c.kind}|${base(c)}`, hit = pointsCache.get(k);
+  if (hit?.id) return hit.id;
+  try {
+    const fields = (await twg(c, ["jira", "workitem", "field", "update-metadata", `--id=${needKey(key)}`])).data?.fields ?? [];
+    const hits = fields.filter((f) => POINTS_NAME.test(f.name ?? ""));
+    const id = (hits.find((f) => /estimate/i.test(f.name)) ?? hits[0])?.id ?? null;
+    if (id) pointsCache.set(k, { id, at: Date.now() });
+    return id;
+  } catch { return null; }
+}
+
+// Typed story points -> a number (0 or more, decimals allowed), or null for "none" (an
+// empty box clears them). Anything else is refused here, before Jira is asked.
+export function parsePoints(text) {
+  if (typeof text === "number") {
+    if (Number.isFinite(text) && text >= 0) return text;
+  } else {
+    const t = String(text ?? "").trim();
+    if (!t) return null;
+    if (/^\d+([.,]\d+)?$/.test(t)) return Number(t.replace(",", "."));
+  }
+  throw new JiraError("invalid", "Story points are a number, 0 or more (such as 3 or 0.5). Leave it empty for none.");
+}
+
+// Sets the story points (a number, 0 or more) or clears them (null, or an empty string).
+// Text is checked (parsePoints) before anything is sent. The field Jira then refuses (not
+// on the issue's screen) is Jira's own plain reason.
+export async function setStoryPoints(c, key, points) {
+  const n = parsePoints(points);
+  const field = await storyPointsField(c, needKey(key));
+  if (!field) throw new JiraError("invalid", "This Jira site has no story points field for that issue.");
+  if (isTwg(c) && n !== null) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--story-points=${n}`], true);
+  else if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--fields-json=${JSON.stringify({ [field]: null })}`], true);
+  else await request(c, "PUT", issuePath(key), { body: { fields: { [field]: n } } });
   return changed();
 }
 
