@@ -183,6 +183,12 @@ scripts/sync-from-herdr.sh   # live files → repo, then git diff
 ```
 
 Run `herdr-app check ~/.config/herdr-app/mods/helm-bridge` after every change.
+
+In a linked git worktree both scripts use that worktree's own app home
+(`~/.cache/uss-herdr-helm/<worktree>`), so sessions working side by side don't
+replace each other's files; `--live` uses yours instead. `scripts/preview.sh
+start` runs a private Herdr on it, on a virtual display (Linux; screenshots
+need Xvfb), with its own herdr-core session: `scripts/preview.sh shot x.png`.
 `RECIPE.md` describes the whole build.
 
 ## Fonts

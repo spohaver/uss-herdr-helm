@@ -18,6 +18,7 @@ panel shows, how it behaves, what it's built from, the traps already hit
 | `mods/helm-sessions/` | Mission Control's Sessions mod, copied in (see below) |
 | `mods/*/README.md` | What each mod is and does for the layout: keep it in step with the mod |
 | `scripts/install.sh` | Installs into a Herdr app home, backing up whatever it replaces |
+| `scripts/preview.sh` | A private Herdr on a virtual display, for trying a worktree's change (`app-home.sh` picks each checkout's app home) |
 | `scripts/sync-from-herdr.sh` | Copies the live files from the app home back into the repo |
 | `preview.png` | The herdr.dev gallery screenshot |
 
@@ -39,6 +40,13 @@ There's no build step and no test suite: `herdr-app check` on each changed mod,
 `herdr-app status` showing no errors, and the **Done when** list in `RECIPE.md`
 are the checks. Don't call a visual change done without a `herdr-app shot` you
 have actually looked at. `herdr-app --skill` explains driving the window.
+
+In a linked worktree (every bead branch), `install.sh` and
+`sync-from-herdr.sh` use that worktree's own app home, not the person's. Check
+changes there with `scripts/preview.sh start`, then `scripts/preview.sh status`
+and `scripts/preview.sh shot /tmp/helm.png`, and `scripts/preview.sh stop` when
+done. Don't pass `--live` unless the person asks. After your branch is merged,
+run `scripts/install.sh` from the main checkout so their window gets main.
 
 ## Rules
 

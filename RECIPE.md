@@ -733,8 +733,8 @@ below), not as raw source; a pencil still edits the raw text.
   with `hc wait` between; keep shell commands simple (zsh does not word-split
   variables). Launching is the helm's own engage (see **Captain engages**
   below), not a hand-made worktree and space, followed by one `hc send` with the
-  standing lines for the crew (shared app home: confirm its mod folder holds the
-  worktree and re-install if not; rebase on main right before merging; follow
+  standing lines for the crew (never install over the person's app home: try changes in the
+  worktree's own copy, as the repo's AGENTS.md says; rebase on main right before merging; follow
   the repo's git strategy; don't drive the display, say what to click and leave
   the bead open; stop when finished; name anything made in a real tracker as
   throwaway and report it), in waves of about three. Watching: `hc ls`, `hc get`, `herdr-app ls`
@@ -791,6 +791,17 @@ below), not as raw source; a pencil still edits the raw text.
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch (`-D` after a merged request, else `-d`).
+
+- **Worktrees and app homes** (developing the helm): `scripts/app-home.sh`
+  picks the app home for `install.sh` and `sync-from-herdr.sh`: `--live` (yours),
+  else `HERDR_APP_HOME`, else, in a linked worktree,
+  `~/.cache/uss-herdr-helm/<worktree>`, else `~/.config/herdr-app`. So your app
+  home gets a branch's files only with `--live`, or from the main checkout once
+  it has landed. `scripts/preview.sh start` installs into the worktree's home and
+  runs `herdr-app` on it with `HC_SESSION=helm-preview-<worktree>` (its own
+  core) under Xvfb, or headless without it (`shot` then fails: the headless
+  platform can't render to a file). **Watch out:** the private core keeps its
+  terminals across a stop, so `stop` ends them first.
 
 ## Built from
 

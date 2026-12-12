@@ -1,25 +1,38 @@
 #!/usr/bin/env bash
-# Installs USS Herdr · Helm into a Herdr app home (default ~/.config/herdr-app).
+# Installs USS Herdr · Helm into a Herdr app home.
 #
 #   scripts/install.sh              install or update
 #   scripts/install.sh --dry-run    show what would change, change nothing
 #   scripts/install.sh --uninstall  remove the layout, theme and mod
+#   scripts/install.sh --live       from a linked worktree: your own app home, not the worktree's
 #
+# The app home is ~/.config/herdr-app (HERDR_APP_HOME picks another). Run from a
+# linked git worktree, it is the worktree's own copy instead (see
+# scripts/preview.sh), so sessions don't replace each other's files.
 # Anything it replaces or removes is first copied to <home>/backup-uss-herdr-helm-<time>/.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HOME_APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+. "$REPO/scripts/app-home.sh"
 MODE="install"
-case "${1:-}" in
-  --dry-run) MODE="dry-run" ;;
-  --uninstall) MODE="uninstall" ;;
-  "") ;;
-  -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
-  *) echo "unknown option: $1" >&2; exit 2 ;;
-esac
+LIVE=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) MODE="dry-run" ;;
+    --uninstall) MODE="uninstall" ;;
+    --live) LIVE=1 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
 
-if [[ ! -d "$HOME_APP" ]]; then
+HOME_APP="$(app_home "$LIVE")"
+PRIVATE=0
+[[ "$HOME_APP" == "$PREVIEW_HOME" ]] && PRIVATE=1
+if [[ "$PRIVATE" == 1 ]]; then
+  echo "Using this checkout's own app home, $HOME_APP (yours is left alone; --live installs into it)."
+  [[ "$MODE" == "dry-run" ]] || mkdir -p "$HOME_APP"
+elif [[ ! -d "$HOME_APP" ]]; then
   echo "No Herdr app home at $HOME_APP. Open the Herdr app once, or set HERDR_APP_HOME." >&2
   exit 1
 fi
@@ -35,6 +48,7 @@ RETIRED=(helm-github helm-gitlab helm-jira)
 # removed on install, backed up first.
 HC_RETIRED=(templates/captain.md captain-role.md)
 HC_HOME="$HOME/.config/herdr-core"
+[[ "$PRIVATE" == 1 ]] && HC_RETIRED=() # the person's, not a private copy's
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP="$HOME_APP/backup-uss-herdr-helm-$STAMP"
@@ -75,7 +89,7 @@ for m in "${RETIRED[@]}"; do
   rm -rf "$HOME_APP/mods/$m"
   echo "  removed        mods/$m/ (retired)"
 done
-for f in "${HC_RETIRED[@]}"; do
+for f in ${HC_RETIRED[@]+"${HC_RETIRED[@]}"}; do # bash 3.2 (macOS) trips on an empty array
   [[ -e "$HC_HOME/$f" ]] || continue
   if [[ "$MODE" == "dry-run" ]]; then echo "  would remove   hc $f (retired)"; continue; fi
   mkdir -p "$BACKUP/hc"; cp -a "$HC_HOME/$f" "$BACKUP/hc/$(basename "$f")"; rm -f "$HC_HOME/$f"
@@ -89,5 +103,9 @@ if [[ "$MODE" == "install" ]] && command -v herdr-app >/dev/null; then
     herdr-app check "$HOME_APP/mods/$m" 2>&1 | grep -E '^check (passed|failed)' || true
   done
   echo
-  echo "Show it: ctrl-shift-l in Herdr, or: herdr-app do layout.switch --name uss-herdr-helm"
+  if [[ "$PRIVATE" == 1 ]]; then
+    echo "See it: scripts/preview.sh start, then scripts/preview.sh shot <file.png>"
+  else
+    echo "Show it: ctrl-shift-l in Herdr, or: herdr-app do layout.switch --name uss-herdr-helm"
+  fi
 fi
