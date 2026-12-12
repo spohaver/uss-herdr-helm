@@ -708,12 +708,19 @@ below), not as raw source; a pencil still edits the raw text.
   "captain", <task>]`; with no such space, a new space is made on the main
   checkout with that tab. The task only says which checkout this is and asks
   for a short report of the queue and the crew. The role and rules are the
-  `captain` hc template, `templates/captain.md` (frontmatter `name`,
-  `description`, `command: claude`; the body is the instructions hc sends with
-  the task as the first message). `scripts/install.sh` copies it to
-  `~/.config/herdr-core/templates/` (`HC_TEMPLATES_DIR` overrides) and
-  `sync-from-herdr.sh` copies it back. It is plain prose, and carries the epic's
-  rules. It calls the worktree agents the crew, and makes the Captain the owner's
+  `captain` hc template, `templates/captain.md`: frontmatter `name`,
+  `description` and `command: claude --append-system-prompt-file
+  "$HOME/.config/herdr-core/captain-role.md"`, and a two-line body. The role and
+  rules are in `templates/captain-role.md`, which Claude Code loads as part of
+  its system prompt, so the first message the person sees in the tab is only
+  the body and the launcher's task (the checkout, and "tell me in a few lines
+  how things stand"), and the Captain's short report follows it. (hc sends a
+  template's body with the task as the first message, so the rules cannot go in
+  the body: pasted there, they filled the tab and pushed the report out of
+  view.) `scripts/install.sh` copies the template to
+  `~/.config/herdr-core/templates/` and the role to
+  `~/.config/herdr-core/captain-role.md`; `sync-from-herdr.sh` copies both back.
+  The role is plain prose and carries the epic's rules. It calls the worktree agents the crew, and makes the Captain the owner's
   point of contact and read-mostly liaison for beads, Jira, Issues and PRs/MRs.
   Rules: never approve anything for a crew member (it reads the screen, says what
   is asked and waits; `hc send` only for routine nudges to idle crew), and never

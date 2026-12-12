@@ -6,14 +6,18 @@
 #   scripts/install.sh --uninstall  remove the layout, theme and mod
 #
 # Anything it replaces or removes is first copied to <home>/backup-uss-herdr-helm-<time>/.
-# It also puts the Captain's hc template in ~/.config/herdr-core/templates (HC_TEMPLATES_DIR).
+# It also puts the Captain's hc template in ~/.config/herdr-core/templates and its role
+# (the system prompt the template loads) in ~/.config/herdr-core/captain-role.md.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOME_APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 # hc's templates (the Captain's) live beside its own settings, not in the app home.
-HC_TEMPLATES="${HC_TEMPLATES_DIR:-$HOME/.config/herdr-core/templates}"
+HC_TEMPLATES="$HOME/.config/herdr-core/templates"
 TEMPLATES=(captain.md)
+# The Captain's role, loaded by the template as a system prompt (the path is in captain.md).
+HC_ROLES="$HOME/.config/herdr-core"
+ROLES=(captain-role.md)
 MODE="install"
 case "${1:-}" in
   --dry-run) MODE="dry-run" ;;
@@ -52,6 +56,10 @@ if [[ "$MODE" == "uninstall" ]]; then
     [[ -e "$HC_TEMPLATES/$t" ]] || continue
     mkdir -p "$BACKUP/hc-templates"; cp -a "$HC_TEMPLATES/$t" "$BACKUP/hc-templates/$t"; rm -f "$HC_TEMPLATES/$t"
   done
+  for t in "${ROLES[@]}"; do
+    [[ -e "$HC_ROLES/$t" ]] || continue
+    mkdir -p "$BACKUP/hc-templates"; cp -a "$HC_ROLES/$t" "$BACKUP/hc-templates/$t"; rm -f "$HC_ROLES/$t"
+  done
   echo "Removed. Backup: $BACKUP"
   echo "Switch layouts with ctrl-shift-l if the helm was showing."
   exit 0
@@ -86,6 +94,13 @@ for t in "${TEMPLATES[@]}"; do
   if [[ -e "$HC_TEMPLATES/$t" ]]; then mkdir -p "$BACKUP/hc-templates"; cp -a "$HC_TEMPLATES/$t" "$BACKUP/hc-templates/$t"; fi
   mkdir -p "$HC_TEMPLATES"; cp "$REPO/templates/$t" "$HC_TEMPLATES/$t"
   echo "  copied         hc template $t"
+done
+for t in "${ROLES[@]}"; do
+  if [[ -e "$HC_ROLES/$t" ]] && cmp -s "$REPO/templates/$t" "$HC_ROLES/$t"; then continue; fi
+  if [[ "$MODE" == "dry-run" ]]; then echo "  would copy     hc role $t"; continue; fi
+  if [[ -e "$HC_ROLES/$t" ]]; then mkdir -p "$BACKUP/hc-templates"; cp -a "$HC_ROLES/$t" "$BACKUP/hc-templates/$t"; fi
+  mkdir -p "$HC_ROLES"; cp "$REPO/templates/$t" "$HC_ROLES/$t"
+  echo "  copied         hc role $t"
 done
 [[ -d "$BACKUP" ]] && echo "Backup of replaced files: $BACKUP"
 

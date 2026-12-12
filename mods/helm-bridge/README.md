@@ -61,8 +61,8 @@ block and picks the view with `props.view`.
 - `bd` for everything bead-related. It runs in the focused folder, and `bd`
   decides the database (local or a shared Dolt server).
 - `git`. Claude Code (`claude`) for Engage, bead review and the research and
-  planning agents. `hc` and its `captain` template (`templates/captain.md`, put in
-  `~/.config/herdr-core/templates/` by `scripts/install.sh`) for the Captain.
+  planning agents. `hc` and its `captain` template (`templates/captain.md` and
+  `captain-role.md`, put in `~/.config/herdr-core/` by `scripts/install.sh`) for the Captain.
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
   explain what to sign in to.

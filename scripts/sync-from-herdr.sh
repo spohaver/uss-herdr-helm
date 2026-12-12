@@ -6,7 +6,7 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOME_APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-HC_TEMPLATES="${HC_TEMPLATES_DIR:-$HOME/.config/herdr-core/templates}"
+HC_HOME="$HOME/.config/herdr-core"
 
 for f in layouts/uss-herdr-helm.json layouts/uss-herdr-helm.svg themes/uss-herdr-helm.json; do
   cp "$HOME_APP/$f" "$REPO/$f"
@@ -16,8 +16,7 @@ for m in helm-bridge helm-sessions; do
 done
 # hc templates (the Captain's) live beside hc's own settings.
 mkdir -p "$REPO/templates"
-for t in captain.md; do
-  [[ -e "$HC_TEMPLATES/$t" ]] && cp "$HC_TEMPLATES/$t" "$REPO/templates/$t"
-done
+[[ -e "$HC_HOME/templates/captain.md" ]] && cp "$HC_HOME/templates/captain.md" "$REPO/templates/captain.md"
+[[ -e "$HC_HOME/captain-role.md" ]] && cp "$HC_HOME/captain-role.md" "$REPO/templates/captain-role.md"
 
 git -C "$REPO" status --short
