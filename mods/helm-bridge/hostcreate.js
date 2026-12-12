@@ -4,7 +4,7 @@ import { theme, props, closeOverlay, setShared, notify, run, exec, checking } fr
 import { LABEL_FONT, MONO, GLYPH, label, bd, queue } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { beadCandidates } from "./review.js";
-import { cli, ghRepo, glRepo, repoLabels, defaultBranch, hostChanged } from "./hostcli.js";
+import { repoLabels, defaultBranch, hostChanged, pushBranch, create } from "./hostcli.js";
 
 // A dialog: a new pull/merge request for the checked-out branch, or a new issue.
 // props: { view: "hostcreate", kind: "reviews" | "issues", repo: { kind, host, path }, cwd, on, overlay }.
@@ -108,26 +108,13 @@ export class HostCreate {
     this.busy = true; this.error = null; cx.notify();
     cx.spawn(async (cx) => {
       try {
-        let made;
-        if (this.kind === "reviews") {
-          const { branch } = this.info;
-          if (this.needsPush()) {
-            this.busy = "push"; cx.notify();
-            const r = await exec("git", ["push", "-u", "origin", branch], { cwd: w.cwd, on: w.on, timeout: 120000 }).catch(() => null);
-            if (r?.code !== 0) throw new Error(`git push: ${(r?.stderr ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !/^remote:\s*$/.test(l)).pop() ?? "failed"}`);
-            this.busy = true; cx.notify();
-          }
-          made = repo.kind === "github"
-            ? await cli("gh", ["pr", "create", "-R", ghRepo(repo), "--head", branch, "--base", base, "--title", title, "--body", body, ...(this.draft ? ["--draft"] : [])], w, { both: true })
-            : await cli("glab", ["mr", "create", "-R", glRepo(repo), "--source-branch", branch, "--target-branch", base, "--title", title, "--description", body, ...(this.draft ? ["--draft"] : []), "--yes"], w, { both: true });
-        } else {
-          made = repo.kind === "github"
-            ? await cli("gh", ["issue", "create", "-R", ghRepo(repo), "--title", title, "--body", body, ...this.labels.flatMap((l) => ["--label", l])], w, { both: true })
-            : await cli("glab", ["issue", "create", "-R", glRepo(repo), "--title", title, "--description", body, ...(this.labels.length ? ["--label", this.labels.join(",")] : []), "--yes"], w, { both: true });
+        const reviews = this.kind === "reviews";
+        if (reviews && this.needsPush()) {
+          this.busy = "push"; cx.notify();
+          await pushBranch(this.info.branch, w);
+          this.busy = true; cx.notify();
         }
-        // GitLab now links issues as /-/work_items/<n>.
-        const m = /\/(?:pull|merge_requests|issues|work_items)\/(\d+)/.exec(made ?? "");
-        const n = m ? Number(m[1]) : null;
+        const { n } = await create(this.kind, repo, { title, body, branch: this.info?.branch, base, labels: this.labels, draft: this.draft }, w);
         hostChanged(this.kind);
         if (n) setShared(this.kind === "reviews" ? "helm.review" : "helm.issue", { ...repo, n, cwd: w.cwd, on: w.on, at: Date.now() });
         run("layout.select", { stack: "helm-work", child: this.kind });

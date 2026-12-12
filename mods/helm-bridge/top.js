@@ -4,6 +4,7 @@ import { spaces, agents, theme, run, window, checking, settings, openOverlay, sh
 import { LABEL_FONT, MONO, GLYPH, label, queueHere, location } from "./common.js";
 import { Watcher } from "./watcher.js";
 import { lanesFor, lanesNote, forget, LANES_MS } from "./sprint.js";
+import { answer } from "./liaison.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 // The sweep: segments of the accent at rising then falling strength.
@@ -30,6 +31,12 @@ export class Top {
     cx.spawn(async () => {
       for (;;) {
         const c = String(await nextCommand());
+        // `helm-bridge.ask:<file>`: a Jira or host request (ask.sh, liaison.js). Each runs on
+        // its own, so a slow one holds nothing up.
+        if (c.startsWith("ask:")) {
+          cx.spawn(async () => answer(c.slice(4)).catch((e) => notify({ title: "Captain request", body: String(e?.message ?? e), level: "error" })));
+          continue;
+        }
         if (!c.startsWith("engage:")) continue;
         const [id, on, ...rest] = c.slice(7).split(":"), cwd = rest.join(":");
         if (!id || !cwd) { notify({ title: "Captain engage", body: `Expected engage:<bead>:<machine>:<folder>, got "${c}".`, level: "error" }); continue; }

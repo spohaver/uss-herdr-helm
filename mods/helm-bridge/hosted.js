@@ -22,7 +22,7 @@ const KINDS = {
 
 // The command for a list, with the repo named explicitly so neither CLI guesses from
 // the folder or from GITLAB_HOST.
-function command(kind, repo, filter) {
+export function command(kind, repo, filter) {
   if (repo.kind === "github") {
     const ref = `${repo.host}/${repo.path}`;
     if (kind === "issues") return ["gh", ["issue", "list", "-R", ref, "--state", filter, "--limit", String(LIMIT),
@@ -37,7 +37,7 @@ function command(kind, repo, filter) {
 }
 
 // One shape for both hosts.
-function normalize(repo, x) {
+export function normalize(repo, x) {
   if (repo.kind === "github") return {
     n: x.number, title: x.title, url: x.url, updated: x.updatedAt,
     author: x.author?.login ?? "", labels: (x.labels ?? []).map((l) => l.name),

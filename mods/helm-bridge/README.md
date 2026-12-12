@@ -35,8 +35,9 @@ block and picks the view with `props.view`.
 | File | What it is |
 |---|---|
 | `main.js` | Picks the view from `props.view` |
-| `top.js`, `tabs.js`, `sources.js` | The top bar (which also takes the Captain's `helm-bridge.engage:<bead>:<machine>:<folder>` command and hands it to the queue), the tab strip and the source strip |
+| `top.js`, `tabs.js`, `sources.js` | The top bar (which also takes the Captain's `helm-bridge.engage:<bead>:<machine>:<folder>` command and hands it to the queue, and its `helm-bridge.ask:<file>` requests), the tab strip and the source strip |
 | `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt |
+| `liaison.js`, `ask.sh` | The Captain's Jira and Issues, PRs/MRs requests: `ask.sh` sends one and prints the reply, `liaison.js` runs it through `jira.js` and `hostcli.js`; changes need `confirmed` |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task; also run for the Captain's requests), the Captain button and epics |
 | `captain-watch.py` | The Captain's read-only watch: waits with `hc wait`, exits with news of the crew (blocked, stopped, stalled, ready to clean) |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
@@ -52,7 +53,7 @@ block and picks the view with `props.view`.
 | `jira.js`, `jiraview.js`, `jirabrief.js`, `jiraactions.js`, `jiradelete.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel (with a one-click LOAD UNASSIGNED when its query limits by assignee), its brief (fields, description, comments, an actions row) with the list of actions it draws, the delete confirm dialog, and the setup dialog. `jira.js` also holds the one place Jira is changed (assign, comment, story points, status, sprint, watchers, create, delete), over REST or twg |
 | `hosted.js` | The Issues and PRs/MRs panels |
 | `review.js`, `issue.js`, `hostbrief.js` | Read one PR/MR or issue into one shape for both hosts, and the brief that draws either with its controls |
-| `hostcli.js` | Runs `gh` and `glab` for the briefs: every change, who you are, the repo's labels, merge methods and default branch |
+| `hostcli.js` | Runs `gh` and `glab` for the briefs, the new PR/MR and issue dialog and the Captain: every change, who you are, the repo's labels, merge methods and default branch |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
 | `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would (and tells a plain, non-Git folder, where Engage works in place) |
 | `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing, opening links |
@@ -64,7 +65,7 @@ block and picks the view with `props.view`.
   decides the database (local or a shared Dolt server).
 - `git`. Claude Code (`claude`) for Engage, bead review and the research and
   planning agents. `hc` and `python3` for the Captain's watch (`captain-watch.py`); its rules are `captain.md` (its
-  system prompt).
+  system prompt). `herdr-app` and `sh` for its Jira and host requests.
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
   explain what to sign in to.

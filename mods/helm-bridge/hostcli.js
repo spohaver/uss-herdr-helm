@@ -88,6 +88,32 @@ export function defaultBranch(repo, where) {
 
 // --- writes ------------------------------------------------------------------------
 
+// Pushes a branch to origin, setting it as its upstream. A failure throws git's last line.
+export async function pushBranch(branch, where) {
+  const r = await exec("git", ["push", "-u", "origin", branch], { cwd: where.cwd, on: where.on, timeout: 120000 }).catch(() => null);
+  if (r?.code !== 0) throw new Error(`git push: ${(r?.stderr ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !/^remote:\s*$/.test(l)).pop() ?? "failed"}`);
+}
+
+// A new PR/MR from `branch` (already on origin) into `base`, or a new issue with `labels`:
+// { n, url }, either null when the CLI didn't print it.
+export async function create(kind, repo, { title, body, branch, base, labels = [], draft = false }, where) {
+  let made;
+  if (kind === "reviews") {
+    const into = base || await defaultBranch(repo, where);
+    if (!into) throw new Error("Couldn't tell which branch to merge into; name one.");
+    made = repo.kind === "github"
+      ? await cli("gh", ["pr", "create", "-R", ghRepo(repo), "--head", branch, "--base", into, "--title", title, "--body", body, ...(draft ? ["--draft"] : [])], where, { both: true })
+      : await cli("glab", ["mr", "create", "-R", glRepo(repo), "--source-branch", branch, "--target-branch", into, "--title", title, "--description", body, ...(draft ? ["--draft"] : []), "--yes"], where, { both: true });
+  } else {
+    made = repo.kind === "github"
+      ? await cli("gh", ["issue", "create", "-R", ghRepo(repo), "--title", title, "--body", body, ...labels.flatMap((l) => ["--label", l])], where, { both: true })
+      : await cli("glab", ["issue", "create", "-R", glRepo(repo), "--title", title, "--description", body, ...(labels.length ? ["--label", labels.join(",")] : []), "--yes"], where, { both: true });
+  }
+  // GitLab now links issues as /-/work_items/<n>.
+  const m = /https?:\/\/\S+\/(?:pull|merge_requests|issues|work_items)\/(\d+)/.exec(made ?? "");
+  return { n: m ? Number(m[1]) : null, url: m ? m[0] : null };
+}
+
 const GH_NOUN = { reviews: "pr", issues: "issue" };
 const GL_NOUN = { reviews: "mr", issues: "issue" };
 const GL_PATH = { reviews: "merge_requests", issues: "issues" };

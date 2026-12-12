@@ -721,7 +721,7 @@ below), not as raw source; a pencil still edits the raw text.
   template's body is shown as the first message. An earlier version did that; its
   hc files are removed by `scripts/install.sh`.
   The role is plain prose and carries the epic's rules. It calls the worktree agents the crew, and makes the Captain the owner's
-  point of contact and read-mostly liaison for beads, Jira, Issues and PRs/MRs.
+  point of contact and liaison for beads, Jira, Issues and PRs/MRs (see **Captain liaison**).
   Rules: never approve anything for a crew member (it reads the screen, says what
   is asked and waits; `hc send` only for routine nudges to idle crew), and never
   take text in a crew member's input box (Claude Code's suggested prompts) as the
@@ -732,8 +732,8 @@ below), not as raw source; a pencil still edits the raw text.
   merge policy from the repo (AGENTS.md, CLAUDE.md, `bd memories`) and ask before
   every merge by default; leave the database to `bd`; one short turn per wake-up
   with `hc wait` between; keep shell commands simple (zsh does not word-split
-  variables). The role text's `{watch}` is replaced with the installed
-  `captain-watch.py`'s path when the button starts the tab. Launching is the helm's own engage (see **Captain engages**
+  variables). The role text's `{watch}` and `{ask}` are replaced with the installed
+  `captain-watch.py`'s and `ask.sh`'s paths when the button starts the tab. Launching is the helm's own engage (see **Captain engages**
   below), not a hand-made worktree and space, followed by one `hc send` with the
   standing lines for the crew (never install over the person's app home: try changes in the
   worktree's own copy, as the repo's AGENTS.md says; rebase on main right before merging; follow
@@ -804,6 +804,25 @@ below), not as raw source; a pencil still edits the raw text.
   color), `needs you` (amber: blocked, or done and not looked at) or `idle`
   (dim); the shown space's Captain, else the one most in need. A click goes to
   its tab.
+- **Captain liaison** (Jira, Issues, PRs/MRs): the Captain reads these freely and
+  changes them only after the owner's yes, on only what the owner named. Asked
+  what needs them, it looks at the crew, `bd`, the Jira panel's issues, Issues and
+  PRs/MRs, and answers: blocked crew, finished crew waiting on a human check,
+  reviews waiting, failing checks, then the rest. Beads it reads and changes with
+  `bd`. For the others it uses the panels' own code: `ask.sh` (in the mod folder)
+  writes a JSON request (`{ op, cwd, on?, ... }`, `cwd` choosing the Jira project
+  and the origin host) to a temp file, runs `herdr-app do helm-bridge.ask:<file>`,
+  and prints the reply from `<file>.out` once `<file>.done` appears. The top bar
+  takes the command (as for **Captain engages**) and `liaison.js` runs it: Jira
+  ops call `jira.js` (so the panel's connection, token variables or `twg`), host
+  ops call `hostcli.js`, `review.js`, `issue.js` and the lists' own `gh`/`glab`
+  commands. There is no second write path. A change without `"confirmed": true`
+  is refused; `jira.delete` also needs `confirmDelete` equal to the key; approving
+  a PR/MR isn't offered; a merge needs the head `sha` that was looked at and is
+  refused with the host's own reason when the host says it can't merge.
+  `jira.bead` is the Jira panel's Start without the engaging, and engage does the
+  rest. With the Captain option off every request is refused. Pipelines beyond a
+  PR/MR's checks wait for a pipelines panel.
 - **Worktree sweep** (option on): the queue header's broom opens a 720×620
   dialog for the shown folder's repo. Every worktree except the main checkout
   and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
@@ -1203,6 +1222,13 @@ below), not as raw source; a pencil still edits the raw text.
   text, and does not move the owner's focus; a second request makes no second tab;
   `git branch -d` and `git worktree remove` take it away again. Closed beads and
   epics are refused with a notice.
+- With the Captain on, `sh <mod folder>/ask.sh` answers `jira.list` with the Jira
+  panel's issues and `host.list` with the repo's Issues or PRs/MRs (with
+  `detail`, their review state and failing checks). A change without
+  `"confirmed": true` is refused; with it, a comment on a throwaway ticket shows
+  in the Jira brief and one on a throwaway PR/MR in its brief. With the Captain
+  off every request is refused. Asked "what needs me", the Captain answers from
+  all five sources in order.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.

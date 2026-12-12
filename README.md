@@ -98,7 +98,10 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   the tab opens on a short ask and its short report, not on the rules. It is your
   one point of contact for the repo: you ask it about the queue, Jira, Issues
   and PRs/MRs and about the crew (its name for the worktree agents), and it
-  launches, watches and closes out the crew. It never approves anything for a
+  launches, watches and closes out the crew. Ask "what needs me?" and it answers
+  in order: blocked crew, crew waiting on your check, reviews waiting, failing
+  checks. It reads freely; it comments, assigns, changes status or sprint, opens
+  and merges only after your yes, through the same code the panels use. It never approves anything for a
   crew member (and never takes a suggested prompt in a crew member's input box
   for your answer), asks before every merge, dry-runs anything destructive,
   closes only spaces Engage or it opened, puts your own space back after

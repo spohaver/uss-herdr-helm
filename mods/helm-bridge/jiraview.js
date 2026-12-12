@@ -44,13 +44,17 @@ export function explain(e, scope) {
 
 // ▶: the issue as a bead in the folder's database (made once, reused after), then the
 // queue engages it. `text` is the description when the caller has it; else it is read.
+export async function jiraBead(loc, connection, issue, text) {
+  const body = text ?? issue.description ?? await description(connection, issue.key).catch(() => "");
+  return importBead(loc, {
+    ref: `jira-${issue.key}`, title: `${issue.key}: ${issue.title}`, type: beadType(issue.type),
+    priority: beadPriority(issue.priority), description: `From Jira: ${issue.url}${body ? `\n\n${body.slice(0, 8000)}` : ""}`,
+  });
+}
+
 export async function startIssue(loc, connection, issue, text) {
   try {
-    const body = text ?? await description(connection, issue.key).catch(() => "");
-    const { bead, made } = await importBead(loc, {
-      ref: `jira-${issue.key}`, title: `${issue.key}: ${issue.title}`, type: beadType(issue.type),
-      priority: beadPriority(issue.priority), description: `From Jira: ${issue.url}${body ? `\n\n${body.slice(0, 8000)}` : ""}`,
-    });
+    const { bead, made } = await jiraBead(loc, connection, issue, text);
     if (made) notify({ title: `${bead.id} made from ${issue.key}`, level: "success", timeout: 4000 });
     engageBead(bead);
   } catch (e) {
