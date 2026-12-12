@@ -354,7 +354,7 @@ async function sprintField(c) {
 function currentSprint(values) {
   const list = (Array.isArray(values) ? values : []).filter((v) => v && typeof v === "object");
   const pick = list.find((v) => v.state === "active") ?? list.find((v) => v.state === "future");
-  return pick ? { name: pick.name ?? "", state: pick.state } : null;
+  return pick ? { id: pick.id != null ? String(pick.id) : null, name: pick.name ?? "", state: pick.state } : null;
 }
 
 // One shape per issue for the panel. sprintId is the site's Sprint field, if it has one.
@@ -502,7 +502,7 @@ export async function issue(c, key) {
     type: f.issuetype?.name ?? null, priority: f.priority?.name ?? null,
     assignee: f.assignee?.displayName ?? null, assigneeId: f.assignee?.accountId ?? null, mine,
     reporter: f.reporter?.displayName ?? null, labels: Array.isArray(f.labels) ? f.labels : [],
-    sprints: Boolean(sprintId), sprint: currentSprint(spr) ?? (last ? { name: last.name ?? "", state: "closed" } : null),
+    sprints: Boolean(sprintId), sprint: currentSprint(spr) ?? (last ? { id: last.id != null ? String(last.id) : null, name: last.name ?? "", state: "closed" } : null),
     created: stamp(f.created), updated: stamp(f.updated), description: adfText(f.description),
     comments: raw && raw.map((m) => ({
       id: m.id ?? null, author: m.author?.displayName ?? m.author?.name ?? (typeof m.author === "string" ? m.author : "Someone"),
@@ -804,11 +804,37 @@ export async function transition(c, key, { to, resolution, comment, fields = {} 
   return changed(move);
 }
 
+// The sprints an issue of `project` can be moved into: the active and planned sprints of
+// the project's scrum boards (at most 3 boards), active first, as { boards (how many boards
+// the project has), scrum (how many of them are scrum), sprints: [{ id, name, state,
+// board }] }. A sprint that two boards share is listed once. Reads only; no change is made.
+export async function sprintChoices(c, project) {
+  const all = await boards(c, project);
+  const scrum = all.filter((b) => b.type === "scrum");
+  const per = await Promise.all(scrum.slice(0, 3).map(async (b) => {
+    const states = ["active", "future"];
+    const lists = await Promise.all(states.map(async (state) => (isTwg(c)
+      ? (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(b.id), "--state", state, "--max-results", "50"])).data?.sprints
+      : (await get(c, `/rest/agile/1.0/board/${b.id}/sprint`, { state, maxResults: 50 })).values) ?? []));
+    return lists.flat().map((x) => ({ id: String(x.id), name: x.name ?? `Sprint ${x.id}`, state: x.state, board: b.name }));
+  }));
+  const seen = new Set(), sprints = [];
+  for (const x of per.flat()) if (!seen.has(x.id)) { seen.add(x.id); sprints.push(x); }
+  sprints.sort((a, b) => (a.state === "active" ? 0 : 1) - (b.state === "active" ? 0 : 1));
+  return { boards: all.length, scrum: scrum.length, sprints };
+}
+
 // Puts the issue in a sprint (the sprint's id), taking it out of the one it was in.
 export async function addToSprint(c, key, sprintId) {
   if (!/^\d+$/.test(String(sprintId ?? ""))) throw new JiraError("invalid", "Pick a sprint first.");
-  if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--sprint=${sprintId}`], true);
-  else await request(c, "POST", `/rest/agile/1.0/sprint/${sprintId}/issue`, { body: { issues: [needKey(key)] } });
+  try {
+    if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--sprint=${sprintId}`], true);
+    else await request(c, "POST", `/rest/agile/1.0/sprint/${sprintId}/issue`, { body: { issues: [needKey(key)] } });
+  } catch (e) {
+    // The sprint may be gone (or closed) since the list was read; say so, not "issue".
+    if (e.code === "notfound") e.message = "Jira couldn't find that sprint, or this account can't see it.";
+    throw e;
+  }
   return changed();
 }
 

@@ -170,7 +170,19 @@ Propo. Body text in the brief uses Geist.
      person, several values) refuses the move with the plain reason, never filled
      in. A failure shows Jira's own words in the red box and keeps the panel and
      what was typed; success closes it and the brief and list read again (status,
-     sprint tag, Done filtering). The brief reads again on a
+     sprint tag, Done filtering). SPRINT is the last entry: it opens a panel that
+     reads the active and planned sprints of the issue's project's scrum boards
+     (`sprintChoices()`, at most 3 boards, a sprint two boards share listed once,
+     active first), as chips with ACTIVE or PLANNED, plus BACKLOG; the one the issue
+     is in is highlighted (an issue only in closed sprints counts as Backlog, as the
+     list tags it). A chip calls `addToSprint` (which takes it out of the sprint it
+     was in) or `removeFromSprint`; the brief and list read again, so the SPRINT
+     fact, the row's tag, the Sprint and Backlog chips and, through
+     `helm.jira.changed`, the top bar's lanes follow. Choosing where it already is
+     just closes the panel: no call, no error. A site with no sprints, a project
+     with no board, a board that isn't scrum, or no active or planned sprint shows
+     one line saying so instead of chips. A failure (a sprint closed meanwhile, no
+     permission) shows Jira's words in the red box and keeps the panel. The brief reads again on a
      new pick, after each action, when anything changes Jira (`helm.jira.changed`)
      and every minute while the Jira panel is the one shown (`workShown`, never
      while an action runs). A failed read says why in plain words, with the same
@@ -848,6 +860,14 @@ below), not as raw source; a pencil still edits the raw text.
   a twg connection alike. A move whose screen has a required resolution shows the
   site's own values, none picked, and MOVE stays plain until one is. A move that needs
   a field the helm can't fill in is refused with the field's name.
+- SPRINT in the Jira brief lists the active and planned sprints of the issue's
+  scrum board (compare with the board's own Backlog view), ACTIVE or PLANNED, and
+  BACKLOG, with the issue's current place highlighted. On a throwaway HERDRHELM
+  ticket, active -> planned -> backlog sets the SPRINT fact, the row's tag (sprint
+  name or BACKLOG), the list's Sprint and Backlog chip counts and the top bar's
+  lane counts after its next refresh; clicking the highlighted place changes
+  nothing and shows no error. A project with no board, or a site with no sprints,
+  shows one line where the chips would be. The same with a twg connection.
 - In the Jira brief, ADD is dim and does nothing while the comment box is
   empty (or only spaces); typing lights it. ADD posts the text as one comment,
   the box empties and the comment is last in COMMENTS without the panel

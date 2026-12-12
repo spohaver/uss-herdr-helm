@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { GLYPH, MONO, LABEL_FONT, label } from "./common.js";
 import { startIssue } from "./jiraview.js";
-import { assign, transitions, resolutions, transition } from "./jira.js";
+import { assign, transitions, resolutions, transition, sprintChoices, addToSprint, removeFromSprint } from "./jira.js";
 
 // The actions row of the Jira brief (jirabrief.js). The brief draws whatever is listed
 // here, so a new action is one more entry in ACTIONS and no edit to the brief's layout.
@@ -76,7 +76,72 @@ export const ACTIONS = [
     }),
     panel: (ctx) => (ctx.state.open ? statusPanel(ctx) : null),
   },
+  // Sprint: move the issue into the active or a planned sprint of its project's scrum boards,
+  // or back to the backlog. The sprints are read when the panel opens; a project with no
+  // board or no sprint says so in one line instead of offering moves.
+  {
+    id: "sprint", order: 40,
+    button: (ctx) => ({
+      text: "Sprint", tip: "Move the issue into a sprint, or back to the backlog", active: Boolean(ctx.state.open),
+      run: (cx) => { if (ctx.state.open) closeSprint(ctx.state); else openSprint(cx, ctx); cx.notify(); },
+    }),
+    panel: (ctx) => (ctx.state.open ? sprintPanel(ctx) : null),
+  },
 ];
+
+// --- Sprint ----------------------------------------------------------------------
+//
+// state: { open, choices (null while reading), error, note (the one-line reason there is
+// nothing to move to) }.
+
+function closeSprint(state) { Object.assign(state, { open: false, choices: null, error: null, note: null }); }
+
+function openSprint(cx, ctx) {
+  const { state, issue, connection } = ctx;
+  Object.assign(state, { open: true, choices: null, error: null, note: null });
+  if (issue.sprints === false) { state.note = "This Jira site has no sprints."; state.choices = []; return; }
+  cx.spawn(async (cx) => {
+    try {
+      const r = await sprintChoices(connection, issue.project);
+      if (!r.boards) state.note = `${issue.project} has no board, so there are no sprints.`;
+      else if (!r.scrum) state.note = `${issue.project}'s board isn't a scrum board, so it has no sprints.`;
+      else if (!r.sprints.length) state.note = `${issue.project} has no active or planned sprint.`;
+      state.choices = r.sprints;
+    } catch (e) { state.error = e?.message ?? String(e); }
+    cx.notify();
+  });
+}
+
+// Where the issue is now: a sprint's id, "backlog" (also for one only in closed sprints, as
+// the list tags it), or null when unknown.
+const placeNow = (issue) => (issue.sprint && issue.sprint.state !== "closed" ? issue.sprint.id : "backlog");
+
+function sprintPanel(ctx) {
+  const { t, state, issue, connection, brief } = ctx;
+  const note = (text, color) => div().font_family(MONO).text_size(11).text_color(color ?? t.dim).child(text);
+  const body = v_flex().p(10).gap(8).rounded(4).border_1().border_color(t.border).bg(t.raised);
+  if (state.error) return body.child(note(state.error, t.blocked));
+  if (!state.choices) return body.child(note("Reading the sprints…"));
+  if (state.note) return body.child(note(state.note));
+
+  const now = placeNow(issue);
+  const choice = (id, text, sub, here, action) => div().id(id).px(9).h(26).flex().items_center().gap(6).rounded(4).flex_none()
+    .border_1().border_color(here ? t.accent : t.border).bg(here ? t.selected : t.background)
+    .font_family(MONO).text_size(11).text_color(here ? t.accent : t.muted).hover((s) => s.bg(t.hover)).on_click(action)
+    .child(text).when(Boolean(sub), (el) => el.child(div().text_size(9.5).text_color(t.dim).child(sub)));
+  // Moving to where the issue already is does nothing, and is no error.
+  const go = (what, target, fn) => (_e, cx) => {
+    if (brief.busy) return;
+    if (target === now) { closeSprint(state); cx.notify(); return; }
+    brief.run(cx, what, async () => { await fn(); closeSprint(state); });
+  };
+  return body.child(label("Move to", t.dim, 9.5))
+    .child(h_flex().gap(5).flex_wrap()
+      .children(state.choices.map((s) => choice(`jb-sp-${s.id}`, s.name, s.state === "active" ? "ACTIVE" : "PLANNED", now === s.id,
+        go("Move to sprint", s.id, () => addToSprint(connection, issue.key, s.id))))))
+    .child(h_flex().gap(5)
+      .child(choice("jb-sp-backlog", "Backlog", null, now === "backlog", go("Move to backlog", "backlog", () => removeFromSprint(connection, issue.key)))));
+}
 
 // --- Status ----------------------------------------------------------------------
 //
