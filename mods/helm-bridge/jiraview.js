@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, checking, shared, setShared, notify, openOverlay } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, location, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
-import { scopeFor, search, description, beadType, beadPriority, isTwg, MAX_ISSUES } from "./jira.js";
+import { scopeFor, search, unassignedJql, description, beadType, beadPriority, isTwg, MAX_ISSUES } from "./jira.js";
 
 // The Jira panel: issues for the focused folder's project (its repo binding), else the
 // install's "my work" query. A row shows the issue in the brief below (shared
@@ -69,6 +69,7 @@ export class JiraView {
     this.place = "any";    // any | sprint | backlog
     this.who = null;       // null (everyone) | an assignee's name | NOBODY
     this.starting = null;  // issue key while its bead is being made
+    this.widened = new Set(); // queries (limited by assignee) whose project's unassigned issues are loaded too
   }
 
   init(cx) {
@@ -101,8 +102,14 @@ export class JiraView {
       scope = (await scopeFor(loc)).scope;
       const none = noScope(scope);
       if (none) return none;
-      const { issues, more, sprints } = await search(scope.connection, scope.jql);
-      return { scope, issues, more, sprints };
+      const first = await search(scope.connection, scope.jql);
+      // A query limited by assignee never loads unassigned work: offer it, and load it when asked.
+      const widen = unassignedJql(scope.jql);
+      if (!widen || !this.widened.has(scope.jql)) return { scope, ...first, widen: widen ? "off" : null };
+      const nobody = await search(scope.connection, widen);
+      const seen = new Set(first.issues.map((x) => x.key));
+      const merged = [...first.issues, ...nobody.issues.filter((x) => !seen.has(x.key))].sort((a, b) => b.updated - a.updated);
+      return { scope, issues: merged.slice(0, MAX_ISSUES), more: first.more || nobody.more || merged.length > MAX_ISSUES, sprints: first.sprints, widen: "on" };
     } catch (e) {
       return { scope, ...explain(e, scope) };
     }
@@ -134,7 +141,7 @@ export class JiraView {
       .border_1().border_color(on ? t.accent : t.border).bg(on ? t.raised : "#00000000")
       .hover((s) => s.bg(t.hover)).on_click(onClick)
       .child(div().font_family(LABEL_FONT()).font_weight(600).text_size(9.5).text_color(on ? t.foreground : t.dim).child(text.toUpperCase()))
-      .child(div().font_family(MONO).text_size(10).text_color(t.dim).child(String(n)));
+      .when(n != null, (el) => el.child(div().font_family(MONO).text_size(10).text_color(t.dim).child(String(n))));
   }
 
   // A filter row: a one-word label, then its chips.
@@ -248,6 +255,14 @@ export class JiraView {
       .when(Boolean(d?.issues), (el) => el
         .child(h_flex().px(12).pb(6).child(Input.new(this.search).h(26).px(8).rounded(4).border_1().border_color(t.border)
           .bg(t.background).text_size(12).text_color(t.foreground)))
+        .when(Boolean(d?.widen), (el2) => el2.child(h_flex().px(12).pb(6).gap(8).items_center().min_w(0)
+          .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim)
+            .child(d.widen === "on" ? "This repo's query limits by assignee; unassigned issues of its project are loaded too."
+              : "This repo's query limits by assignee, so unassigned issues aren't loaded."))
+          .child(this.chip(t, "jw-widen", d.widen === "on" ? "Unassigned loaded" : "Load unassigned", null, d.widen === "on", (_e, cx) => {
+            if (d.widen === "on") this.widened.delete(scope.jql); else this.widened.add(scope.jql);
+            this.who = null; this.refresh(cx);
+          }))))
         .when(whoRow, (el2) => el2.child(this.wrapChips(t, "Who", [
           this.chip(t, "jw-all", "Everyone", matching.length, who === null, (_e, cx) => { this.who = null; cx.notify(); }),
           ...people.map((n) => this.chip(t, `jw-${n}`, n, matching.filter((x) => x.assignee === n).length, who === n,

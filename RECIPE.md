@@ -109,6 +109,12 @@ Propo. Body text in the brief uses Geist.
      it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
      default`, mono dim), a ⚙ (setup),
      the count (`+` past 200) and refresh; a search box (keys and titles);
+     when the query limits by assignee (`assignee = ...` or `assignee in (...)`, and it names a
+     project) unassigned issues never load, so a note row says so with a LOAD UNASSIGNED chip; one click
+     also loads that project's unassigned issues (`project ... AND assignee is EMPTY`, merged by key,
+     newest first, under the same 200 cap) and the chip reads UNASSIGNED LOADED (click to drop them again;
+     remembered per query for the session); that makes the WHO row appear, with UNASSIGNED to filter by.
+     No assignee clause, `assignee = EMPTY` or no project in the query (My work): no note, as before;
      when the list has two or more assignees (Unassigned counts as one), a WHO row of chips
      EVERYONE, one per person on that list (busiest first, with counts) and UNASSIGNED,
      wrapping under the label; it never lists people who have no issue in the list, a choice

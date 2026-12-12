@@ -370,6 +370,19 @@ function normalize(c, x, sprintId = null) {
   };
 }
 
+// Does this JQL limit the list to some assignee (assignee = x, assignee in (...))? Unassigned
+// issues then never load. Quoted text is ignored; `assignee = EMPTY` is already unassigned.
+export const narrowsAssignee = (jql) =>
+  /\bassignee\s*(=|in\b)(?!\s*(?:empty|null)\b|\s*\(\s*(?:empty|null)\b)/i.test(String(jql ?? "").replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""'));
+
+// The JQL for the unassigned issues of the project(s) a query names, or null when it
+// narrows by no assignee or names no project (My work spans every project: nothing to widen).
+export function unassignedJql(jql) {
+  if (!narrowsAssignee(jql)) return null;
+  const clauses = [...String(jql).matchAll(/\bproject\s*(=|in)\s*("(?:[^"\\]|\\.)*"|'[^']*'|\([^)]*\)|[^\s)]+)/gi)].map((m) => `project ${m[1]} ${m[2]}`);
+  return clauses.length ? `(${clauses.join(" OR ")}) AND assignee is EMPTY ORDER BY updated DESC` : null;
+}
+
 // Up to MAX_ISSUES issues for a JQL query, newest pages first: { issues, more, sprints },
 // sprints being whether the site has sprints (each issue's sprint is then a { name, state }
 // or null for the backlog).
