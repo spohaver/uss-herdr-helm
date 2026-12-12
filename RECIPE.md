@@ -236,6 +236,16 @@ an add box.
   folder is gone (its worktree swept or removed) is forgotten, and the brief
   says no bead is selected.
 - **Engage**: if a tab named after the bead exists in any space, it goes there.
+  Otherwise a guard (guard.js, run by the queue's `vet` for its own ▶ and for
+  the Jira/Issues ▶ through `helm.engage`) looks first, with a fresh `bd show` and
+  `bd list --status in_progress`: a bead already in progress (no tab here is on it,
+  so another session or machine may be) or closed, or, when it would work in the
+  current checkout (option "Engage in" = Current checkout, or a plain folder),
+  other bead tabs already in that checkout, show a banner under the queue header
+  (the notes, CANCEL, ENGAGE ANYWAY) and start nothing until ENGAGE ANYWAY. Other
+  beads in progress (epics left out) only raise a warning toast naming them. A
+  folder change drops the banner; if `bd` can't be read the guard steps aside and
+  Engage goes ahead. Research and plan tabs (read-only) aren't guarded.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
   (default `~/.herdr/worktrees`; an existing branch is checked out, a new one
@@ -703,6 +713,10 @@ an add box.
   answer as a comment, as `bd show` reports.
 - Assigning to Me, to a typed name and Unassign each change the assignee as
   `bd show` reports it. A closed bead under Recently closed can be reopened.
+- ▶ Engage on a bead that is in progress with no tab, or closed, shows the banner and
+  starts nothing until ENGAGE ANYWAY (CANCEL starts nothing); with other beads in
+  progress it starts and toasts their ids; in Current checkout mode with another
+  bead tab in the folder it asks first. The Jira and Issues ▶ are guarded the same.
 - ▶ Engage on a bead makes `<worktrees>/<repo>/<id>` on branch `<id>`, opens a
   space there with a Claude Code tab named `<id>`, and a second Engage goes to
   that tab. In a plain (non-Git) folder space with a beads database, Jira's ▶

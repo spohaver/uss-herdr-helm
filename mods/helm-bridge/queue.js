@@ -2,6 +2,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
 import { ensureWorktree, inGitRepo } from "./worktree.js";
+import { engageNotes } from "./guard.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed } from "./common.js";
 
@@ -75,6 +76,7 @@ export class Queue {
     this.members = new Map();   // epic id -> Set of its children's ids, for the epic filter
     this.showFilter = false;
     this.confirmClose = null; // epic id while its Close asks to confirm
+    this.guard = null;        // { bead, key, notes } while Engage asks to confirm
   }
 
   init(cx) {
@@ -229,6 +231,48 @@ export class Queue {
       return;
     }
     if (this.engaging) return;
+    this.engaging = b.id;
+    this.guard = null;
+    cx.notify();
+    cx.spawn(async (cx) => this.vet(b, cx));
+  }
+
+  // Looks at what else is going on before an agent starts (guard.js): a bead someone else
+  // may hold, or other agents in the checkout it would use, asks to confirm in the banner;
+  // other beads in progress are only mentioned. Runs in a task, with this.engaging set.
+  async vet(b, cx) {
+    const loc = location(), { cwd, on } = loc;
+    let notes;
+    try {
+      const [shown, active] = await Promise.all([runBd(["show", b.id], loc), runBd(["list", "--status", "in_progress", "--limit", "0"], loc)]);
+      const now = (Array.isArray(shown) ? shown[0] : shown) ?? b;
+      const inCheckout = layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on));
+      const mates = inCheckout ? spaces().filter((s) => s.folder === cwd && (s.machine ?? null) === (on ?? null))
+        .flatMap((s) => s.tabs.filter((x) => x.named && x.name !== b.id).map((x) => x.name)) : null;
+      notes = engageNotes({
+        bead: { id: b.id, status: now.status, assignee: now.assignee },
+        others: (active ?? []).filter((x) => x.issue_type !== "epic").map((x) => ({ id: x.id, title: x.title, assignee: x.assignee })),
+        shared: mates,
+      });
+    } catch {
+      // Couldn't look (bd slow or down): the guard is advice, so engage as before.
+      return this.start(b, cx);
+    }
+    if (notes.stop.length) {
+      this.guard = { bead: b, key: JSON.stringify(loc), notes: notes.stop };
+      this.engaging = null;
+      cx.notify();
+      return;
+    }
+    if (notes.heads.length) notify({ title: `Engaging ${b.id}`, body: notes.heads.join(" "), level: "warning" });
+    await this.start(b, cx);
+  }
+
+  // The banner's ENGAGE ANYWAY.
+  engageAnyway(cx) {
+    const b = this.guard?.bead;
+    this.guard = null;
+    if (!b || this.engaging) return;
     this.engaging = b.id;
     cx.notify();
     cx.spawn(async (cx) => this.start(b, cx));
@@ -484,8 +528,9 @@ export class Queue {
         if (ask.research === true) { this.engage(ask, null, { research: true }); return; }
         if (!ask.id || this.goTo(ask) || this.engaging) return;
         this.engaging = ask.id;
+        this.guard = null;
         cx.notify();
-        await this.start(ask, cx);
+        await this.vet(ask, cx);
       });
     }
 
@@ -530,6 +575,18 @@ export class Queue {
         .child(div().absolute().bottom(0).left(0).right(0).h(1).bg(t.border))
         .when(this.loading, (el) => el.child(div().absolute().top(0).h(3).w(48).rounded(2).bg(t.accent)
           .loop("left", { from: -48, to: 320, period: 1400 }))));
+
+    // A folder change drops a pending Engage question: it was about the other folder.
+    if (this.guard && this.guard.key !== JSON.stringify(location())) this.guard = null;
+    const guard = this.guard;
+    const guardBox = guard && v_flex().flex_none().px(12).py(8).gap(6).border_l(2).border_color(t.blocked).bg(t.selected)
+      .child(label(`Engage ${guard.bead.id}?`, t.blocked, 10.5))
+      .children(guard.notes.map((n, i) => div().id(`guard-note-${i}`).text_size(12).text_color(t.foreground).child(n)))
+      .child(h_flex().gap(6).justify_end()
+        .child(div().id("guard-no").px(8).h(22).rounded(4).flex().items_center().text_size(10.5).text_color(t.muted)
+          .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { this.guard = null; cx.notify(); }).child("CANCEL"))
+        .child(div().id("guard-yes").px(8).h(22).rounded(4).flex().items_center().text_size(10.5).bg(t.blocked).text_color(t.accent_foreground)
+          .hover((s) => s.opacity(0.85)).on_click((_e, cx) => this.engageAnyway(cx)).child("ENGAGE ANYWAY")));
 
     let body;
     if (!d) body = v_flex();
@@ -582,6 +639,7 @@ export class Queue {
     const ok = all && !all.error;
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(header)
+      .when(Boolean(guardBox), (el) => el.child(guardBox))
       .when(Boolean(ok && filtering && !this.showFilter), (el) => el.child(this.filterChips(t, f)))
       .child(v_flex().id("q-scroll").flex_1().min_h(0).overflow_y_scrollbar()
         .when(Boolean(ok && this.showFilter), (el) => el.child(this.filterPanel(t, all, f)))

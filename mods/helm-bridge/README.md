@@ -35,6 +35,7 @@ block and picks the view with `props.view`.
 | `main.js` | Picks the view from `props.view` |
 | `top.js`, `tabs.js`, `sources.js` | The top bar, the tab strip and the source strip |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task) and epics |
+| `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |
 | `create.js` | The new-bead dialog |
