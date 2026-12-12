@@ -32,7 +32,7 @@ export const GLYPH = {
   comment: "\u{f0188}",
   alert: "\u{f0026}",
   broom: "\u{f00e2}",
-  captain: "\u{f0833}",
+  captain: "\u{f0390}",
   review: "\u{f13b8}",
   stale: "\u{f0954}",
   person: "\u{f0004}",
