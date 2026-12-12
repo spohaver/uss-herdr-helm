@@ -704,22 +704,21 @@ below), not as raw source; a pencil still edits the raw text.
   working there: its folder, or a pane in one of its tabs, is the checkout (a
   space keeps the folder it was made in, however far its terminals have gone).
   A tab named `captain` in that space is selected (the space too, when it
-  isn't shown); else a tab named `captain` opens in it with argv `["hc", "run",
-  "captain", <task>]`; with no such space, a new space is made on the main
-  checkout with that tab. The task only says which checkout this is and asks
-  for a short report of the queue and the crew. The role and rules are the
-  `captain` hc template, `templates/captain.md`: frontmatter `name`,
-  `description` and `command: claude --append-system-prompt-file
-  "$HOME/.config/herdr-core/captain-role.md"`, and a two-line body. The role and
-  rules are in `templates/captain-role.md`, which Claude Code loads as part of
-  its system prompt, so the first message the person sees in the tab is only
-  the body and the launcher's task (the checkout, and "tell me in a few lines
-  how things stand"), and the Captain's short report follows it. (hc sends a
-  template's body with the task as the first message, so the rules cannot go in
-  the body: pasted there, they filled the tab and pushed the report out of
-  view.) `scripts/install.sh` copies the template to
-  `~/.config/herdr-core/templates/` and the role to
-  `~/.config/herdr-core/captain-role.md`; `sync-from-herdr.sh` copies both back.
+  isn't shown); else a tab named `captain` opens in it with argv `["claude",
+  "--append-system-prompt", <captain.md's text>]` and the task as its first
+  message; with no such space, a new space is made on the main checkout with
+  that tab. Claude Code is the tab's own program, so the person types to it like
+  to any agent (the Agents list shows it as Claude Code, and `hc send` lands in
+  its input box). The task only says which checkout this is and asks for a short
+  report of the queue and the crew ("tell me in a few lines how things stand").
+  The role and rules are `mods/helm-bridge/captain.md`, read from the app home
+  when the button starts the tab and given as the system prompt (not as a
+  message), so the tab opens on the short ask and the short report, not on the
+  rules, and a remote space needs nothing installed there. **Watch out:** don't
+  run it through `hc run <template>`: that makes the tab an `hc` client with
+  Claude as a child terminal that does one turn and leaves a shell, and an hc
+  template's body is shown as the first message. An earlier version did that; its
+  hc files are removed by `scripts/install.sh`.
   The role is plain prose and carries the epic's rules. It calls the worktree agents the crew, and makes the Captain the owner's
   point of contact and read-mostly liaison for beads, Jira, Issues and PRs/MRs.
   Rules: never approve anything for a crew member (it reads the screen, says what
@@ -750,12 +749,7 @@ below), not as raw source; a pencil still edits the raw text.
   -d`, and `space.select` on the owner's own space (closing a space moves
   focus). A crew member that finishes with a human check open stays idle; the
   Captain carries the check to the owner in plain steps and closes the bead only
-  when the owner says it works. Its voice is not in the template (a later bead).
-  **Watch out:** `hc run <template>` in a tab leaves the tab's own terminal an
-  `hc` client and runs Claude as its child terminal, so the Agents list may
-  not show the tab as Claude Code. The Captain's `hc` name is unset so several
-  repos' Captains don't collide (names are unique among live terminals).
-  Other machines: a remote space needs the template on that machine.
+  when the owner says it works. Its voice is not in `captain.md` (a later bead).
 - **Worktree sweep** (option on): the queue header's broom opens a 720×620
   dialog for the shown folder's repo. Every worktree except the main checkout
   and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
@@ -849,7 +843,7 @@ below), not as raw source; a pencil still edits the raw text.
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
-  `printenv` (Jira's variables), `hc run captain` (the Captain's tab),
+  `printenv` (Jira's variables),
   `xdg-open`/`open`/`explorer.exe` (links), `claude` (Engage, research,
   planning, bead review).
 - **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
@@ -1126,10 +1120,12 @@ below), not as raw source; a pencil still edits the raw text.
   with the `auth login --hostname` command; the filter chips change the list.
 - The graphite bezel option turns the frame dark with the corners intact.
 - With Captain off (the default) the queue header has no Captain button and
-  no `hc run` happens. With it on, the button opens a tab named `captain` in the
+  no Captain starts. With it on, the button opens a tab named `captain` in the
   repo's main-checkout space (from a worktree's space too) running Claude Code
-  from the `captain` template, and a second click goes to that tab instead of
-  opening another. `hc templates` lists `captain` after `scripts/install.sh`.
+  with `captain.md` as its system prompt, opening on the short ask and a short
+  report, and you can type a question to it and get an answer. A second click
+  goes to that tab instead of opening another. `herdr-app ls` shows the tab's
+  terminal as `claude-code`.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.

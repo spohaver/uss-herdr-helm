@@ -179,7 +179,7 @@
     "captain": {
       "kind": "switch",
       "label": "Captain",
-      "description": "Show a button in the ready queue that starts, or goes to, the Captain: a Claude Code tab named captain in the repo's main checkout, run from the captain hc template. It is your one point of contact for the repo and runs the worktree agents. It never approves anything for an agent.",
+      "description": "Show a button in the ready queue that starts, or goes to, the Captain: a Claude Code tab named captain in the repo's main checkout. It is your one point of contact for the repo and runs the worktree agents. It never approves anything for an agent.",
       "default": false
     },
     "display_font": {

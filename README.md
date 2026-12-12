@@ -93,10 +93,9 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
 
 - **Captain** (switch, off by default): a ship's-wheel button in the queue
   header starts, or goes to, a Claude Code tab named `captain` in the repo's
-  main checkout, run from the `captain` [hc](https://herdr.dev) template that
-  `scripts/install.sh` puts in `~/.config/herdr-core/templates/`, with its rules
-  in `~/.config/herdr-core/captain-role.md` (loaded as its system prompt, so
-  the tab opens on a short ask and a short report, not on the rules). It is your
+  main checkout: an ordinary interactive Claude Code session you can type to,
+  whose rules (`mods/helm-bridge/captain.md`) are part of its system prompt, so
+  the tab opens on a short ask and its short report, not on the rules. It is your
   one point of contact for the repo: you ask it about the queue, Jira, Issues
   and PRs/MRs and about the crew (its name for the worktree agents), and it
   launches, watches and closes out the crew. It never approves anything for a
@@ -105,7 +104,7 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   closes only spaces Engage or it opened, puts your own space back after
   closing one, launches crew in waves of about three, and takes the merge policy
   from the repo itself. Edit
-  `templates/captain-role.md` to change how it behaves.
+  `mods/helm-bridge/captain.md` to change how it behaves.
 
 `bd` decides which database a repo uses (local or a shared Dolt server); the
 helm just runs `bd` in the repo's folder.
@@ -137,7 +136,6 @@ All in Settings › Look while the helm is shown.
 | A Jira Cloud site, and either Atlassian's [`twg`](https://developer.atlassian.com/cloud/twg-cli/) signed in (`twg login`, no variables), or your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
 | `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
-| `hc` (Herdr's terminal runner, installed with the Herdr app) | The Captain: its template is run with `hc run captain` |
 
 ```sh
 git clone https://github.com/spohaver/uss-herdr-helm.git

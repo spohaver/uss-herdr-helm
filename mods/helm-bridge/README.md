@@ -36,6 +36,7 @@ block and picks the view with `props.view`.
 |---|---|
 | `main.js` | Picks the view from `props.view` |
 | `top.js`, `tabs.js`, `sources.js` | The top bar, the tab strip and the source strip |
+| `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task), the Captain button and epics |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
@@ -61,8 +62,8 @@ block and picks the view with `props.view`.
 - `bd` for everything bead-related. It runs in the focused folder, and `bd`
   decides the database (local or a shared Dolt server).
 - `git`. Claude Code (`claude`) for Engage, bead review and the research and
-  planning agents. `hc` and its `captain` template (`templates/captain.md` and
-  `captain-role.md`, put in `~/.config/herdr-core/` by `scripts/install.sh`) for the Captain.
+  planning agents. `hc` for the Captain's watching; its rules are `captain.md` (its
+  system prompt).
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
   explain what to sign in to.

@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, panes, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
+import { spaces, panes, exec, readTextFile, appHome, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
 import { ensureWorktree, inGitRepo, mainCheckout } from "./worktree.js";
 import { engageNotes } from "./guard.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
@@ -39,7 +39,7 @@ function inFolder(s, dir) {
   return panes().some((p) => tabs.has(p.tab) && p.cwd === dir);
 }
 
-// The first message the captain template gets with its instructions: where it is.
+// The Captain's first message (its rules are in its system prompt): where it is, and what to report.
 function captainTask(main) {
   return `The repo's main checkout is ${main}. Look at the queue and the crew (bd, hc ls, herdr-app ls) and tell me in a few lines how things stand, then wait for what I ask.`;
 }
@@ -224,8 +224,8 @@ export class Queue {
   }
 
   // The Captain button (Settings › Look › Captain): goes to the tab named "captain" in the repo's
-  // main-checkout space, else starts it there (a new space when the main checkout has none): the
-  // hc template "captain", run in the tab. The checkout is the repo's even when a worktree is shown.
+  // main-checkout space, else starts it there (a new space when the main checkout has none):
+  // Claude Code with captain.md as its system prompt. The checkout is the repo's even when a worktree is shown.
   captain(cx) {
     if (this.captaining) return;
     const loc = location();
@@ -247,12 +247,17 @@ export class Queue {
           run("tab.select", { id: tab.id });
           return;
         }
-        const argv = ["hc", "run", "captain", captainTask(main)];
+        // The Captain is Claude Code itself in the tab, with its rules (captain.md, beside the
+        // mod) as part of the system prompt, so the first message is only the short ask.
+        const role = await readTextFile(`${appHome()}/mods/helm-bridge/captain.md`).catch(() => null);
+        if (!role) { notify({ title: "Couldn't start the Captain", body: "mods/helm-bridge/captain.md is missing; run scripts/install.sh.", level: "error" }); return; }
+        const argv = ["claude", "--append-system-prompt", role];
+        const task = captainTask(main);
         if (space) {
           run("space.select", { id: space.id });
-          run("tab.new", { space: space.id, name: "captain", folder: main, argv });
+          run("tab.new", { space: space.id, name: "captain", folder: main, argv, task });
         } else {
-          run("space.new", { folder: main, machine: on ?? "", tab: "captain", argv });
+          run("space.new", { folder: main, machine: on ?? "", tab: "captain", argv, task });
         }
       } catch (e) {
         notify({ title: "Couldn't start the Captain", body: String(e?.message ?? e), level: "error" });
