@@ -901,9 +901,14 @@ below), not as raw source; a pencil still edits the raw text.
   platform can't render to a file). A new preview home gets a copy of your
   `integrations/`, so its Jira is set up like yours (and writes to the same
   site). **Watch out:** the private core keeps its terminals across a stop, so
-  `stop` ends them first. **Watch out:** `herdr-app` run from a terminal inside
-  the preview reaches your real window, not the preview's (`hc` is private), so
-  don't let an agent there use `herdr-app do` (uss-herdr-helm-2rc).
+  `stop` ends them first. **Watch out:** `herdr-app` picks its window by
+  `HERDR_APP_HOME`, and terminals get the core's environment. A core the app
+  starts drops that variable, so `herdr-app` in its terminals drives your real
+  window. `preview.sh` therefore runs `hc server start` itself before the app,
+  leaving out the session variables of an agent that runs it. A preview started
+  before this needs `stop`, then `start`. **Watch out:** the core gives its
+  terminals your desktop's `DISPLAY`, not the virtual one, so don't run desktop
+  programs or pointer and key automation in them.
 
 ## Built from
 
@@ -1320,7 +1325,8 @@ below), not as raw source; a pencil still edits the raw text.
   space closes, the worktree stays and the reply names the process.
 - In a linked worktree, `scripts/install.sh` writes only that worktree's app
   home, and `scripts/preview.sh start`, `shot` and `stop` work without changing
-  the person's window.
+  the person's window. `herdr-app ls` run in one of the preview's terminals
+  lists the preview's spaces, not yours.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.

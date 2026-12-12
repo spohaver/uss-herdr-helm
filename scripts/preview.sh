@@ -86,9 +86,22 @@ start() {
     echo "No Xvfb: running headless, so shot won't work (apt install xvfb)."
   fi
 
-  # Never the person's display: the virtual one, or none at all.
-  env -u DISPLAY -u WAYLAND_DISPLAY ${display:+DISPLAY="$display"} \
-    setsid herdr-app > "$PREVIEW_HOME/preview-app.log" 2>&1 &
+  # Never the person's display: the virtual one, or none at all. Nor the session of
+  # an agent running this script, which preview terminals would otherwise join.
+  local v clean=(env -u DISPLAY -u WAYLAND_DISPLAY)
+  for v in $(compgen -e); do
+    case "$v" in
+      CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|AI_AGENT|GIT_EDITOR|HC_SCOPE|OSC7577_TOKEN|\
+      CLAUDE_CODE_CHILD_*|CLAUDE_CODE_SESSION_*|CLAUDE_CODE_MESSAGING_*|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_EXECPATH)
+        clean+=(-u "$v") ;;
+    esac
+  done
+  [[ -z "$display" ]] || clean+=(DISPLAY="$display")
+
+  # Terminals get the core's environment, so start the core here. One the app starts
+  # drops HERDR_APP_HOME, and herdr-app in its terminals then drives the person's window.
+  "${clean[@]}" hc server start >/dev/null
+  "${clean[@]}" setsid herdr-app > "$PREVIEW_HOME/preview-app.log" 2>&1 &
   echo $! > "$PREVIEW_HOME/preview-app.pid"
   for _ in $(seq 150); do running && break; sleep 0.2; done
   if ! running; then

@@ -228,9 +228,8 @@ In a linked git worktree both scripts use that worktree's own app home
 replace each other's files; `--live` uses yours instead. `scripts/preview.sh
 start` runs a private Herdr on it, on a virtual display (Linux; screenshots
 need Xvfb), with its own herdr-core session: `scripts/preview.sh shot x.png`,
-then `scripts/preview.sh stop`. Don't run `herdr-app` in a terminal inside the
-preview: for now it reaches your real window. `RECIPE.md` describes the whole
-build.
+then `scripts/preview.sh stop`. `herdr-app` in one of the preview's terminals
+drives the preview, not your window. `RECIPE.md` describes the whole build.
 
 ## Fonts
 
