@@ -15,7 +15,7 @@ block and picks the view with `props.view`.
 | `topbar` | Across the top | Wordmark, space and branch, the Jira lanes (your issues per board column, the active sprint on a scrum board), the READY / IN FLIGHT / BLOCKED bead counts, WORKING agents, NEEDS YOU, date and clock, window buttons, and the comet that runs while agents work |
 | `tabs` | Above the terminals | The tab strip. A tab named after a bead shows the bead's title |
 | `sources` | Top of the right column | The strip that switches the work column: Beads, Jira, Issues, PRs or MRs, Sessions, Changes |
-| `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review and worktree sweep |
+| `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review, the Captain and worktree sweep |
 | `brief` | Beads, bottom | The selected bead, with everything to change it: fields, priority, assignee, claim, close, comments, delete, and Respond / Dismiss for beads labeled `human` |
 | `jira` | Jira | The focused repo's Jira project, else the default every other space uses (your open issues until you choose one). ▶ makes an issue a bead and starts an agent on it. On scrum sites each issue says which sprint it is in or that it's in the backlog, with chips to narrow by it |
 | `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking one shows it in the brief under the list |
@@ -36,7 +36,7 @@ block and picks the view with `props.view`.
 |---|---|
 | `main.js` | Picks the view from `props.view` |
 | `top.js`, `tabs.js`, `sources.js` | The top bar, the tab strip and the source strip |
-| `queue.js` | The ready queue, Engage (worktree, tab, the agent's task) and epics |
+| `queue.js` | The ready queue, Engage (worktree, tab, the agent's task), the Captain button and epics |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |
@@ -61,7 +61,8 @@ block and picks the view with `props.view`.
 - `bd` for everything bead-related. It runs in the focused folder, and `bd`
   decides the database (local or a shared Dolt server).
 - `git`. Claude Code (`claude`) for Engage, bead review and the research and
-  planning agents.
+  planning agents. `hc` and its `captain` template (`templates/captain.md`, put in
+  `~/.config/herdr-core/templates/` by `scripts/install.sh`) for the Captain.
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
   explain what to sign in to.
@@ -77,7 +78,7 @@ block and picks the view with `props.view`.
 
 - Layout options (Settings › Look while the helm is shown): which sources the
   work column shows, Engage in a worktree or the current checkout, stale-bead
-  age, bead review, worktree sweep, display font. See the repo's `README.md`.
+  age, bead review, the Captain, worktree sweep, display font. See the repo's `README.md`.
 - Jira: `<app home>/integrations/jira.json` (connections, per-repo project
   bindings). The first time it's missing, it is copied once from Mission
   Control's `mission-control/config.json`. The ⚙ in the Jira panel opens

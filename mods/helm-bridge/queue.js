@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
-import { ensureWorktree, inGitRepo } from "./worktree.js";
+import { spaces, panes, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
+import { ensureWorktree, inGitRepo, mainCheckout } from "./worktree.js";
 import { engageNotes } from "./guard.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed } from "./common.js";
@@ -30,6 +30,18 @@ function reviewTask(days) {
     `3. Report one table: bead, what you found with its evidence (commit, date, related bead), and a recommendation: close (with a reason), release the claim, merge into another bead, change priority, or keep.`,
     `4. Ask me once, as a numbered list I can answer with numbers, which recommendations to apply. Apply only those, with \`bd close\`, \`bd update\` and \`bd comments add\` (never \`bd edit\`), then summarize what changed.`,
   ].join("\n");
+}
+
+// Whether a space works in `dir`: its own folder, or the folder of a pane in one of its tabs.
+function inFolder(s, dir) {
+  if (s.folder === dir) return true;
+  const tabs = new Set(s.tabs.map((x) => x.id));
+  return panes().some((p) => tabs.has(p.tab) && p.cwd === dir);
+}
+
+// The first message the captain template gets with its instructions: where it is.
+function captainTask(main) {
+  return `You are the Captain of the repo whose main checkout is ${main}. Look at its queue and its running agents with bd, hc ls and herdr-app ls, tell me in a few lines how things stand, and wait for what I ask.`;
 }
 
 const isHuman = (b) => (b.labels ?? []).includes("human");
@@ -209,6 +221,45 @@ export class Queue {
     const { cwd } = location();
     if (!space || !cwd) return;
     run("tab.new", { space: space.id, name: "bead-review", folder: cwd, argv: ["claude"], task: reviewTask(staleDays() ?? 30) });
+  }
+
+  // The Captain button (Settings › Look › Captain): goes to the tab named "captain" in the repo's
+  // main-checkout space, else starts it there (a new space when the main checkout has none): the
+  // hc template "captain", run in the tab. The checkout is the repo's even when a worktree is shown.
+  captain(cx) {
+    if (this.captaining) return;
+    const loc = location();
+    if (!loc.cwd) return;
+    this.captaining = true;
+    const { on } = loc;
+    cx.spawn(async () => {
+      try {
+        const main = await mainCheckout(loc.cwd, on);
+        if (!main) { notify({ title: "No Captain here", body: "The Captain needs a Git repository.", level: "warning" }); return; }
+        // A space is the main checkout's when its folder is, or a terminal in it is working there
+        // (a space keeps the folder it was made in, however far its terminals have moved).
+        const here = spaces().filter((s) => (s.machine ?? null) === (on ?? null));
+        const space = here.find((s) => s.tabs.some((x) => x.named && x.name === "captain") && inFolder(s, main))
+          ?? here.find((s) => inFolder(s, main));
+        const tab = space?.tabs.find((x) => x.named && x.name === "captain");
+        if (tab) {
+          if (!space.active) run("space.select", { id: space.id });
+          run("tab.select", { id: tab.id });
+          return;
+        }
+        const argv = ["hc", "run", "captain", captainTask(main)];
+        if (space) {
+          run("space.select", { id: space.id });
+          run("tab.new", { space: space.id, name: "captain", folder: main, argv });
+        } else {
+          run("space.new", { folder: main, machine: on ?? "", tab: "captain", argv });
+        }
+      } catch (e) {
+        notify({ title: "Couldn't start the Captain", body: String(e?.message ?? e), level: "error" });
+      } finally {
+        this.captaining = false;
+      }
+    });
   }
 
   // `at` makes picking the same bead again a change, so the brief leaves a bead's tab for it.
@@ -560,6 +611,10 @@ export class Queue {
         .when(layoutOptions().stale_review === true && !d?.error, (el) => el.child(div().id("q-review").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .tooltip("Review beads for staleness").on_click(() => this.review()).child(GLYPH.review)))
+        // Captain (Settings › Look › Captain).
+        .when(layoutOptions().captain === true, (el) => el.child(div().id("q-captain").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Captain: your point of contact for this repo").on_click((_e, cx) => this.captain(cx)).child(GLYPH.captain)))
         // Worktree sweep (Settings › Look › Worktree sweep).
         .when(layoutOptions().worktree_sweep === true, (el) => el.child(div().id("q-sweep").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))

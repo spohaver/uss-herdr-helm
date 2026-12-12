@@ -696,6 +696,37 @@ below), not as raw source; a pencil still edits the raw text.
   blockers are closed; report a table with evidence and a recommendation; ask
   once, as a numbered list, which to apply; apply only those with `bd close`,
   `bd update` and `bd comments add`.
+- **Captain** (option `captain`, default off; with it off there is no button and
+  nothing runs): a ship's-wheel button (`GLYPH.captain`, between bead review and
+  the broom, tooltip "Captain: your point of contact for this repo") in the
+  queue header. It finds the repo's main checkout (the first entry of `git
+  worktree list`, so it is the same from a worktree's space) and the space
+  working there: its folder, or a pane in one of its tabs, is the checkout (a
+  space keeps the folder it was made in, however far its terminals have gone).
+  A tab named `captain` in that space is selected (the space too, when it
+  isn't shown); else a tab named `captain` opens in it with argv `["hc", "run",
+  "captain", <task>]`; with no such space, a new space is made on the main
+  checkout with that tab. The task only says which checkout this is and asks
+  for a short report of the queue and agents. The role and rules are the
+  `captain` hc template, `templates/captain.md` (frontmatter `name`,
+  `description`, `command: claude`; the body is the instructions hc sends with
+  the task as the first message). `scripts/install.sh` copies it to
+  `~/.config/herdr-core/templates/` (`HC_TEMPLATES_DIR` overrides) and
+  `sync-from-herdr.sh` copies it back. It states the epic's rules in plain
+  prose: the Captain is the point of contact; never approves anything for an
+  agent (it reads the screen, says what is asked and waits; `hc send` only for
+  routine nudges to idle agents); flags stalled agents; dry-runs destructive
+  steps and follows the sweep's refusals (no uncommitted files, unpushed
+  commits, open terminal or running process); closes only spaces ▶ Engage or it
+  opened and leaves the person's window alone; takes the merge policy from the
+  repo (AGENTS.md, CLAUDE.md, `bd memories`) and asks before every merge by
+  default; leaves the database to `bd`; and takes one short turn per wake-up
+  with `hc wait` between. Its voice is not in the template (a later bead).
+  **Watch out:** `hc run <template>` in a tab leaves the tab's own terminal an
+  `hc` client and runs Claude as its child terminal, so the Agents list may
+  not show the tab as Claude Code. The Captain's `hc` name is unset so several
+  repos' Captains don't collide (names are unique among live terminals).
+  Other machines: a remote space needs the template on that machine.
 - **Worktree sweep** (option on): the queue header's broom opens a 720×620
   dialog for the shown folder's repo. Every worktree except the main checkout
   and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
@@ -731,7 +762,7 @@ below), not as raw source; a pencil still edits the raw text.
   corner `outside` colors), `side_panel` (hides `helm-right`), `source_jira`,
   `source_github`, `source_gitlab` (which hosts Issues and Reviews may use),
   `source_sessions` (read by the source strip), `engage_in` (worktree/checkout),
-  `worktree_sweep` (switch, default off), `stale_after` (14/30/60/off days,
+  `captain` (switch, default off), `worktree_sweep` (switch, default off), `stale_after` (14/30/60/off days,
   default 30), `stale_review` (switch, default off), `display_font` (chakra/roddenberry;
   Roddenberry is used only when installed).
 - **Mod `helm-bridge`**, one mod with views chosen by `props.view`: `topbar`
@@ -789,7 +820,7 @@ below), not as raw source; a pencil still edits the raw text.
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
-  `printenv` (Jira's variables),
+  `printenv` (Jira's variables), `hc run captain` (the Captain's tab),
   `xdg-open`/`open`/`explorer.exe` (links), `claude` (Engage, research,
   planning, bead review).
 - **Art**: `layouts/uss-herdr-helm.svg` (picker preview), fonts in
@@ -1065,6 +1096,11 @@ below), not as raw source; a pencil still edits the raw text.
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.
 - The graphite bezel option turns the frame dark with the corners intact.
+- With Captain off (the default) the queue header has no Captain button and
+  no `hc run` happens. With it on, the button opens a tab named `captain` in the
+  repo's main-checkout space (from a worktree's space too) running Claude Code
+  from the `captain` template, and a second click goes to that tab instead of
+  opening another. `hc templates` lists `captain` after `scripts/install.sh`.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change, an
   unpushed commit or a running process is refused.

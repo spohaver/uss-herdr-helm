@@ -91,6 +91,16 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   Worktrees Claude Code or Codex made are left to them. Ported from
   [Coordinator](https://github.com/petekp/coordinator)'s fleet-sweep.
 
+- **Captain** (switch, off by default): a ship's-wheel button in the queue
+  header starts, or goes to, a Claude Code tab named `captain` in the repo's
+  main checkout, run from the `captain` [hc](https://herdr.dev) template that
+  `scripts/install.sh` puts in `~/.config/herdr-core/templates/`. It is your
+  one point of contact for the repo: you ask it about the queue and the agents,
+  and it watches them. It never approves anything for an agent, asks before
+  every merge, dry-runs anything destructive, closes only spaces Engage or it
+  opened, and takes the merge policy from the repo itself. Edit
+  `templates/captain.md` to change how it behaves.
+
 `bd` decides which database a repo uses (local or a shared Dolt server); the
 helm just runs `bd` in the repo's folder.
 
@@ -108,6 +118,7 @@ All in Settings › Look while the helm is shown.
 | Worktree sweep | On, Off | Off |
 | Stale after | 14, 30 or 60 days, Off | 30 days |
 | Bead review | On, Off | Off |
+| Captain | On, Off | Off |
 | Display font | Chakra Petch, Roddenberry (if installed) | Chakra Petch |
 
 ## Install
@@ -115,11 +126,12 @@ All in Settings › Look while the helm is shown.
 | Needs | For |
 |---|---|
 | [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
-| [Claude Code](https://claude.com/claude-code) | Engage and Bead review |
+| [Claude Code](https://claude.com/claude-code) | Engage, Bead review and the Captain |
 | `python3` | The Sessions panel's helper |
 | A Jira Cloud site, and either Atlassian's [`twg`](https://developer.atlassian.com/cloud/twg-cli/) signed in (`twg login`, no variables), or your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
 | `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep: making sure nothing still runs in a worktree |
+| `hc` (Herdr's terminal runner, installed with the Herdr app) | The Captain: its template is run with `hc run captain` |
 
 ```sh
 git clone https://github.com/spohaver/uss-herdr-helm.git

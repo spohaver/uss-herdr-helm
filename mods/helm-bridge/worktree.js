@@ -37,6 +37,15 @@ function parseList(text) {
   return out;
 }
 
+// The repo's main checkout (the first entry of `git worktree list`), from any of its worktrees.
+// Null when `cwd` is not in a Git repository.
+export async function mainCheckout(cwd, on) {
+  const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
+  if (!top.ok) return null;
+  const list = parseList((await git(["worktree", "list", "--porcelain"], top.out, on)).out);
+  return list[0]?.path ?? top.out;
+}
+
 // The checkout for `branch`: an existing worktree on it, else a new one. A branch that
 // exists is checked out; a new one starts from the main checkout's HEAD.
 export async function ensureWorktree({ cwd, on, branch }) {
