@@ -242,7 +242,9 @@ an add box.
   starts from the main checkout's HEAD), then `space.new` there with tab
   `<bead id>`, argv `["claude"]` and a task telling the agent to `bd show`,
   claim (`bd update --claim`) and close (`bd close`) the bead. "Current
-  checkout" opens a tab in the current folder instead. For each
+  checkout" opens a tab in the current folder instead, and so does a folder
+  that isn't in a Git repo (a plain folder space has no worktree to make, so
+  Jira's ▶ there imports the bead and engages it in the folder itself). For each
   `role:<name>` label whose `.claude/skills/<name>/SKILL.md` exists in the
   checkout (`test -f` on the space's machine), the task adds "Use the <name>
   skill (/<name>) for this work", the first as lead and the rest as "Also draw
@@ -682,7 +684,9 @@ an add box.
   `bd show` reports it. A closed bead under Recently closed can be reopened.
 - ▶ Engage on a bead makes `<worktrees>/<repo>/<id>` on branch `<id>`, opens a
   space there with a Claude Code tab named `<id>`, and a second Engage goes to
-  that tab.
+  that tab. In a plain (non-Git) folder space with a beads database, Jira's ▶
+  imports the issue and opens the `<id>` tab in the folder, with no worktree and
+  no "not in a git repository" error; without a database it says to `bd init`.
 - The source strip switches the right column between all six sources; in a
   GitLab repo it shows MRS, in a GitHub repo PRS, each with the host's icon.
 - Jira setup, filled from a classic-token connection, takes the site, the

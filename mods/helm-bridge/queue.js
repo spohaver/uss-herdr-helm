@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, exec, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
-import { ensureWorktree } from "./worktree.js";
+import { ensureWorktree, inGitRepo } from "./worktree.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed } from "./common.js";
 
@@ -252,7 +252,8 @@ export class Queue {
     const { cwd, on } = location();
     try {
       const task = `Work on beads issue ${b.id}: "${b.title}". Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.${await roleLine(b, cwd, on)}`;
-      if (layoutOptions().engage_in === "checkout") {
+      // A plain folder (no Git) has no worktree to make: the agent works in the folder itself.
+      if (layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on))) {
         this.select(b);
         run("tab.new", { space: spaces().find((s) => s.active)?.id, name: b.id, folder: cwd, argv: ["claude"], task });
         return;

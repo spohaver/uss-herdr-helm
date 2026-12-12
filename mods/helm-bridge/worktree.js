@@ -22,6 +22,11 @@ async function worktreeRoot(on) {
   return dir.replace(/\/+$/, "");
 }
 
+// Whether `cwd` is inside a Git work tree (a plain folder space is not).
+export async function inGitRepo(cwd, on) {
+  return (await git(["rev-parse", "--is-inside-work-tree"], cwd, on)).ok;
+}
+
 function parseList(text) {
   const out = [];
   let cur = null;

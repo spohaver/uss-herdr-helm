@@ -47,7 +47,7 @@ block and picks the view with `props.view`.
 | `review.js`, `issue.js`, `hostbrief.js` | Read one PR/MR or issue into one shape for both hosts, and the brief that draws either with its controls |
 | `hostcli.js` | Runs `gh` and `glab` for the briefs: every change, who you are, the repo's labels, merge methods and default branch |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
-| `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would |
+| `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would (and tells a plain, non-Git folder, where Engage works in place) |
 | `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing, opening links |
 | `fonts/` | Chakra Petch and ShureTechMono Nerd Font, with their licenses |
 
