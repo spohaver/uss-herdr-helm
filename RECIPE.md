@@ -108,7 +108,7 @@ Propo. Body text in the brief uses Geist.
    - **Jira**: `helm-bridge` view `jira`. Header: the Jira icon, JIRA, what
      it shows and why (`TECHOPS · this repo`, `My work · default`, `OPS ·
      default`, mono dim), a ⚙ (setup),
-     the count (`+` past 200) and refresh; a search box (keys and titles);
+     the count (`+` past 200), a `+` (new ticket, shown once a connection exists) and refresh; a search box (keys and titles);
      when the query limits by assignee (`assignee = ...` or `assignee in (...)`, and it names a
      project) unassigned issues never load, so a note row says so with a LOAD UNASSIGNED chip; one click
      also loads that project's unassigned issues (`project ... AND assignee is EMPTY`, merged by key,
@@ -518,6 +518,38 @@ below), not as raw source; a pencil still edits the raw text.
   it itself): REST reports whether it does, twg's discovery can't, so there a move to a
   done status offers an optional resolution (from Jira Cloud's usual names) and Jira's
   own refusal is shown if it isn't wanted.
+  **New ticket** (the Jira panel's +, jiracreate.js, a 600×700 dialog; jira.js
+  does the reading and the create): PROJECT (a find box over the site's projects,
+  starting as the project the panel shows for this folder; a "my work" or JQL panel
+  has none, and Enter takes any project key typed), TYPE (the project's issue types
+  but sub-tasks, Task chosen first), SUMMARY, DESCRIPTION, then each field Jira
+  *requires* for that project and type, ASSIGNEE (Unassigned or Me) and SPRINT (None,
+  the scrum board's active and future sprints; the row is absent without a scrum
+  board). `issueTypes` reads `createmeta/<project>/issuetypes` (REST) or `jira space
+  issue-types` (twg); `createFields` reads `createmeta/<project>/issuetypes/<id>` or
+  `jira workitem field create-metadata`, keeps the fields that are required, have no
+  default (REST says) and aren't ones the dialog fills itself (summary, description,
+  assignee, labels, parent, sprint, rank, reporter…), and asks for each by Jira's own
+  id (`customfield_10042`, `components`, `priority`), never by display name. A field
+  shows as text, number, date (`2026-03-31`), a choice from its allowed values (one or
+  several) or a comma-separated list; a kind the helm can't fill (a user picker,
+  cascading select) says "make the ticket in Jira" and Create stays off. Create is off
+  until the summary and every required field are filled, and while the types and
+  fields load; a format fault (not a number, not a date) is said on click. An account
+  REST says may not create in the project is told so when the project is picked. A
+  refusal keeps the form and shows Jira's words. After a create the dialog shows the
+  key, its link, ANOTHER, OPEN IN JIRA and DONE, and every Jira view reads again (once
+  at create, once more when the dialog closes, since search can trail a create). The
+  sprint is added right after the create; if only that fails the issue still exists
+  and the dialog says so.
+  **Watch out:** twg answers a create as `data.issue.{id, key, self}` (checked on twg
+  1.5.0), not `data.key`. twg's create-metadata lists custom fields only (no summary,
+  no standard required ones such as components) and may give an empty `allowedValues`
+  for a select, so such a field is a typed value (`{value: …}`) and Jira's refusal
+  says what it wanted. REST's textarea and environment fields take a document, so they
+  get one; twg is given the plain text. Some accounts can create but not delete (the
+  helm's own test project, for both the twg sign-in and the API token): test tickets
+  there can only be moved to Done, so test with as few as possible.
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
@@ -700,7 +732,7 @@ below), not as raw source; a pencil still edits the raw text.
   issue.js an issue for it, and hostcli.js runs every `gh`/`glab` read and
   change for them),
   `create` (create.js, a 560×600 dialog), `hostcreate` (hostcreate.js, a
-  600×620 dialog), `jirasetup` (jirasetup.js, a
+  600×620 dialog), `jiracreate` (jiracreate.js, a 600×700 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
   list, a 400×420 popup), `overview` (overview.js, every space's beads and Jira
   lanes, a 620×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
@@ -968,6 +1000,13 @@ below), not as raw source; a pencil still edits the raw text.
   **Not tried**: adding or removing another *human*, and the panel drawn on
   screen (a person looks: see the bead's notes). twg's `--watcher-id` is
   documented as a user ARI but takes the bare account id.
+- Jira's + opens the new-ticket dialog on the panel's project (Task chosen), with
+  that project's types, an assignee row, and a sprint row where the project has a
+  scrum board. Create is off while the summary is empty. A project that requires a
+  field shows it, by name with "required", and Create stays off until it's filled;
+  a refused create keeps the form with Jira's words. A created ticket shows its key
+  and link, then lists in the panel when its filters include it. Same for REST and
+  twg connections.
 - ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
   (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
   view` command and "Closes #n", and engages it in its own worktree; a second

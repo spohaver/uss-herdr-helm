@@ -24,6 +24,7 @@ block and picks the view with `props.view`.
 | `jirabrief` | Jira, bottom | The Jira issue brief: status, type, priority, assignee, reporter, sprint or Backlog, labels, description (Atlassian Document Format as text) and comments, newest last, with its watchers and a box to add a comment, under an actions row (Start, Assign to me / Unassign, Status, Sprint, Points, Watch / Unwatch and a Watchers panel to add or remove someone by name; the other actions plug in through `jiraactions.js`), with OPEN for the browser |
 | `create` | Dialog | New bead |
 | `hostcreate` | Dialog, from the Issues or PRs/MRs + | New issue (title, description, labels), or a new PR/MR for the checked-out branch, filled from its bead, pushing it first if needed |
+| `jiracreate` | Dialog, from the Jira panel's + | New Jira ticket: project (the panel's, or pick one), type, summary, description, assignee (me or nobody) and sprint; the fields Jira requires for that project and type are asked for and Create waits for them. Shows the new key and its link |
 | `jirasetup` | Dialog, from the Jira panel's ⚙ | Jira setup: site, sign-in (twg, or an API token's variables), check, and what to show for this repo or every space |
 | `needs` | Popup under NEEDS YOU | What's waiting on you: agents, `human` beads, and what happened since you last looked |
 | `overview` | Popup from the Jira lanes | Every space: its ready, in-flight and blocked beads and its Jira lanes; a click goes to the space |
@@ -42,6 +43,7 @@ block and picks the view with `props.view`.
 | `markdown.js`, `mdcontrols.js` | Markdown for every panel that shows it (bead fields and comments, PR/MR and issue descriptions and comments): rendered through Herdr's `TextView`, links open in the browser, HTML stays text, and `- [ ]` checkboxes and `- ( )` radios in a description or bead field are clickable and saved. `mdcontrols.js` is the pure part that finds and flips them |
 | `create.js` | The new-bead dialog |
 | `hostcreate.js` | The new PR/MR (and issue) dialog |
+| `jiracreate.js` | The new Jira ticket dialog (`jira.js` discovers its types, required fields and sprints and makes the issue) |
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |
 | `needs.js` | The NEEDS YOU list |
 | `sprint.js`, `overview.js` | The top bar's Jira lanes (board, active sprint, your issues per column) and the overview of every space |

@@ -38,7 +38,9 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   branch with no PR/MR yet, NEW PR opens one with the bead's title and
   description, pushing the branch first. Jira shows the
   repo's own project, else a default for every other space (your open issues
-  until you pick one).
+  until you pick one). Its + makes a new ticket: project, type, summary,
+  description, assignee and sprint, plus whatever fields Jira requires for that
+  project and type, then shows the new key and its link.
 
 ## Working with beads
 

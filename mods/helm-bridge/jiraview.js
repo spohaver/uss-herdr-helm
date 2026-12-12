@@ -191,6 +191,12 @@ export class JiraView {
     openOverlay({ mod: "helm-bridge", kind: "dialog", width: 560, height: 680, props: { view: "jirasetup", cwd, on } });
   }
 
+  // The new-ticket dialog (jiracreate.js), for the connection this folder uses.
+  create() {
+    const { cwd, on } = location();
+    openOverlay({ mod: "helm-bridge", kind: "dialog", width: 600, height: 700, props: { view: "jiracreate", cwd, on } });
+  }
+
   message(t, d) {
     return v_flex().p(16).gap(8)
       .child(label(d.error, t.blocked, 11))
@@ -246,6 +252,9 @@ export class JiraView {
         .child(label("Jira", t.muted, 11))
         .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(10.5).text_color(t.dim).child(where))
         .child(div().font_family(MONO).text_size(20).text_color(t.accent).child(`${String(all.length).padStart(2, "0")}${d?.more ? "+" : ""}`))
+        .when(Boolean(scope?.connection), (el) => el.child(div().id("j-new").size(22).rounded(4).flex().items_center().justify_center()
+          .font_family(MONO).text_size(15).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.accent))
+          .tooltip("New Jira ticket").on_click(() => this.create()).child(GLYPH.plus)))
         .child(div().id("j-gear").size(22).rounded(4).flex().items_center().justify_center()
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .tooltip("Jira setup for this repo").on_click(() => this.setup()).child(GEAR))

@@ -309,7 +309,7 @@ async function request(c, method, path, { params = {}, body } = {}) {
   if (method !== "GET" && !r.ok) {
     const text = await r.text().catch(() => "");
     let detail = "";
-    try { const j = JSON.parse(text); detail = [...(j.errorMessages ?? []), ...Object.values(j.errors ?? {}), j.message].filter((x) => typeof x === "string").join(" "); } catch { detail = text.slice(0, 200); }
+    try { const j = JSON.parse(text); detail = [...new Set([...(j.errorMessages ?? []), ...Object.values(j.errors ?? {}), j.message].filter((x) => typeof x === "string"))].join(" "); } catch { detail = text.slice(0, 200); }
     throw writeError(c, r.status, detail, text);
   }
   if (r.status === 401) throw new JiraError("auth", "Jira didn't accept the email and token.");
@@ -963,24 +963,128 @@ export async function findUsers(c, text) {
     .map((u) => ({ accountId: u.accountId, name: u.displayName ?? u.accountId, email: u.emailAddress ?? null }));
 }
 
+// --- what creating needs ---------------------------------------------------------
+
+const needProject = (project) => {
+  if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(String(project ?? ""))) throw new JiraError("invalid", `"${project ?? ""}" isn't a Jira project key.`);
+  return String(project).toUpperCase();
+};
+
+// The issue types a project offers to create (not sub-tasks, which need a parent):
+// [{ id, name }].
+export async function issueTypes(c, project) {
+  const list = isTwg(c)
+    ? (await twg(c, ["jira", "space", "issue-types", `--id-or-key=${needProject(project)}`])).data?.issueTypes
+    : await get(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(needProject(project))}/issuetypes`, { maxResults: 100 })
+      .then((r) => r?.issueTypes ?? r?.values);
+  return (list ?? []).filter((t) => !t.subtask).map((t) => ({ id: String(t.id), name: t.name ?? "" }));
+}
+
+// Fields the dialog fills in itself (or Jira does), so they are never asked for twice.
+const OWN_FIELDS = new Set(["summary", "description", "project", "issuetype", "reporter", "assignee", "labels", "parent", "attachment", "issuelinks", "timetracking"]);
+const OWN_CUSTOM = /(gh-sprint|gh-lexo-rank|gh-epic-link|gh-epic-label)$/;
+
+// How to ask for a field: text | rich (text Jira keeps as a document) | number | date |
+// option | options | list (comma-separated words) | unsupported.
+function fieldKind(f) {
+  const s = f.schema ?? {}, custom = s.custom ?? "";
+  switch (s.type) {
+    case "string": return custom.endsWith(":textarea") || s.system === "environment" ? "rich" : "text";
+    case "number": return "number";
+    case "date": return "date";
+    case "option": case "priority": return "option";
+    case "array":
+      if (["option", "component", "version"].includes(s.items) || f.acceptedInput === "multi-option") return "options";
+      return s.items === "string" ? "list" : "unsupported";
+    default: return "unsupported";
+  }
+}
+
+// The fields creating an issue of this type in this project must be given, beyond what the
+// dialog already asks (summary, description, assignee, sprint): [{ id, name, kind, options:
+// [{ id, name }] }]. Ids are Jira's own (customfield_10042, priority, components), never
+// display names. Optional fields aren't asked. A field Jira fills with a default isn't
+// asked either (REST says; twg doesn't, so a defaulted one is asked there).
+export async function createFields(c, project, type) {
+  let list;
+  if (isTwg(c)) {
+    list = (await twg(c, ["jira", "workitem", "field", "create-metadata", `--space=${needProject(project)}`, `--type=${type.id ?? type.name}`])).data?.fields;
+    list = (list ?? []).map((f) => ({ ...f, id: f.id ?? f.key }));
+  } else {
+    const r = await get(c, `/rest/api/3/issue/createmeta/${encodeURIComponent(needProject(project))}/issuetypes/${encodeURIComponent(type.id)}`, { maxResults: 200 });
+    list = (r?.fields ?? r?.values ?? []).map((f) => ({ ...f, id: f.fieldId ?? f.key }));
+  }
+  return list
+    .filter((f) => f.id && f.required === true && !f.hasDefaultValue && !OWN_FIELDS.has(f.id) && !OWN_CUSTOM.test(f.schema?.custom ?? ""))
+    .map((f) => ({
+      id: f.id, name: f.name ?? f.id, kind: fieldKind(f),
+      options: (f.allowedValues ?? []).map((o) => ({ id: o.id === undefined ? null : String(o.id), name: o.value ?? o.name ?? String(o.id) })),
+    }));
+}
+
+// The sprints an issue can be put in at creation: the project's scrum board's active and
+// future ones, [{ id, name, state }]; [] when the project has no scrum board.
+export async function openSprints(c, project) {
+  const board = (await boards(c, needProject(project)))[0];
+  if (board?.type !== "scrum") return [];
+  const list = isTwg(c)
+    ? (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(board.id), "--state", "active,future", "--max-results", "50"])).data?.sprints
+    : (await get(c, `/rest/agile/1.0/board/${board.id}/sprint`, { state: "active,future", maxResults: 50 })).values;
+  return (list ?? []).map((x) => ({ id: String(x.id), name: x.name ?? "", state: x.state }))
+    .sort((a, b) => (a.state === "active" ? 0 : 1) - (b.state === "active" ? 0 : 1));
+}
+
+// A field's value from what was typed or picked ({ text } or { picked: [option] }), in the
+// form Jira takes it; throws a JiraError saying what's wrong with it. REST's rich text is a
+// document; twg is given plain text.
+export function fieldValue(c, field, input) {
+  const text = String(input?.text ?? "").trim(), picked = input?.picked ?? [];
+  const need = () => { throw new JiraError("invalid", `${field.name} needs a value.`); };
+  const option = (o) => (o.id ? { id: o.id } : { value: o.name });
+  switch (field.kind) {
+    case "text": return text || need();
+    case "rich": return text ? (isTwg(c) ? text : adf(text)) : need();
+    case "number": {
+      const n = Number(text);
+      if (!text || !Number.isFinite(n)) throw new JiraError("invalid", `${field.name} is a number.`);
+      return n;
+    }
+    case "date":
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text) || Number.isNaN(Date.parse(text))) throw new JiraError("invalid", `${field.name} is a date, as 2026-03-31.`);
+      return text;
+    case "option":
+      if (!field.options.length) return text ? { value: text } : need();
+      return picked[0] ? option(picked[0]) : need();
+    case "options": return picked.length ? picked.map(option) : need();
+    case "list": return text ? text.split(",").map((w) => w.trim().replace(/\s+/g, "-")).filter(Boolean) : need();
+    default: throw new JiraError("invalid", `${field.name} is required, but the helm can't fill in a field of that kind. Make the issue in Jira.`);
+  }
+}
+
 // Creates an issue: { project (key), type (name), summary, description?, assignee? ("me" or
-// an account id), priority? (name), labels? [], parent? (key) } -> { key, id, url }.
+// an account id), priority? (name), labels? [], parent? (key), fields? ({ <field id>: value },
+// as fieldValue makes them), sprint? (id) } -> { key, id, url, sprintError }. The sprint is a
+// second step (the issue exists by then): if it fails the issue is still made, and
+// `sprintError` says why.
 export async function createIssue(c, f = {}) {
   const summary = needText(f.summary, "a summary").trim();
   if (!f.project || !f.type) throw new JiraError("invalid", "Pick a project and an issue type first.");
   const labels = (f.labels ?? []).map((l) => String(l).trim().replace(/\s+/g, "-")).filter(Boolean);
+  const extra = f.fields ?? {};
   let made;
   try {
   if (isTwg(c)) {
     const r = await twg(c, ["jira", "workitem", "create", `--space=${f.project}`, `--type=${f.type}`, `--summary=${summary}`,
       ...(f.description?.trim() ? [`--description=${f.description}`, "--description-format=plain"] : []),
       ...(f.assignee ? [`--assignee=${f.assignee}`] : []), ...(f.priority ? [`--priority=${f.priority}`] : []),
-      ...(labels.length ? [`--labels=${labels.join(",")}`] : []), ...(f.parent ? [`--parent=${needKey(f.parent)}`] : [])], true);
-    // The shape of twg's answer isn't pinned down: take the first issue key in it.
-    const find = (v) => typeof v === "string" ? (KEY.test(v) ? v : null) : v && typeof v === "object" ? [v.key, ...Object.values(v)].map(find).find(Boolean) ?? null : null;
-    made = { key: find(r.data), id: r.data?.id ?? null };
+      ...(labels.length ? [`--labels=${labels.join(",")}`] : []), ...(f.parent ? [`--parent=${needKey(f.parent)}`] : []),
+      ...(Object.keys(extra).length ? [`--fields-json=${JSON.stringify(extra)}`] : [])], true);
+    // twg answers { data: { success, issue: { id, key, self } } } (checked against twg 1.5.0).
+    const issue = r.data?.issue ?? r.data;
+    made = { key: KEY.test(issue?.key ?? "") ? issue.key : null, id: issue?.id ?? null };
   } else {
     const r = await request(c, "POST", "/rest/api/3/issue", { body: { fields: {
+      ...extra,
       project: { key: f.project }, issuetype: { name: f.type }, summary,
       ...(f.description?.trim() ? { description: adf(f.description) } : {}),
       ...(f.assignee ? { assignee: { accountId: f.assignee === "me" ? await accountId(c) : f.assignee } } : {}),
@@ -994,7 +1098,13 @@ export async function createIssue(c, f = {}) {
     if (e.code === "notfound") e.message = "Jira couldn't find that project, or this account can't create issues in it.";
     throw e;
   }
-  return changed({ ...made, url: made.key ? `${site(c)}/browse/${made.key}` : null });
+  if (!made.key) {
+    changed();
+    throw new JiraError("http", "Jira made the issue but didn't say which key it has; look for it in the list.");
+  }
+  let sprintError = null;
+  if (f.sprint) await addToSprint(c, made.key, f.sprint).catch((e) => { sprintError = e.message; });
+  return changed({ ...made, url: `${site(c)}/browse/${made.key}`, sprintError });
 }
 
 // Deletes the issue for good (and its subtasks when `subtasks`). The caller confirms first.
