@@ -712,6 +712,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   So the sweep, the close-out and the Captain's watch read status with
   `--untracked-files=normal`, and the remove passes
   `-c status.showUntrackedFiles=normal`.
+  **Watch out:** git also hides edits to files flagged `update-index
+  --assume-unchanged` or `--skip-worktree`, again from `status` and from
+  `worktree remove`'s own check. So in a worktree with such files the sweep and
+  the close-out read status on a temporary copy of its index with the flags
+  cleared (the real index is left alone), and count what shows as uncommitted
+  though plain `git status` there lists nothing; `git ls-files -v` names the
+  flagged files. A skip-worktree file that isn't on disk keeps its flag, so a
+  sparse checkout isn't a tree of deletions. The Captain's watch doesn't look
+  for flagged edits; its close-out check does.
 
 ## Developing the helm
 

@@ -84,7 +84,8 @@ block and picks the view with `props.view`.
   them, and uses Herdr's built-in `fetch`; with `twg` it runs that program.
   Changing issues needs a sign-in that may write (a scoped token needs
   `write:jira-work`); a read-only one is told so on the first change.
-- `lsof` for the sweep and the Captain's close-out.
+- `lsof` for the sweep and the Captain's close-out. They also read git status
+  through `sh`, with `mktemp`, `xargs` and `cp`.
 
 ## Settings and state
 

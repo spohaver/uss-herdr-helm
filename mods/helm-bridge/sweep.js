@@ -10,8 +10,9 @@
 // records; a folder of ignored files that holds build output is parked whole
 // instead of split; there is no fast-forwarding, branch pruning or ended-record
 // bookkeeping; git is told to list untracked files whatever
-// status.showUntrackedFiles says, when checking and when removing; which host
-// origin is on is decided as everywhere else in the helm (common.js), not by name.
+// status.showUntrackedFiles says, when checking and when removing; edits to files
+// flagged assume-unchanged or skip-worktree count as uncommitted; which host origin
+// is on is decided as everywhere else in the helm (common.js), not by name.
 
 import { exec, panes } from "herdr";
 import { originRepo } from "./common.js";
@@ -112,11 +113,34 @@ async function unsavedCommits(r, path, baseList, landed) {
   return out === null ? null : out.split("\n").filter(Boolean).length;
 }
 
+// git status, and `git worktree remove`'s own check, skip edits to files flagged
+// assume-unchanged (a lowercase ls-files -v tag) or skip-worktree (S), and removing
+// deletes them. So with such files, status runs on a copy of the index with the flags
+// cleared. A skip-worktree file that isn't there stays flagged: a sparse checkout.
+// status.showUntrackedFiles=no would likewise hide never-added files.
+const AFTER_TAG = "${e#??}"; // the shell's: an ls-files -v line without its tag
+const STATUS = String.raw`
+cd "$1" || exit 1
+d=$(mktemp -d) || exit 1
+trap 'rm -rf "$d"' EXIT
+git ls-files -v -z > "$d/tags" || exit 1
+xargs -0 sh -c 'for e; do case $e in [[:lower:]]" "*) printf "%s\0" "${AFTER_TAG}";; esac; done' sh < "$d/tags" > "$d/assumed" || exit 1
+xargs -0 sh -c 'for e; do case $e in [Ss]" "*) f=${AFTER_TAG}; if [ -e "$f" ] || [ -L "$f" ]; then printf "%s\0" "$f"; fi;; esac; done' sh < "$d/tags" > "$d/skipped" || exit 1
+if [ -s "$d/assumed" ] || [ -s "$d/skipped" ]; then
+  index=$(git rev-parse --git-path index) && cp -p "$index" "$d/index" || exit 1
+  export GIT_INDEX_FILE="$d/index"
+  git update-index -z --no-assume-unchanged --stdin < "$d/assumed" || exit 1
+  git update-index -z --no-skip-worktree --stdin < "$d/skipped" || exit 1
+fi
+git status --porcelain --untracked-files=normal
+`;
+
 async function dirtyFiles(r, path) {
-  // status.showUntrackedFiles=no would hide never-added files, and removing would delete them.
-  const out = await r.git(path, "status", "--porcelain", "--untracked-files=normal");
+  const out = await r.run("sh", ["-c", STATUS, "sh", path]);
   return out === null ? null : out.split("\n").filter(Boolean);
 }
+
+export const uncommitted = (path, on) => dirtyFiles(runner(on), path);
 
 // A branch made but never committed to sits on its base like a merged one.
 async function neverCommitted(r, repo, branch) {

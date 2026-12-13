@@ -1,5 +1,5 @@
 import { exec, spaces, panes, run } from "herdr";
-import { report, remove, mainCheckout } from "./sweep.js";
+import { report, remove, mainCheckout, uncommitted } from "./sweep.js";
 
 // The Captain's close-out of one crew member: its bead's worktree, the space ▶ Engage opened
 // for it, and the branch. Two requests (liaison.js, sent by ask.sh):
@@ -85,7 +85,7 @@ async function look(bead, { cwd, on }) {
   if (!BEAD.test(bead ?? "")) throw new Error(`"bead" is the bead id.`);
   const repo = await mainCheckout(cwd, on);
   if (!repo) throw new Error(`${cwd} isn't in a Git repository.`);
-  const git = (args, at = repo) => out("git", ["-C", at, ...args], { on });
+  const git = (args) => out("git", ["-C", repo, ...args], { on });
   const has = async (ref) => (await exec("git", ["-C", repo, "rev-parse", "--verify", "-q", ref], { on })).code === 0;
 
   const row = await sweepRow(repo, bead, on);
@@ -101,7 +101,9 @@ async function look(bead, { cwd, on }) {
   const committed = lines(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`])).some((e) => /^(commit|cherry-pick|revert)/.test(e));
   const finished = row.verdict === "SAFE" || row.verdict === "CLOSE";
   const integrated = finished || (ahead === 0 && committed);
-  const dirty = lines(await git(["status", "--porcelain", "--untracked-files=normal"], row.path)).length;
+  const changed = await uncommitted(row.path, on);
+  if (!changed) throw new Error(`git status failed in ${row.path}`);
+  const dirty = changed.length;
   // Merged locally is not yet safe where there is a remote; a merged PR/MR's head already is.
   const unpushed = integrated && !row.merged && lines(await git(["remote"])).length
     ? Number(await git(["rev-list", "--count", bead, "--not", "--remotes"])) : 0;

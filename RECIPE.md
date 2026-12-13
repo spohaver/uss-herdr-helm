@@ -358,7 +358,8 @@ an add box. Field text and comments are drawn as Markdown (see
 - **Worktree sweep** (option `worktree_sweep`): a dialog giving each worktree
   SAFE, CLOSE, ASK or KEEP. It never removes one with uncommitted files,
   unpushed commits, an open terminal or a running process. Untracked files count
-  even where git config hides them from `status`.
+  even where git config hides them from `status`, and so do edits to files
+  flagged assume-unchanged or skip-worktree.
   [Worktree sweep](docs/behavior.md#worktree-sweep).
 - **Developing the helm**: a linked worktree gets its own app home and preview
   Herdr, so the person's window is left alone.
@@ -447,7 +448,8 @@ an add box. Field text and comments are drawn as Markdown (see
   issue brief and New issue), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
-  `sh` (remote `$HOME`; whether a Jira variable is set), `test` (role skills),
+  `sh` (remote `$HOME`; whether a Jira variable is set; with `mktemp`, `xargs` and
+  `cp`, the sweep's status check), `test` (role skills),
   `printenv` (Jira's variables), `twg` (a twg Jira connection; `sh` finds it),
   `xdg-open`/`open`/`explorer.exe` (links), `claude` (Engage, research,
   planning, bead review, the Captain); for the Captain `herdr-app do` (engage
@@ -592,8 +594,9 @@ an add box. Field text and comments are drawn as Markdown (see
 - The graphite bezel option turns the frame dark with the corners intact.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
   takes it away, parking its ignored files; one with an uncommitted change (an
-  untracked file too, with `status.showUntrackedFiles=no`), an unpushed commit
-  or a running process is refused.
+  untracked file too, with `status.showUntrackedFiles=no`, or an edit to a file
+  flagged assume-unchanged or skip-worktree), an unpushed commit or a running
+  process is refused. A sparse checkout with no edits still shows SAFE.
 - The checks in [docs/checks.md](docs/checks.md) pass for the areas built:
   [Jira](docs/checks.md#jira), [GitHub and GitLab](docs/checks.md#github-and-gitlab),
   [Captain](docs/checks.md#captain) and
