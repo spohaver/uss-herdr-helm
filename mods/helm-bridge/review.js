@@ -1,4 +1,4 @@
-import { cli as run, glApi } from "./hostcli.js";
+import { cli as run, glApi, glPages } from "./hostcli.js";
 
 // One pull or merge request, read through gh or glab (see hostcli.js) and put in one
 // shape for both hosts.
@@ -81,13 +81,16 @@ async function gitlab(repo, n, where) {
   const api = (path) => glApi(repo, path, where);
   const x = await run("glab", ["mr", "view", String(n), "-R", ref, "-F", "json"], where);
   // The rest is optional: a part that fails leaves its section empty, not the brief.
+  // Notes come newest first, so a list too long to read whole loses its oldest.
+  const none = { items: [], cut: false };
+  const list = (path) => glPages(repo, path, where).catch(() => none);
   const [notes, approvals, jobs, diffs] = await Promise.all([
-    api(`merge_requests/${n}/notes?sort=asc&per_page=100`).catch(() => []),
+    list(`merge_requests/${n}/notes?sort=desc`),
     api(`merge_requests/${n}/approvals`).catch(() => null),
-    x.head_pipeline?.id ? api(`pipelines/${x.head_pipeline.id}/jobs?per_page=100`).catch(() => []) : [],
-    api(`merge_requests/${n}/diffs?per_page=100`).catch(() => []),
+    x.head_pipeline?.id ? list(`pipelines/${x.head_pipeline.id}/jobs`) : none,
+    list(`merge_requests/${n}/diffs`),
   ]);
-  const files = (diffs ?? []).map((f) => {
+  const files = diffs.items.map((f) => {
     const lines = String(f.diff ?? "").split("\n");
     return { path: f.new_path ?? f.old_path, additions: lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
       deletions: lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length };
@@ -105,16 +108,18 @@ async function gitlab(repo, n, where) {
     removeBranch: x.force_remove_source_branch === true,
     author: x.author?.username ?? "", head: x.source_branch, base: x.target_branch,
     created: x.created_at, updated: x.updated_at, mergedAt: x.merged_at, closedAt: x.closed_at,
-    size: { additions: files.reduce((s, f) => s + f.additions, 0), deletions: files.reduce((s, f) => s + f.deletions, 0), files: Number(x.changes_count) || files.length },
+    size: { additions: files.reduce((s, f) => s + f.additions, 0), deletions: files.reduce((s, f) => s + f.deletions, 0), files: parseInt(x.changes_count, 10) || files.length,
+      more: String(x.changes_count ?? "").endsWith("+") },   // GitLab stops counting: "1000+"
     files,
     review: approvedBy.length ? "approved" : (approvals?.approvals_required ?? 0) > 0 ? "required" : null,
     reviewers: [...reviewers].map(([name, s]) => ({ name, state: s })),
-    checks: (jobs ?? []).map((j) => ({ name: j.name, group: j.stage, url: j.web_url, state: GL_JOB[j.status] ?? "pending" })).reverse(),
+    checks: jobs.items.map((j) => ({ name: j.name, group: j.stage, url: j.web_url, state: GL_JOB[j.status] ?? "pending" })).reverse(),
     pipeline: x.head_pipeline ? { state: GL_JOB[x.head_pipeline.status] ?? "pending", url: x.head_pipeline.web_url } : null,
     merge: state === "open" ? { ok: mergeOk, text: mergeText } : null,
     labels: x.labels ?? [], assignees: (x.assignees ?? []).map((a) => a.username),
     body: x.description ?? "",
-    comments: (notes ?? []).filter((c) => !c.system).map((c) => ({ author: c.author?.username ?? "", at: c.created_at, body: c.body ?? "" })),
+    comments: notes.items.filter((c) => !c.system).reverse().map((c) => ({ author: c.author?.username ?? "", at: c.created_at, body: c.body ?? "" })),
+    cut: { comments: notes.cut, checks: jobs.cut, files: diffs.cut },
   };
 }
 

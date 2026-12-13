@@ -43,6 +43,22 @@ export function glApi(repo, path, where, { method = null, fields = {} } = {}) {
   return cli("glab", ["api", "--hostname", repo.host, ...(method ? ["-X", method] : []), ...f, path ? `${glProject(repo)}/${path}` : glProject(repo)], where);
 }
 
+// A long GitLab list, read 100 at a time (the host's most) for up to `pages` pages:
+// { items, cut }, `cut` when the host has more than was read. Only the first page's
+// failure throws; a later one keeps what was read, as cut.
+export async function glPages(repo, path, where, pages = 5) {
+  const items = [], seen = new Set(), join = path.includes("?") ? "&" : "?";
+  for (let page = 1; ; page++) {
+    let got;
+    try { got = (await glApi(repo, `${path}${join}per_page=100&page=${page}`, where)) ?? []; }
+    catch (e) { if (page === 1) throw e; return { items, cut: true }; }
+    if (page > pages) return { items, cut: got.length > 0 };   // the look past the last page
+    // A note or job added meanwhile shifts the pages, so one can come round twice.
+    for (const x of got) if (x.id == null || !seen.has(x.id)) { seen.add(x.id); items.push(x); }
+    if (got.length < 100) return { items, cut: false };
+  }
+}
+
 // Tells the lists to reload: something was written.
 export const hostChanged = (kind) => setShared("helm.hosted.changed", { kind, at: Date.now() });
 

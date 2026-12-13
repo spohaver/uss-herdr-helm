@@ -350,6 +350,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   mr view <n> -R … -F json`, then through `glab api --hostname <host>` the
   notes (system notes left out), approvals, the head pipeline's jobs and the
   diffs (lines counted for +/−); a part that fails leaves its section empty.
+  **Watch out:** GitLab answers 100 items a page at most, oldest notes first
+  unless asked, so one request drops the newest comments of a long thread.
+  Notes are asked newest first (`sort=desc`, shown oldest first), and notes,
+  jobs and diffs are read page by page (hostcli.js `glPages`), up to 5 pages
+  (500) each. Past that, or if a later page fails, the brief keeps what it
+  read and says so, with a link to the web page: older comments aren't shown
+  (the count reads `n+`), not every job is listed (`p/n+ passed`, and CHECKS
+  starts open), line counts are partial (the file count is GitLab's own,
+  `1000+` where it stops counting).
   The bead: an id with the repo's bead prefix in the branch (`<id>` or
   `feature/<id>-slug`) or in the title (`(<id>)`, preferred when it's a child
   of the branch's), confirmed by `bd show`. Reloads on a new pick, after each
@@ -399,7 +408,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   comments, dates) and one `gh api graphql` for what gh 2.45's view lacks:
   `stateReason`, `closedByPullRequestsReferences` (CLOSES) and the timeline's
   cross-references from this repo's PRs. GitLab: `glab issue view <n> -R … -F
-  json`, then through `glab api` the notes (system notes left out),
+  json`, then through `glab api` the notes (system notes left out; paged and
+  cut as the MR's are),
   `related_merge_requests` and `closed_by` (CLOSES); a part that fails leaves
   its section empty. Start works as the row's ▶, from the body already read.
   Its changes are the PR/MR brief's (comments, title and description with the

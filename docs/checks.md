@@ -152,6 +152,11 @@ checks for the layout and beads. These are for the areas detailed in
   website shows; a bead's branch or a `(<id>)` in the title links to the bead;
   in a bead worktree the brief opens on that branch's PR/MR by itself; a repo
   with nothing picked says "Nothing selected" under MR BRIEF or PR BRIEF.
+- On a throwaway GitLab MR and issue with more than 100 comments (the MR also
+  with more than 100 changed files and pipeline jobs), the briefs show the
+  newest comment, every file in +/− and every job. With `glPages`' page limit
+  set to 1 in the app home's copy, each cut list says so and its note opens
+  the web page.
 - On a throwaway PR here and a throwaway MR in familiar, comment, title and
   description edits, ready/draft, adding and removing labels and reviewers,
   approve (and GitLab's revoke), close and reopen each change it as `gh pr

@@ -94,7 +94,8 @@ with bold and italic faces ([Markdown](docs/behavior.md#markdown)).
      finished and none failed), REVIEWERS (each one's state, an × on those that
      can be removed, + ADD), DESCRIPTION (a pencil), COMMENTS (count; `@author ·
      age` and the text; a box and COMMENT), FILES (path, +/−, the first 40).
-     The header shows SAVE…, COMMENT… and so on while a change runs. Nothing
+     A GitLab list too long to read whole keeps the newest and links to the
+     rest. The header shows SAVE…, COMMENT… and so on while a change runs. Nothing
      picked: "Nothing selected".
    - **Issues** and **Reviews**: `helm-bridge` views `issues` and `reviews`,
      for GitHub and GitLab alike. Header: the host's icon, ISSUES or PULL

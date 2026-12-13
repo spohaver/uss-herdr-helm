@@ -503,11 +503,19 @@ export class HostBrief {
         : div().text_size(12).text_color(t.dim).child("No description")));
   }
 
+  // Says a list wasn't all read; a click opens the whole of it on the web.
+  cutNote(t, id, text, url) {
+    return div().id(id).text_size(11.5).font_family("Geist").text_color(t.accent)
+      .cursor_pointer().tooltip("Open in the browser").on_click(() => openLink(url)).child(`${text} on the web`);
+  }
+
   commentsBlock(t, r) {
+    const cut = r.cut?.comments === true;
     return v_flex().gap(8)
-      .child(this.heading(t, "Comments", String(r.comments.length), "rb-h-comments"))
+      .child(this.heading(t, "Comments", `${r.comments.length}${cut ? "+" : ""}`, "rb-h-comments"))
       .when(this.isOpen("rb-h-comments"), (el) => el
-        .when(!r.comments.length, (e2) => e2.child(div().text_size(12).text_color(t.dim).child("No comments")))
+        .when(cut, (e2) => e2.child(this.cutNote(t, "rb-cm-cut", "Older comments aren't shown: read them", r.url)))
+        .when(!r.comments.length && !cut, (e2) => e2.child(div().text_size(12).text_color(t.dim).child("No comments")))
         .children(r.comments.map((c, i) => v_flex().id(`rb-cm-${i}`).gap(3)
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`@${c.author} · ${ago(c.at)}`))
           .child(renderMarkdown(`rb-md-c${i}`, c.body.length > 2000 ? `${c.body.slice(0, 2000)}…` : c.body, t)))))
@@ -563,8 +571,9 @@ export class HostBrief {
     for (const c of r.checks) { const g = groups.find((x) => x.name === c.group); if (g) g.items.push(c); else groups.push({ name: c.group, items: [c] }); }
     const open = r.state === "open";
 
-    // All checks done and none failed: the list starts folded.
-    const quiet = r.checks.length > 0 && !r.checks.some((c) => c.state === "fail" || c.state === "running" || c.state === "pending");
+    const jobsCut = r.cut?.checks === true, files = `${r.size.files}${r.size.more ? "+" : ""}`;
+    // All checks done and none failed: the list starts folded, unless some weren't read.
+    const quiet = !jobsCut && r.checks.length > 0 && !r.checks.some((c) => c.state === "fail" || c.state === "running" || c.state === "pending");
     const merge = r.merge && r.draft ? { ok: false, text: "Draft: mark it ready before merging" } : r.merge;
     // GitHub only withdraws a request (someone who reviewed stays); GitLab removes any reviewer.
     const removable = (x) => open && (host === "gitlab" || x.state === "requested");
@@ -582,7 +591,8 @@ export class HostBrief {
         .child(h_flex().gap(10).items_center()
           .child(div().font_family(MONO).text_size(11).text_color(r.size.additions ? t.done : t.dim).child(`+${r.size.additions}`))
           .child(div().font_family(MONO).text_size(11).text_color(r.size.deletions ? t.blocked : t.dim).child(`−${r.size.deletions}`))
-          .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(`${r.size.files} file${r.size.files === 1 ? "" : "s"}`)))
+          .child(div().font_family(MONO).text_size(11).text_color(t.dim).child(`${files} file${r.size.files === 1 ? "" : "s"}`)))
+        .when(r.cut?.files === true, (el2) => el2.child(this.cutNote(t, "rb-size-cut", "Line counts are partial: see the diff", `${r.url}/diffs`)))
         .child(this.labelsRow(t, r)))
       // The bead it's for
       .when(Boolean(this.bead), (el) => el.child(h_flex().id("rb-bead").gap(8).items_center().px(8).py(5).rounded(4).border(1).border_color(t.border)
@@ -600,8 +610,9 @@ export class HostBrief {
         .child(div().text_size(12).text_color(t.muted).child(merge.text))))
       // Checks: GitHub's check runs, or the GitLab pipeline's jobs by stage
       .child(v_flex().gap(5)
-        .child(this.heading(t, "Checks", r.checks.length ? `${passing}/${r.checks.length} passed${failing ? ` · ${failing} failed` : ""}` : null, "rb-h-checks", quiet))
+        .child(this.heading(t, "Checks", r.checks.length ? `${passing}/${r.checks.length}${jobsCut ? "+" : ""} passed${failing ? ` · ${failing} failed` : ""}` : null, "rb-h-checks", quiet))
         .when(this.isOpen("rb-h-checks", quiet), (el) => el
+          .when(jobsCut, (e2) => e2.child(this.cutNote(t, "rb-c-cut", "Not every job is listed: see the pipeline", r.pipeline?.url ?? r.url)))
           .when(!r.checks.length, (e2) => e2.child(div().text_size(12).text_color(t.dim).child(r.pipeline ? "No jobs" : "No checks ran")))
           .children(groups.map((g, gi) => v_flex().gap(2)
             .when(Boolean(g.name), (e2) => e2.child(div().font_family(MONO).text_size(9.5).text_color(t.dim).child(g.name)))
@@ -614,14 +625,14 @@ export class HostBrief {
       .child(this.commentsBlock(t, r))
       // Files
       .child(v_flex().gap(3)
-        .child(this.heading(t, "Files", String(r.size.files), "rb-h-files"))
+        .child(this.heading(t, "Files", files, "rb-h-files"))
         .when(this.isOpen("rb-h-files"), (el) => el
           .children(r.files.slice(0, FILES_SHOWN).map((f, i) => h_flex().id(`rb-f-${i}`).gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11).text_color(t.muted).child(f.path))
             .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(f.additions ? t.done : t.dim).child(`+${f.additions}`))
             .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(f.deletions ? t.blocked : t.dim).child(`−${f.deletions}`))))
           .when(r.files.length > FILES_SHOWN, (e2) => e2.child(div().font_family(MONO).text_size(10.5).text_color(t.dim)
-            .child(`+${r.files.length - FILES_SHOWN} more: open it in the browser`)))));
+            .child(`+${r.size.files - FILES_SHOWN}${r.size.more ? "+" : ""} more: open it in the browser`)))));
   }
 
   // The folder's host, so the header says PR or MR before anything is picked.

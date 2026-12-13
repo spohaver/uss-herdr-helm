@@ -1,4 +1,4 @@
-import { cli, glApi, ghRepo, glRepo } from "./hostcli.js";
+import { cli, glApi, glPages, ghRepo, glRepo } from "./hostcli.js";
 
 // One issue, read through gh or glab (see hostcli.js) and put in one shape for both
 // hosts, with the pull/merge requests linked to it.
@@ -50,7 +50,8 @@ async function gitlab(repo, n, where) {
   const x = await cli("glab", ["issue", "view", String(n), "-R", glRepo(repo), "-F", "json"], where);
   // The rest is optional: a part that fails leaves its section empty, not the brief.
   const [notes, related, closers] = await Promise.all([
-    glApi(repo, `issues/${n}/notes?sort=asc&per_page=100`, where).catch(() => []),
+    // Newest first, so a thread too long to read whole loses its oldest.
+    glPages(repo, `issues/${n}/notes?sort=desc`, where).catch(() => ({ items: [], cut: false })),
     glApi(repo, `issues/${n}/related_merge_requests?per_page=50`, where).catch(() => []),
     glApi(repo, `issues/${n}/closed_by`, where).catch(() => []),
   ]);
@@ -63,7 +64,8 @@ async function gitlab(repo, n, where) {
     author: x.author?.username ?? "", created: x.created_at, updated: x.updated_at, closedAt: x.closed_at,
     labels: x.labels ?? [], assignees: (x.assignees ?? []).map((a) => a.username),
     milestone: x.milestone?.title ?? null, body: x.description ?? "",
-    comments: (notes ?? []).filter((c) => !c.system).map((c) => ({ author: c.author?.username ?? "", at: c.created_at, body: c.body ?? "" })),
+    comments: notes.items.filter((c) => !c.system).reverse().map((c) => ({ author: c.author?.username ?? "", at: c.created_at, body: c.body ?? "" })),
+    cut: { comments: notes.cut },
     links: [...links.values()].map((m) => ({ n: m.iid, ref: `!${m.iid}`, title: m.title, url: m.web_url,
       state: m.state === "opened" ? "open" : m.state, closes: closes.has(m.iid) })),
   };
