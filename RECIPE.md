@@ -307,7 +307,8 @@ an add box. Field text and comments are drawn as Markdown (see
   box with Me (the repo's `git config user.name`, as Claim uses), Unassign and
   Assign → `bd update --assignee <name>` (empty clears). **Close** asks
   for an optional reason → `bd close [--reason]`. **Reopen** → `bd reopen`.
-  **Comment** → `bd comments add`.
+  **Comment** → `bd comments add <id> -- <text>` (`--`, so text starting with a
+  dash isn't read as an option).
 - **New bead** (`+`): a dialog with title, type (task, bug, feature, chore,
   epic), priority, description and acceptance → `bd create --json`; the new bead
   is selected. Esc closes.
@@ -540,7 +541,8 @@ an add box. Field text and comments are drawn as Markdown (see
 - With a bead's tab shown, clicking another bead in the queue shows that bead
   in the brief; switching tabs and back shows the tab's bead again.
 - Editing a field, changing priority, claiming, releasing, commenting, closing
-  and reopening each change the bead as `bd show` reports it.
+  and reopening each change the bead as `bd show` reports it. A comment that
+  starts with a dash (a bullet list, `--help`) posts as written.
 - Delete is refused for a bead with dependents and works for a leaf.
 - Engaging a bead labeled `role:<name>` in a repo with that project skill
   gives the agent the skill line; without the skill, the plain task.

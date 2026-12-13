@@ -418,7 +418,8 @@ export class Brief {
         const text = this.comment.value().trim();
         if (!text) return;
         this.act(cx, "Comment", async (tgt) => {
-          await bd(["comments", "add", b.id, text], tgt, { json: false });
+          // "--": text that starts with a dash is the comment, not an option.
+          await bd(["comments", "add", b.id, "--", text], tgt, { json: false });
           this.comment.set_value("");
         });
       }, { tone: "primary", glyph: GLYPH.comment })));
