@@ -649,6 +649,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch (`-D` after a merged request, else `-d`).
+  **Watch out:** with `status.showUntrackedFiles=no`, git hides untracked files
+  from `status` and from `worktree remove`'s own check, which then deletes them.
+  So the sweep, the close-out and the Captain's watch read status with
+  `--untracked-files=normal`, and the remove passes
+  `-c status.showUntrackedFiles=normal`.
 
 ## Developing the helm
 

@@ -352,7 +352,8 @@ an add box. Field text and comments are drawn as Markdown (see
   [Captain](docs/behavior.md#captain).
 - **Worktree sweep** (option `worktree_sweep`): a dialog giving each worktree
   SAFE, CLOSE, ASK or KEEP. It never removes one with uncommitted files,
-  unpushed commits, an open terminal or a running process.
+  unpushed commits, an open terminal or a running process. Untracked files count
+  even where git config hides them from `status`.
   [Worktree sweep](docs/behavior.md#worktree-sweep).
 - **Developing the helm**: a linked worktree gets its own app home and preview
   Herdr, so the person's window is left alone.
@@ -573,8 +574,9 @@ an add box. Field text and comments are drawn as Markdown (see
   GitLab repo it shows MRS, in a GitHub repo PRS, each with the host's icon.
 - The graphite bezel option turns the frame dark with the corners intact.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
-  takes it away, parking its ignored files; one with an uncommitted change, an
-  unpushed commit or a running process is refused.
+  takes it away, parking its ignored files; one with an uncommitted change (an
+  untracked file too, with `status.showUntrackedFiles=no`), an unpushed commit
+  or a running process is refused.
 - The checks in [docs/checks.md](docs/checks.md) pass for the areas built:
   [Jira](docs/checks.md#jira), [GitHub and GitLab](docs/checks.md#github-and-gitlab),
   [Captain](docs/checks.md#captain) and

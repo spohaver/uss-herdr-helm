@@ -108,7 +108,7 @@ def fingerprint(lines):
 
 
 def git_facts(path, main_branch):
-    dirty = len(ok(["git", "--no-optional-locks", "status", "--porcelain"], cwd=path).splitlines())
+    dirty = len(ok(["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"], cwd=path).splitlines())
     merged = sh(["git", "merge-base", "--is-ancestor", "HEAD", main_branch], cwd=path).returncode == 0
     return {"dirty": dirty, "merged": merged, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
 

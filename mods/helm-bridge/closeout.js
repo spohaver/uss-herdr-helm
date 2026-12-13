@@ -101,7 +101,7 @@ async function look(bead, { cwd, on }) {
   const committed = lines(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`])).some((e) => /^(commit|cherry-pick|revert)/.test(e));
   const finished = row.verdict === "SAFE" || row.verdict === "CLOSE";
   const integrated = finished || (ahead === 0 && committed);
-  const dirty = lines(await git(["status", "--porcelain"], row.path)).length;
+  const dirty = lines(await git(["status", "--porcelain", "--untracked-files=normal"], row.path)).length;
   // Merged locally is not yet safe where there is a remote; a merged PR/MR's head already is.
   const unpushed = integrated && !row.merged && lines(await git(["remote"])).length
     ? Number(await git(["rev-list", "--count", bead, "--not", "--remotes"])) : 0;

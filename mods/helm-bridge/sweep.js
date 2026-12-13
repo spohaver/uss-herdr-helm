@@ -9,7 +9,8 @@
 // (gh); open terminals come from Herdr's panes instead of Coordinator's session
 // records; a folder of ignored files that holds build output is parked whole
 // instead of split; there is no fast-forwarding, branch pruning or ended-record
-// bookkeeping.
+// bookkeeping; git is told to list untracked files whatever
+// status.showUntrackedFiles says, when checking and when removing.
 
 import { exec, panes } from "herdr";
 
@@ -116,7 +117,8 @@ async function unsavedCommits(r, path, baseList, landed) {
 }
 
 async function dirtyFiles(r, path) {
-  const out = await r.git(path, "status", "--porcelain");
+  // status.showUntrackedFiles=no would hide never-added files, and removing would delete them.
+  const out = await r.git(path, "status", "--porcelain", "--untracked-files=normal");
   return out === null ? null : out.split("\n").filter(Boolean);
 }
 
@@ -276,7 +278,8 @@ export async function remove(path, on) {
     }
   }
 
-  if (!await r.ok("git", ["-C", repo, "worktree", "remove", path])) {
+  // git's own check before removing runs status, so it needs the same override.
+  if (!await r.ok("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", path])) {
     await unpark(r, moves);
     throw new Error("git worktree remove failed; parked files were put back");
   }
