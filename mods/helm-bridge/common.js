@@ -1,5 +1,5 @@
 import { div } from "gpui-kit";
-import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec, window, run, layout } from "herdr";
+import { spaces, panes, focused, shared, setShared, layoutOptions, fonts, exec, window, run, layout, notify } from "herdr";
 
 // Fonts ship in ./fonts and load with the mod. Roddenberry is optional: the person
 // installs it themselves (its license doesn't allow shipping it), and it only replaces
@@ -69,11 +69,19 @@ export function parseOrigin(url) {
   return { kind, host, path };
 }
 
-// Opens a web link in this computer's browser (never on a remote machine).
+// Opens a web or mail link in this computer's browser (never on a remote machine).
+// Links come from text other people write, so anything else (a file, a local path,
+// another app's scheme) is only shown: the desktop opener would hand it to that app.
 export async function openLink(url) {
+  const link = String(url ?? "").trim();
+  if (!/^(https?:\/\/|mailto:)/i.test(link)) {
+    notify({ title: "Link not opened", level: "warning", timeout: 10000,
+      body: `Only web and mail links open from here: ${link.length > 300 ? `${link.slice(0, 300)}…` : link}` });
+    return;
+  }
   const platform = window()?.platform;
   const cmd = platform === "macos" ? "open" : platform === "windows" ? "explorer.exe" : "xdg-open";
-  try { await exec(cmd, [url], { timeout: 10000 }); } catch { /* nothing to do: no browser */ }
+  try { await exec(cmd, [link], { timeout: 10000 }); } catch { /* nothing to do: no browser */ }
 }
 
 // The helm's own closes (brief Close, Respond, Dismiss, an epic's ✓): the watcher leaves

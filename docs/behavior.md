@@ -14,7 +14,13 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   theme, { onToggle })` hands the text to Herdr's `TextView.markdown`
   (headings, emphasis, lists, quotes, tables, code, links, with HTML shown as
   text, never rendered, so a body can't load remote images) and opens links in
-  this computer's browser. Task-list items (`- [ ]`, `- [x]`, also numbered)
+  this computer's browser. Every link any panel opens (Markdown, OPEN, a check,
+  a failed-check row in Needs you) goes through `openLink` (common.js), which
+  opens only `http://`, `https://` and `mailto:`; anything else (a file, a local
+  path, another app's scheme, a relative link) opens nothing and shows the
+  target in a notice. **Watch out:** this text is other people's, and
+  `xdg-open`/`open`/`explorer.exe` hand any string to whatever handles it.
+  Task-list items (`- [ ]`, `- [x]`, also numbered)
   and radio items (`- ( )`, `- (x)`; a convention, since Markdown has none)
   are drawn as a box or circle with the item's text beside it. Where the text
   can be saved (a bead's fields, a PR/MR or issue description) a click flips

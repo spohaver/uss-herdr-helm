@@ -512,6 +512,9 @@ an add box. Field text and comments are drawn as Markdown (see
   follow-up work in the same task.
 - In a mod, `spaces()`'s tabs carry a pane count, not their panes: find a
   tab's panes with `panes()` by their `tab` id.
+- Links in bead, tracker and host text are other people's: give the desktop
+  opener only `http://`, `https://` and `mailto:` ones (`openLink`), else it
+  opens files and other apps.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
   Code's own `.claude/worktrees/`.
 

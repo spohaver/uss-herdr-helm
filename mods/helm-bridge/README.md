@@ -60,7 +60,7 @@ block and picks the view with `props.view`.
 | `hostcli.js` | Runs `gh` and `glab` for the briefs, the new PR/MR and issue dialog and the Captain: every change, who you are, the repo's labels, merge methods and default branch |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
 | `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would (and tells a plain, non-Git folder, where Engage works in place) |
-| `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing, opening links |
+| `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing, opening links (web and mail only) |
 | `fonts/` | Chakra Petch and ShureTechMono Nerd Font, with their licenses |
 
 ## What it needs

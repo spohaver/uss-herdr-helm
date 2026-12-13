@@ -40,6 +40,10 @@ checks for the layout and beads. These are for the areas detailed in
   formatted, not as raw markup, with an API-token connection and a twg one;
   characters typed in Jira (`*stars*`, `# not a heading`) show as typed
   (tried on throwaway HERDRHELM-17).
+- In a bead description, `[a](https://…)` and `[b](mailto:…)` links open, while
+  clicking a `file:`, another app's scheme (`vscode:`) or a bare-path link opens
+  nothing and shows a notice with the target (try it in the preview with a
+  logging `xdg-open` first on the app's `PATH`).
 - On an unassigned HERDRHELM issue the brief offers ASSIGN TO ME; clicking it
   shows the person as ASSIGNEE and the button becomes UNASSIGN, and the list
   row's assignee changes with it, with no reload. Clicking UNASSIGN shows
