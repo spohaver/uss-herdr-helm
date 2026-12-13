@@ -12,7 +12,7 @@ block and picks the view with `props.view`.
 
 | View | Where | What it does |
 |---|---|---|
-| `topbar` | Across the top | Wordmark, space and branch, the Jira lanes (your issues per board column, the active sprint on a scrum board), the READY / IN FLIGHT / BLOCKED bead counts, WORKING agents, NEEDS YOU, the Captain's state while one runs, date and clock, window buttons, and the comet that runs while agents work |
+| `topbar` | Across the top | Wordmark, space and branch, the Jira lanes (your issues per board column, the active sprint on a scrum board), the READY / IN FLIGHT / BLOCKED bead counts, WORKING agents, NEEDS YOU, this repo's Captain's state while any Captain runs (flashing when another repo's needs you; click lists them), date and clock, window buttons, and the comet that runs while agents work |
 | `tabs` | Above the terminals | The tab strip. A tab named after a bead shows the bead's title |
 | `sources` | Top of the right column | The strip that switches the work column: Beads, Jira, Issues, PRs or MRs, Sessions, Changes |
 | `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review, the Captain and worktree sweep |
@@ -52,6 +52,7 @@ block and picks the view with `props.view`.
 | `jiracreate.js` | The new Jira ticket dialog (`jira.js` discovers its types, required fields and sprints and makes the issue) |
 | `watcher.js`, `alerts.js` | NEEDS YOU's watcher. It polls the focused repo, and `alerts.js` decides what counts |
 | `needs.js` | The NEEDS YOU list |
+| `captains.js` | Which repo each running Captain belongs to, and the popup under the top bar's `CAPTAIN` listing them |
 | `sprint.js`, `overview.js` | The top bar's Jira lanes (board, active sprint, your issues per column) and the overview of every space |
 | `jira.js`, `jiraview.js`, `jirabrief.js`, `jiraactions.js`, `jiradelete.js`, `jirasetup.js` | The Jira reader and its settings, the Jira panel (with a one-click LOAD UNASSIGNED when its query limits by assignee), its brief (fields, description, comments, an actions row) with the list of actions it draws, the delete confirm dialog, and the setup dialog. `jira.js` also holds the one place Jira is changed (assign, comment, story points, status, sprint, watchers, create, delete), over REST or twg |
 | `hosted.js` | The Issues and PRs/MRs panels |

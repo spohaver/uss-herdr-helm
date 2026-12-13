@@ -590,10 +590,14 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   message is waiting for its caller, so the script runs it without
   `HC_TERMINAL_ID`.
 - **Captain's state** (top bar, option `captain` on): a `CAPTAIN` readout after
-  NEEDS YOU while an agent runs in a tab named `captain`: `working` (working
-  color), `needs you` (amber: blocked, or done and not looked at) or `idle`
-  (dim); the shown space's Captain, else the one most in need. A click goes to
-  its tab.
+  NEEDS YOU while an agent runs in a tab named `captain`. It reads the Captain
+  of the shown folder's repo (its terminal is in that repo's main checkout, as
+  for the button): `working` (working color), `needs you` (amber: blocked, or
+  done and not looked at), `idle` (dim), or `none` when only other repos have
+  one. While other repos' Captains need the person it adds an amber `+N` and
+  flashes (opacity 0.2–1 over 900 ms). A click opens a 400×300 popup
+  (captains.js) listing this repo's Captain, then the other repos' (repo, space,
+  state); a row focuses that Captain.
 - **Captain liaison** (Jira, Issues, PRs/MRs): the Captain reads these freely and
   changes them only after the owner's yes, on only what the owner named. Asked
   what needs them, it looks at the crew, `bd`, the Jira panel's issues, Issues and

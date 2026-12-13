@@ -194,8 +194,12 @@ checks for the layout and beads. These are for the areas detailed in
   still at that prompt afterwards; at off the same report has the same facts and
   none of the flavour. At every level the text the crew member was sent is plain.
   The tab's system prompt has no `## Voice` section at off.
+- With only another repo's Captain running, `CAPTAIN` reads `none`, not that
+  Captain's state; while that one is blocked or finished unseen it shows `+1`
+  and flashes. A click lists it under "Other repos" and a row click goes to it.
 - With a Captain running, the top bar's `CAPTAIN` reads `working` while it
-  works, `needs you` when it finishes unseen, and a click goes to its tab.
+  works, `needs you` when it finishes unseen, and a click lists it under "This
+  repo", where a row click goes to its tab.
 - Asked to watch, the Captain runs the watch in the background; a crew member
   stopped at a permission prompt is named, with what it asks, at the next
   wake-up, and it is still at that prompt afterwards. One working on a silent

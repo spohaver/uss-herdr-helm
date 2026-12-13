@@ -46,7 +46,8 @@ with bold and italic faces ([Markdown](docs/behavior.md#markdown)).
    (accent), IN FLIGHT, BLOCKED (amber when nonzero; the three read `--`, dim,
    while the queue's counts belong to another folder than the shown one), WORKING, NEEDS YOU
    (amber, pulsing opacity 0.55–1 over 1400 ms when nonzero), CAPTAIN when one
-   runs (see [Captain's state](docs/behavior.md#captain)), then the date and
+   runs (this repo's, flashing for another's; see
+   [Captain's state](docs/behavior.md#captain)), then the date and
    a 24 h clock. On Linux and Windows, minimize, maximize and close buttons. A
    1 px border hairline along the bottom; while any agent works, a 256 px
    "comet" (16 segments of the accent, alpha 0x14 rising to 0xff and back)
@@ -392,7 +393,7 @@ an add box. Field text and comments are drawn as Markdown (see
   `create` (create.js, a 560×600 dialog), `hostcreate` (hostcreate.js, a
   600×620 dialog, 600×560 for an issue), `jiracreate` (jiracreate.js, a 600×700 dialog), `jirasetup` (jirasetup.js, a
   560×680 dialog), `needs` (needs.js, the Needs you
-  list, a 400×420 popup), `overview` (overview.js, every space's beads and Jira
+  list, a 400×420 popup), `captains` (captains.js, a 400×300 popup), `overview` (overview.js, every space's beads and Jira
   lanes, a 620×420 popup), `sweep` (sweepview.js, a 720×620 dialog; its rules
   are in sweep.js, ported from fleet-sweep). common.js holds fonts, Nerd Font
   glyphs, the `bd` runner, the location helper, origin parsing and link
