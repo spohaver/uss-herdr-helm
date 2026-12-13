@@ -25,7 +25,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   the host's current body). Comments have no click: they show the boxes, and a
   comment can't be edited here. Fenced code is never read for controls. Edit
   boxes show the raw source. Any new panel with markdown text uses
-  `renderMarkdown`; it draws its own markup nowhere else.
+  `renderMarkdown`; it draws its own markup nowhere else. **Watch out:** Geist,
+  the panels' text font, drew plain text for bold and italic on Linux, so
+  `renderMarkdown` draws in the first installed of Noto Sans, Segoe UI,
+  Helvetica Neue, Ubuntu and Liberation Sans, else Chakra Petch (bold only).
 
 ## Jira formatting
 
@@ -43,10 +46,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   ▶ makes, the Captain's `jira.show`) still gets plain text (`adfText`).
   **Watch out:** text typed in Jira is escaped, so `*`, `#`, `<b>` and `( )` show
   as typed; no image syntax is written, and only `http(s):` and `mailto:` links
-  are links (anything else shows as `text (url)`). Geist, the panels' text font,
-  drew no bold or italic here, so the brief passes `renderMarkdown` the option
-  `font: emphasisFont()`: the first installed of Noto Sans, Segoe UI, Helvetica
-  Neue, Ubuntu and Liberation Sans, else Chakra Petch (bold only).
+  are links (anything else shows as `text (url)`).
 
 ## Engage
 

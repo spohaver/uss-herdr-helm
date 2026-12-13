@@ -25,7 +25,8 @@ foreground `#cfe4f0`, chrome `#0a1119`, border `#1b2e3e`, accent and working
 `#5fdcff`, blocked `#ffb04a`, done `#7cf0c4`, idle and dim `#557489`, muted
 `#8fb2c6`. Terminals use ShureTechMono Nerd Font Mono 14 px; UI labels use
 Chakra Petch in uppercase; readouts, ids and icons use ShureTechMono Nerd Font
-Propo. Body text in the brief uses Geist.
+Propo. Body text in the brief uses Geist, except Markdown, which needs a font
+with bold and italic faces ([Markdown](docs/behavior.md#markdown)).
 
 1. **Top bar** (48 px, drags the window). On macOS the system's traffic lights
    stay over its left end (layout `traffic_lights` `[16, 22]`), so the bar starts
@@ -527,7 +528,7 @@ an add box. Field text and comments are drawn as Markdown (see
   `bd blocked`, and the top bar shows those counts.
 - Naming a tab after a bead id shows the bead in the brief and its title in the
   tab strip.
-- A bead whose description holds a heading, bold, a link, a quote, a table,
+- A bead whose description holds a heading, bold, italic, a link, a quote, a table,
   `- [ ]` tasks and `- ( )` radios shows them rendered in the brief, not as
   source; clicking a task or radio changes that one line in `bd show` and nothing
   else, and a PR/MR or issue description does the same on its host.

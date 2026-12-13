@@ -5,7 +5,7 @@ import { LABEL_FONT, MONO, GLYPH, label, openLink, ago, workShown } from "./comm
 import { scopeFor, issue as readIssue, addComment } from "./jira.js";
 import { explain, noScope } from "./jiraview.js";
 import { actionsFor } from "./jiraactions.js";
-import { renderMarkdown, emphasisFont } from "./markdown.js";
+import { renderMarkdown } from "./markdown.js";
 import { clip } from "./adf.js";
 
 // The brief under the Jira list: the issue picked there (shared helm.jira.issue = { key,
@@ -207,7 +207,7 @@ export class JiraBrief {
     return v_flex().gap(5)
       .child(this.heading(t, "Description", null, "jb-h-desc"))
       .when(this.isOpen("jb-h-desc"), (el) => el.child(text
-        ? renderMarkdown(`jb-md-desc-${r.key}`, text, t, { font: emphasisFont() })
+        ? renderMarkdown(`jb-md-desc-${r.key}`, text, t)
         : div().text_size(12).text_color(t.dim).child("No description")));
   }
 
@@ -221,7 +221,7 @@ export class JiraBrief {
         .children(list.map((c, i) => v_flex().id(`jb-cm-${i}`).gap(3).min_w(0)
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${c.author} · ${since(c.at)}`))
           .child(c.bodyMd
-            ? renderMarkdown(`jb-md-${r.key}-c${c.id ?? i}`, clip(c.bodyMd, COMMENT_MAX), t, { font: emphasisFont() })
+            ? renderMarkdown(`jb-md-${r.key}-c${c.id ?? i}`, clip(c.bodyMd, COMMENT_MAX), t)
             : div().text_size(12).text_color(t.dim).child("(empty)"))))
         .child(this.commentBox(t)));
   }
