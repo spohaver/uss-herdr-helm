@@ -91,6 +91,8 @@ Clicking a row shows it in the brief under the list, with OPEN for the browser.
   - Pencils edit the title, acceptance, description, design and notes;
     "+ Field" buttons add missing ones. Saving first checks whether an agent
     changed the bead meanwhile and asks before overwriting.
+    Unsaved text stays with its bead if you switch to another, and is there
+    when you come back.
   - Text and comments are shown as Markdown, and `- [ ]` checkboxes and `- ( )`
     radios in a field can be clicked (also in PR/MR and issue descriptions).
   - The priority chip picks P0–P4. The `@ name` chip assigns: Me (your git

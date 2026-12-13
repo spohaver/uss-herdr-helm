@@ -302,6 +302,7 @@ an add box. Field text and comments are drawn as Markdown (see
   (4–16 rows). Save re-reads the bead; if `updated_at` changed since the editor
   opened, it warns ("Save mine anyway" / "Drop my edit") instead of writing.
   Otherwise `bd update <id> --title|--acceptance|--description|--design|--notes`.
+  Text not yet saved stays with its bead when the brief moves ([detail](docs/behavior.md#unsaved-bead-edits)).
 - **Priority** chip → P0–P4 buttons → `bd update -p`. **Claim** → `bd update
   --claim` (Release replaces it while the bead is in progress). **Release** →
   `bd update --status open --assignee ""`. The **assignee chip** opens a name

@@ -13,6 +13,10 @@ const FIELDS = [
 ];
 
 const first = (j) => (Array.isArray(j) ? j[0] : j) ?? null;
+// Which bead an edit belongs to. Not the folder: a tab and the queue can name the same
+// bead from different ones, and a shell's `cd` changes a tab's.
+const beadKey = (tgt) => (tgt ? `${tgt.on ?? ""}|${tgt.id}` : null);
+const changed = (edit) => edit.state.value() !== edit.original;
 const when = (iso) => {
   const d = iso ? new Date(iso) : null;
   return d && !isNaN(d) ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -23,6 +27,7 @@ export class Brief {
     this.view = view;
     this.key = null;
     this.token = 0;
+    this.drafts = new Map();  // beadKey -> an edit with changes, set aside while the brief shows another
     this.reset();
   }
 
@@ -34,8 +39,7 @@ export class Brief {
     this.comments = [];
     this.error = null;
     this.busy = null;       // what's running, for the status line
-    this.edit = null;       // { key, flag, name, state, multiline, base }
-    this.conflict = null;   // the bead as someone else saved it meanwhile
+    this.edit = null;       // { key, flag, name, state, multiline, base, original, saving, conflict }
     this.closing = null;    // { state } while asking for a close reason
     this.del = null;        // { preview } | { blocked }
     this.picking = false;   // the priority picker
@@ -48,7 +52,25 @@ export class Brief {
   endEdit() {
     this.edit?.state.release();
     this.edit = null;
-    this.conflict = null;
+  }
+
+  // Ends one particular edit, wherever it is now: a save finishes after the brief has moved.
+  drop(edit, key) {
+    if (this.edit === edit) this.endEdit();
+    else if (this.drafts.get(key) === edit) { this.drafts.delete(key); edit.state.release(); }
+  }
+
+  // Moves the panel from one bead to another. An edit with changes is set aside and comes
+  // back with its bead; anything else open is closed. Called from render, so it only
+  // returns what to free, blur and announce afterwards.
+  moveTo(from, to) {
+    let kept = null, parked = null;
+    if (this.edit && from === to) { kept = this.edit; this.edit = null; }
+    else if (this.edit && changed(this.edit)) { parked = this.edit; this.edit = null; this.drafts.set(from, parked); }
+    const loose = this.reset();
+    this.edit = kept ?? this.drafts.get(to) ?? null;
+    this.drafts.delete(to);
+    return { loose, parked };
   }
 
   init(cx) {
@@ -171,22 +193,25 @@ export class Brief {
     const multiline = field.key !== "title";
     const state = multiline ? TextareaState.new({ value, rows: 6 }) : InputState.new({ value });
     if (multiline) state.set_auto_grow(4, 16);
-    this.edit = { ...field, state, multiline, base: this.bead?.updated_at ?? null };
+    this.edit = { ...field, state, multiline, base: this.bead?.updated_at ?? null, original: state.value(), saving: false, conflict: null };
     state.focus();
     cx.notify();
   }
 
   save(cx, overwrite = false) {
     const e = this.edit, id = this.bead?.id;
-    if (!e || !id) return;
+    if (!e || !id || this.busy) return;
     const value = e.state.value();
+    e.saving = true;
     this.act(cx, "Save", async (tgt) => {
-      if (!overwrite) {
-        const fresh = first(await bd(["show", id], tgt));
-        if (fresh && fresh.updated_at !== e.base) { this.conflict = fresh; return "keep"; }
-      }
-      await bd(["update", id, e.flag, value], tgt, { json: false });
-      this.endEdit();
+      try {
+        if (!overwrite) {
+          const fresh = first(await bd(["show", id], tgt));
+          if (fresh && fresh.updated_at !== e.base) { e.conflict = fresh; return "keep"; }
+        }
+        await bd(["update", id, e.flag, value], tgt, { json: false });
+        this.drop(e, beadKey(tgt));
+      } finally { e.saving = false; }
     });
   }
 
@@ -224,14 +249,16 @@ export class Brief {
   }
 
   doDelete(cx) {
-    const id = this.bead?.id;
+    const id = this.bead?.id, key = this.key;
     this.act(cx, "Delete", async (tgt) => {
       const again = await this.preview(tgt, id);   // nothing changed since the preview?
       if (!again.preview) { this.del = again; return "keep"; }
       await bd(["delete", id, "--force"], tgt, { json: false });
       notify({ title: `Deleted ${id}`, level: "success", timeout: 4000 });
       if (shared("helm.bead")?.id === id) setShared("helm.bead", null);
-      for (const st of this.reset()) st?.release();
+      const draft = this.drafts.get(beadKey(tgt));
+      if (draft) this.drop(draft, beadKey(tgt));
+      if (this.key === key) for (const st of this.reset()) st?.release();   // not another bead's panel
       return "keep";
     });
   }
@@ -264,13 +291,13 @@ export class Brief {
       .text_size(12.5).text_color(t.foreground).font_family("Geist");
     return v_flex().gap(6)
       .child(box)
-      .when(Boolean(this.conflict), (el) => el.child(v_flex().p(8).gap(6).rounded(4).border_1().border_color(t.blocked)
+      .when(Boolean(e.conflict), (el) => el.child(v_flex().p(8).gap(6).rounded(4).border_1().border_color(t.blocked)
         .child(div().text_size(12).text_color(t.blocked).font_family("Geist")
-          .child(`Changed by someone else since you opened it (${when(this.conflict.updated_at)}). Saving now replaces their version of this field.`))
+          .child(`Changed by someone else since you opened it (${when(e.conflict.updated_at)}). Saving now replaces their version of this field.`))
         .child(h_flex().gap(6)
           .child(this.button(t, "cf-over", "Save mine anyway", (_e, cx) => this.save(cx, true), { tone: "danger" }))
           .child(this.button(t, "cf-drop", "Drop my edit", (_e, cx) => { this.endEdit(); this.load(JSON.parse(this.key), cx); })))))
-      .when(!this.conflict, (el) => el.child(h_flex().gap(6).justify_end()
+      .when(!e.conflict, (el) => el.child(h_flex().gap(6).justify_end()
         .child(this.button(t, "ed-cancel", "Cancel", (_e, cx) => { this.endEdit(); cx.notify(); }))
         .child(this.button(t, "ed-save", this.busy === "Save" ? "Saving…" : "Save", (_e, cx) => this.save(cx), { tone: "primary-solid" }))));
   }
@@ -448,9 +475,16 @@ export class Brief {
     const tgt = this.target();
     const key = tgt ? JSON.stringify({ id: tgt.id, cwd: tgt.cwd, on: tgt.on }) : null;
     if (key !== this.key) {
+      const was = this.key ? JSON.parse(this.key) : null;
       this.key = key;
-      const loose = this.reset();
-      cx.spawn(async () => { for (const st of loose) st?.release(); });
+      const { loose, parked } = this.moveTo(beadKey(was), beadKey(tgt));
+      cx.spawn(async () => {
+        for (const st of loose) st?.release();
+        if (!parked) return;
+        parked.state.blur();   // so typing doesn't go into a box that isn't shown
+        if (!parked.saving) notify({ title: `Unsaved ${parked.name.toLowerCase()} edit kept`,
+          body: `On ${was.id}. It reopens when the brief shows that bead again.`, level: "warning", timeout: 4000 });
+      });
       if (tgt) this.load(tgt, cx);
     }
 

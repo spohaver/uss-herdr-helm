@@ -54,6 +54,21 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   as typed; no image syntax is written, and only `http(s):` and `mailto:` links
   are links (anything else shows as `text (url)`).
 
+## Unsaved bead edits
+
+- The brief follows the shown tab and the queue pick even while a field is being
+  edited (brief.js). An editor with changes is set aside, not closed: a toast
+  names the field and bead, the keyboard goes back to Herdr, and the editor
+  reopens with its text when the brief shows that bead again, with the same
+  "changed by someone else" check on Save. One per bead, told apart by id and
+  machine, not folder, so the tab, the queue and a shell's `cd` all mean the same
+  bead. An editor with nothing typed just closes. A save that finishes after the
+  brief has moved closes only its own editor, and its conflict warning stays with
+  its bead. Kept in memory: a mod reload or an app restart loses them. Only field
+  editors are kept; a typed comment, close reason or answer is not. **Watch
+  out:** a set-aside input is still focused until `blur()`ed, and anything that
+  finishes later (save, delete) must check the panel still shows its bead.
+
 ## Engage
 
 - **Engage**: if a tab named after the bead exists in any space, it goes there.

@@ -240,6 +240,15 @@ checks for the layout and beads. These are for the areas detailed in
   worktree and branch are gone. With a process left running in the worktree the
   space closes, the worktree stays and the reply names the process.
 
+## Bead brief
+
+- Type in a bead's Description editor without saving, show another bead (its tab,
+  or a click in the queue): a toast says the edit is kept and typing goes to the
+  terminal. Back on the first bead, the editor holds the typed text. An editor
+  with nothing changed is closed instead, with no toast.
+- Save a field and, before `bd` finishes, move to another bead and start an edit
+  there: the save lands and the second editor stays open with its text.
+
 ## Developing the helm
 
 - In a linked worktree, `scripts/install.sh` writes only that worktree's app
