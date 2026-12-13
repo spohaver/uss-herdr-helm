@@ -39,6 +39,13 @@ function inFolder(s, dir) {
   return panes().some((p) => tabs.has(p.tab) && p.cwd === dir);
 }
 
+// Whether a Captain's tab is `dir`'s: by where its own terminals are, never its space's (a
+// space made in one repo may hold another's Captain). The space's folder only when none says.
+function captainIn(s, tab, dir) {
+  const at = panes().filter((p) => p.tab === tab.id && p.cwd).map((p) => p.cwd);
+  return at.length ? at.includes(dir) : s.folder === dir;
+}
+
 // The Captain's first message (its rules are in its system prompt): where it is, and what to report.
 function captainTask(main) {
   return `The repo's main checkout is ${main}. Look at the queue and the crew (bd, hc ls, herdr-app ls) and tell me in a few lines how things stand, then wait for what I ask.`;
@@ -276,8 +283,9 @@ export class Queue {
     run("tab.new", { space: space.id, name: "bead-review", folder: cwd, argv: ["claude"], task: reviewTask(staleDays() ?? 30) });
   }
 
-  // The Captain button (Settings › Look › Captain): goes to the tab named "captain" in the repo's
-  // main-checkout space, else starts it there (a new space when the main checkout has none):
+  // The Captain button (Settings › Look › Captain): goes to the repo's Captain (a tab named
+  // "captain" working in its main checkout), else starts one in a space working there, the shown
+  // one first (a new space when none does):
   // Claude Code with captain.md as its system prompt. The checkout is the repo's even when a worktree is shown.
   captain(cx) {
     if (this.captaining) return;
@@ -292,9 +300,13 @@ export class Queue {
         // A space is the main checkout's when its folder is, or a terminal in it is working there
         // (a space keeps the folder it was made in, however far its terminals have moved).
         const here = spaces().filter((s) => (s.machine ?? null) === (on ?? null));
-        const space = here.find((s) => s.tabs.some((x) => x.named && x.name === "captain") && inFolder(s, main))
-          ?? here.find((s) => inFolder(s, main));
-        const tab = space?.tabs.find((x) => x.named && x.name === "captain");
+        here.sort((a, b) => Number(b.active) - Number(a.active));
+        let space, tab;
+        for (const s of here) {
+          tab = s.tabs.find((x) => x.named && x.name === "captain" && captainIn(s, x, main));
+          if (tab) { space = s; break; }
+        }
+        space ??= here.find((s) => inFolder(s, main));
         if (tab) {
           if (!space.active) run("space.select", { id: space.id });
           run("tab.select", { id: tab.id });

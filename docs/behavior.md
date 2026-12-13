@@ -447,14 +447,17 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   nothing runs): a navigation-arrowhead button (`GLYPH.captain`, between bead review
   and the broom, tooltip "Captain: your point of contact for this repo") in the
   queue header. It finds the repo's main checkout (the first entry of `git
-  worktree list`, so it is the same from a worktree's space) and the space
-  working there: its folder, or a pane in one of its tabs, is the checkout (a
-  space keeps the folder it was made in, however far its terminals have gone).
-  A tab named `captain` in that space is selected (the space too, when it
-  isn't shown); else a tab named `captain` opens in it with argv `["claude",
-  "--append-system-prompt", <captain.md's text>]` and the task as its first
-  message; with no such space, a new space is made on the main checkout with
-  that tab. Claude Code is the tab's own program, so the person types to it like
+  worktree list`, so it is the same from a worktree's space) and then this
+  repo's Captain: a tab named `captain` whose own terminal is in that checkout,
+  in any space. It is selected (the space too, when it isn't shown). Else a tab
+  named `captain` opens, with argv `["claude", "--append-system-prompt",
+  <captain.md's text>]` and the task as its first message, in a space working
+  there (its folder, or a pane in one of its tabs, is the checkout: a space
+  keeps the folder it was made in, however far its terminals have gone), the
+  shown space first; with no such space, a new space is made on the main
+  checkout with that tab. **Watch out:** match the tab by its terminal, not by
+  its space: a space made in one repo's folder and since used for another
+  holds the other repo's Captain. Claude Code is the tab's own program, so the person types to it like
   to any agent (the Agents list shows it as Claude Code, and `hc send` lands in
   its input box). The task only says which checkout this is and asks for a short
   report of the queue and the crew ("tell me in a few lines how things stand").

@@ -178,6 +178,10 @@ checks for the layout and beads. These are for the areas detailed in
 
 ## Captain
 
+- With another repo's Captain running in a space that was made in (or has a
+  terminal in) this repo's folder, the button does not go to it: it starts this
+  repo's Captain, in the shown space when that works in the main checkout.
+
 - With Captain off (the default) the queue header has no Captain button and
   no Captain starts. With it on, the button opens a tab named `captain` in the
   repo's main-checkout space (from a worktree's space too) running Claude Code
