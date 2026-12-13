@@ -62,7 +62,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   `bd list --status in_progress`: a bead already in progress (no tab here is on it,
   so another session or machine may be) or closed, or, when it would work in the
   current checkout (option "Engage in" = Current checkout, or a plain folder),
-  other bead tabs already in that checkout, show a banner under the queue header
+  other bead tabs already in that checkout (tabs named a bead's id, closed ones
+  too, or `<id>-plan`; `captain`, `server` and the like don't count), show a
+  banner under the queue header
   (the notes, CANCEL, ENGAGE ANYWAY) and start nothing until ENGAGE ANYWAY. Other
   beads in progress (epics left out) only raise a warning toast naming them. A
   folder change drops the banner; if `bd` can't be read the guard steps aside and

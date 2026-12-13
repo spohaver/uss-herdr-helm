@@ -46,6 +46,21 @@ function captainIn(s, tab, dir) {
   return at.length ? at.includes(dir) : s.folder === dir;
 }
 
+// The other beads' tabs open in the folder: those named a bead's id, or "<id>-plan". Other
+// named tabs ("captain", "server") aren't taken for agents working the tree. Closed beads count
+// (their agent may still be there), and so does one that hasn't claimed its bead yet.
+async function beadTabs(bead, loc) {
+  const { cwd, on } = loc;
+  const names = spaces().filter((s) => s.folder === cwd && (s.machine ?? null) === (on ?? null))
+    .flatMap((s) => s.tabs.filter((x) => x.named && x.name !== bead).map((x) => x.name));
+  if (!names.length) return names;
+  const idOf = (n) => (n.endsWith(PLAN_SUFFIX) ? n.slice(0, -PLAN_SUFFIX.length) : n);
+  // `bd list --id` returns the ids that are beads here and passes over the rest.
+  const found = await runBd(["list", "--all", "--brief", "--limit", "0", "--id", names.map(idOf).join(",")], loc);
+  const beads = new Set((found ?? []).map((x) => x.id));
+  return names.filter((n) => beads.has(idOf(n)));
+}
+
 // The Captain's first message (its rules are in its system prompt): where it is, and what to report.
 function captainTask(main) {
   return `The repo's main checkout is ${main}. Look at the queue and the crew (bd, hc ls, herdr-app ls) and tell me in a few lines how things stand, then wait for what I ask.`;
@@ -368,8 +383,7 @@ export class Queue {
       const [shown, active] = await Promise.all([runBd(["show", b.id], loc), runBd(["list", "--status", "in_progress", "--limit", "0"], loc)]);
       const now = (Array.isArray(shown) ? shown[0] : shown) ?? b;
       const inCheckout = layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on));
-      const mates = inCheckout ? spaces().filter((s) => s.folder === cwd && (s.machine ?? null) === (on ?? null))
-        .flatMap((s) => s.tabs.filter((x) => x.named && x.name !== b.id).map((x) => x.name)) : null;
+      const mates = inCheckout ? await beadTabs(b.id, loc) : null;
       notes = engageNotes({
         bead: { id: b.id, status: now.status, assignee: now.assignee },
         others: (active ?? []).filter((x) => x.issue_type !== "epic").map((x) => ({ id: x.id, title: x.title, assignee: x.assignee })),

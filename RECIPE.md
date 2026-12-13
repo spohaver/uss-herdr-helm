@@ -569,7 +569,8 @@ an add box. Field text and comments are drawn as Markdown (see
 - ▶ Engage on a bead that is in progress with no tab, or closed, shows the banner and
   starts nothing until ENGAGE ANYWAY (CANCEL starts nothing); with other beads in
   progress it starts and toasts their ids; in Current checkout mode with another
-  bead tab in the folder it asks first. The Jira and Issues ▶ are guarded the same.
+  bead's tab (`<id>` or `<id>-plan`) in the folder it asks first, naming only
+  those (not `captain` or `server`). The Jira and Issues ▶ are guarded the same.
 - ▶ Engage on a bead makes `<worktrees>/<repo>/<id>` on branch `<id>`, opens a
   space there with a Claude Code tab named `<id>`, and a second Engage goes to
   that tab. In a plain (non-Git) folder space with a beads database, Jira's ▶
