@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, checking, notify, shared, setShared, openOverlay } from "herdr";
 import { defaultBranch } from "./hostcli.js";
-import { LABEL_FONT, MONO, GLYPH, label, location, parseOrigin, openLink, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, label, location, originRepo, openLink, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
 
 // Issues and PRs/MRs for the focused repo, from the gh and glab CLIs. The repo comes
 // from origin and the login from gh or glab, so there's nothing to set up, and the helm
@@ -178,8 +178,11 @@ export class Hosted {
         ? { error: "No origin remote", hint: "This repo has no remote named origin, so there's no host to ask." }
         : { error: "Not a Git repository", hint: `${cwd} isn't in a Git repository.` };
     }
-    const repo = parseOrigin(git.stdout);
-    if (!repo.kind) return { error: "Unknown host", hint: `origin is on ${repo.host ?? "an unrecognized host"}, which isn't GitHub or GitLab.` };
+    const repo = await originRepo(git.stdout, on);
+    if (!repo.kind) return repo.host
+      ? { error: "Unknown host", hint: `origin is on ${repo.host}, which isn't github.com, gitlab.com or a host gh or glab is signed in to. If it's a GitHub or GitLab you trust, sign in once in a terminal:`,
+        command: ["gh", "glab"].map((c) => `${c} auth login --hostname ${repo.host}`) }
+      : { error: "Unknown host", hint: "origin isn't a URL on a host, so there's nothing to ask." };
     const head = this.kind === "reviews" ? await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd, on, timeout: 5000 }).catch(() => null) : null;
     return { repo, branch: head?.code === 0 ? head.stdout.trim() : null };
   }
@@ -259,7 +262,7 @@ export class Hosted {
     return v_flex().p(16).gap(8)
       .child(label(d.error, t.blocked, 11))
       .when(Boolean(d.hint), (el) => el.child(div().text_size(12).text_color(t.muted).child(d.hint)))
-      .when(Boolean(d.command), (el) => el.child(div().font_family(MONO).text_size(11.5).text_color(t.foreground).child(d.command)))
+      .children([d.command ?? []].flat().map((c) => div().font_family(MONO).text_size(11.5).text_color(t.foreground).child(c)))
       .when(Boolean(d.detail), (el) => el.child(div().font_family(MONO).text_size(11).text_color(t.dim).child(d.detail)));
   }
 

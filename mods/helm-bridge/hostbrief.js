@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { theme, shared, setShared, run, checking, exec, notify } from "herdr";
 import { renderMarkdown, toggleLine } from "./markdown.js";
-import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, parseOrigin, importBead, engageBead, workShown } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, label, bd, queue, openLink, location, originRepo, importBead, engageBead, workShown } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { loadReview, beadCandidates } from "./review.js";
 import { write, current, whoami, repoLabels, mergeOptions, hostChanged } from "./hostcli.js";
@@ -642,7 +642,7 @@ export class HostBrief {
     this.hostKey = key;
     cx.spawn(async (cx) => {
       const r = loc.cwd ? await exec("git", ["remote", "get-url", "origin"], { cwd: loc.cwd, on: loc.on, timeout: 5000 }).catch(() => null) : null;
-      const kind = r?.code === 0 ? parseOrigin(r.stdout).kind ?? null : null;
+      const kind = r?.code === 0 ? (await originRepo(r.stdout, loc.on)).kind : null;
       if (key !== this.hostKey || kind === this.hostKind) return;
       this.hostKind = kind;
       cx.notify();

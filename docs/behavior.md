@@ -343,6 +343,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 
 ## GitHub and GitLab
 
+- **Which host** (`originRepo`, common.js; every panel, the Captain's requests,
+  Needs you and the sweep): `github.com` is GitHub, `gitlab.com` is GitLab, and
+  any other host is what `gh` or `glab` on the space's machine is signed in to
+  (GitHub Enterprise, self-hosted GitLab), else neither. The name is never read,
+  since anyone's host can have "github" in it. Each CLI is asked with `auth
+  status --hostname <host>`, which sends nothing to a host it doesn't know. A
+  signed-in host prints as an unindented line of its own even when the sign-in
+  fails (expired token, host down), and that line decides, not the exit code. A
+  found host is remembered for an hour, a miss for a minute.
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
@@ -469,7 +478,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   window is visible. Clicking an issue or a PR/MR selects it for the brief
   under the list, whose OPEN opens it in this computer's browser (`xdg-open`,
   `open` or `explorer.exe`). Errors say what to do: no folder,
-  not a Git repository, no origin remote, an unknown host, `gh`/`glab` not
+  not a Git repository, no origin remote, an unknown host (with both `auth
+  login --hostname` commands), `gh`/`glab` not
   found (or not on Herdr's PATH), not signed in to the host (with the exact
   `gh|glab auth login --hostname <host>`, found by `auth status --hostname`
   after a failed list), rate limited, else the CLI's first line.

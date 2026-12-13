@@ -1,7 +1,7 @@
 import { exec, setShared } from "herdr";
 
 // gh and glab for the Issues and PRs/MRs briefs: every read and write goes through the
-// CLI's own sign-in, so the helm never holds a token. `repo` is parseOrigin's
+// CLI's own sign-in, so the helm never holds a token. `repo` is originRepo's
 // { kind, host, path }; `where` is { cwd, on } (the CLI runs on the space's machine);
 // `kind` is the list: "reviews" (pull/merge requests) or "issues". A failure throws the
 // CLI's own reason (errorLine), which the brief shows as it is.

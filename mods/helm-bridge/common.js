@@ -56,17 +56,52 @@ export async function bd(args, { cwd, on }, { json = true } = {}) {
   return out ? JSON.parse(out) : null;
 }
 
-// The repo behind an origin URL: { kind: "github" | "gitlab" | null, host, path }.
-// github.com (or GitHub Enterprise hosts with "github" in the name) is GitHub; any host
-// with "gitlab" in it, self-hosted included, is GitLab. Handles https://host/path,
-// ssh://git@host:port/path and git@host:path, with or without ".git".
+// The host and path in an origin URL: { host, path }, both null when it isn't one.
+// Handles https://host/path, ssh://git@host:port/path and git@host:path, with or
+// without ".git".
 export function parseOrigin(url) {
   const u = String(url ?? "").trim();
   const m = u.match(/^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i) ?? u.match(/^(?:[^@]+@)?([^:/]+):(.+)$/);
-  if (!m) return { kind: null, host: null, path: null };
-  const host = m[1].toLowerCase(), path = m[2].replace(/\.git\/?$/, "").replace(/\/+$/, "");
-  const kind = host.includes("github") ? "github" : host.includes("gitlab") ? "gitlab" : null;
-  return { kind, host, path };
+  if (!m) return { host: null, path: null };
+  return { host: m[1].toLowerCase(), path: m[2].replace(/\.git\/?$/, "").replace(/\/+$/, "") };
+}
+
+// Which service a host is: "github", "gitlab" or null. github.com, gitlab.com, and any
+// other host gh or glab is signed in to on that machine (GitHub Enterprise, self-hosted
+// GitLab). A name says nothing: anyone can have "github" in theirs. Asking about a host
+// nobody signed in to sends it nothing. A signed-in host prints as a line of its own
+// whether or not the sign-in works just now (expired token, host down), and that line,
+// not the exit code, is the answer.
+const PUBLIC_HOSTS = { "github.com": "github", "gitlab.com": "gitlab" };
+const asked = new Map();   // "machine host" -> { at, kind: Promise }
+const SIGNED_MS = 3600000, UNSIGNED_MS = 60000;   // a new sign-in shows within a minute
+
+async function signedIn(cli, host, on) {
+  const r = await exec(cli, ["auth", "status", "--hostname", host], { on, timeout: 20000 });
+  return `${r.stdout}\n${r.stderr}`.split("\n").some((line) => line.trimEnd().toLowerCase() === host);
+}
+
+export function hostKind(host, on) {
+  if (!host) return Promise.resolve(null);
+  if (Object.hasOwn(PUBLIC_HOSTS, host)) return Promise.resolve(PUBLIC_HOSTS[host]);
+  const key = `${on ?? ""} ${host}`, hit = asked.get(key);
+  if (hit && Date.now() - hit.at < hit.ms) return hit.kind;
+  const entry = { at: Date.now(), ms: SIGNED_MS };
+  entry.kind = (async () => {
+    for (const [cli, kind] of [["gh", "github"], ["glab", "gitlab"]]) {
+      try { if (await signedIn(cli, host, on)) return kind; } catch { /* no CLI, or no answer */ }
+    }
+    entry.ms = UNSIGNED_MS;
+    return null;
+  })();
+  asked.set(key, entry);
+  return entry.kind;
+}
+
+// The repo behind an origin URL, on the machine it's on: { kind, host, path }.
+export async function originRepo(url, on) {
+  const { host, path } = parseOrigin(url);
+  return { kind: await hostKind(host, on), host, path };
 }
 
 // Opens a web or mail link in this computer's browser (never on a remote machine).

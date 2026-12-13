@@ -184,6 +184,10 @@ checks for the layout and beads. These are for the areas detailed in
 - Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
   setup dialog; a repo whose origin is on a host nobody signed in to says so
   with the `auth login --hostname` command; the filter chips change the list.
+- An origin on a look-alike host (`gitlab.anyone.example`,
+  `notgithub.example`) that nobody signed in to shows Unknown host in Issues
+  and PRs/MRs, and neither CLI connects to it; a self-hosted GitLab `glab` is
+  signed in to still lists, whatever its name.
 
 ## Captain
 

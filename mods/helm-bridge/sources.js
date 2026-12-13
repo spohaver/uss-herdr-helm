@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, run, layout, layoutOptions, exec, checking } from "herdr";
-import { LABEL_FONT, MONO, location, queueHere, find, parseOrigin } from "./common.js";
+import { LABEL_FONT, MONO, location, queueHere, find, originRepo } from "./common.js";
 
 // The right column's work stack ("helm-work"). Issues and Reviews show the focused
 // repo's host (helm-bridge's own gh/glab views); the strip names and marks them for it.
@@ -19,19 +19,22 @@ const HOST_GLYPH = { github: "\u{f09b}", gitlab: "\u{f296}" };
 export class Sources {
   constructor(view) {
     this.view = view;
-    this.hosts = new Map(); // cwd key -> "github" | "gitlab" | null
+    this.hosts = new Map(); // cwd key -> { kind: "github" | "gitlab" | null, at }
     this.key = null;
   }
   init() {}
 
   detect(loc, key, cx) {
-    if (checking() || this.hosts.has(key) || !loc.cwd) return;
-    this.hosts.set(key, null);
+    // No answer is asked again after a minute: the person may have signed in since.
+    const hit = this.hosts.get(key);
+    if (checking() || !loc.cwd || (hit && (hit.kind || Date.now() - hit.at < 60000))) return;
+    this.hosts.set(key, { kind: null, at: Date.now() });
     cx.spawn(async (cx) => {
       try {
         const r = await exec("git", ["remote", "get-url", "origin"], { cwd: loc.cwd, on: loc.on, timeout: 5000 });
-        this.hosts.set(key, r.code === 0 ? parseOrigin(r.stdout).kind : null);
-      } catch { this.hosts.set(key, null); }
+        const kind = r.code === 0 ? (await originRepo(r.stdout, loc.on)).kind : null;
+        this.hosts.set(key, { kind, at: Date.now() });
+      } catch { /* no git here: the fallback shows */ }
       cx.notify();
     });
   }
@@ -43,7 +46,7 @@ export class Sources {
     // Which tracker this repo uses; unknown hosts fall back to the one that's on.
     const loc = location(), key = JSON.stringify(loc);
     this.detect(loc, key, cx);
-    let host = this.hosts.get(key) ?? null;
+    let host = this.hosts.get(key)?.kind ?? null;
     if (host === "github" && !useGithub) host = null;
     if (host === "gitlab" && !useGitlab) host = null;
     host ??= useGithub ? "github" : useGitlab ? "gitlab" : null;

@@ -60,7 +60,7 @@ block and picks the view with `props.view`.
 | `hostcli.js` | Runs `gh` and `glab` for the briefs, the new PR/MR and issue dialog and the Captain: every change, who you are, the repo's labels, merge methods and default branch |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
 | `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would (and tells a plain, non-Git folder, where Engage works in place) |
-| `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing, opening links (web and mail only) |
+| `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing and which host it is (github.com, gitlab.com, or one `gh`/`glab` is signed in to), opening links (web and mail only) |
 | `fonts/` | Chakra Petch and ShureTechMono Nerd Font, with their licenses |
 
 ## What it needs
@@ -73,7 +73,8 @@ block and picks the view with `props.view`.
   `herdr-app` and `sh` (its engage, Jira, host and close-out requests).
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
-  explain what to sign in to.
+  explain what to sign in to. A host other than github.com and gitlab.com
+  counts only once one of them is signed in to it.
 - Jira Cloud: a site, and either Atlassian's `twg` program signed in
   (`twg login`, no variables) or your Jira email and Jira key in environment
   variables Herdr can see (export them in `~/.profile`, then log out and back

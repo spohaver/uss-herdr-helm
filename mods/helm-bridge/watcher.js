@@ -1,5 +1,5 @@
 import { exec, shared, setShared, window, checking } from "herdr";
-import { bd, location, parseOrigin, queue } from "./common.js";
+import { bd, location, originRepo, queue } from "./common.js";
 import { beadPrefix, githubAlerts, gitlabAlerts, closedAlerts, pending } from "./alerts.js";
 
 // Watches the focused repo for what the top bar's Needs you counts beside agents and
@@ -74,7 +74,7 @@ export class Watcher {
 
   async fetchRemote(loc, prefix) {
     const origin = await exec("git", ["remote", "get-url", "origin"], { cwd: loc.cwd, on: loc.on, timeout: 5000 }).catch(() => null);
-    const repo = origin?.code === 0 ? parseOrigin(origin.stdout) : null;
+    const repo = origin?.code === 0 ? await originRepo(origin.stdout, loc.on) : null;
     try {
       if (repo?.kind === "github") {
         const ref = `${repo.host}/${repo.path}`, list = (state, fields) =>

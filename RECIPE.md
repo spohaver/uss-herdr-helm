@@ -329,8 +329,9 @@ an add box. Field text and comments are drawn as Markdown (see
   PR/MR and issue, merging (pinned to the head SHA the brief showed) and ▶ on an
   issue: [GitHub and GitLab](docs/behavior.md#github-and-gitlab).
 - **GitHub or GitLab**: the strip reads the focused folder's
-  `git remote get-url origin` (once per folder). A host containing "github"
-  is GitHub, "gitlab" (self-hosted too) is GitLab; the strip puts that host's
+  `git remote get-url origin` (once per folder; a host it can't place is asked
+  again after a minute). github.com is GitHub, gitlab.com is GitLab, and any
+  other host is whichever of `gh` or `glab` is signed in to it; the strip puts that host's
   icon on ISSUES and the review tab and labels it PRS or MRS (the panels work
   out the host themselves). Other hosts or no remote show GitHub, or GitLab if
   GitHub's option is off; with both off, Issues and Reviews are hidden. When
@@ -456,6 +457,10 @@ an add box. Field text and comments are drawn as Markdown (see
 
 ## Watch out
 
+- Don't pick the host's CLI by name: `gitlab.anyone.example` is not GitLab, and
+  `gh` or `glab` pointed at it can send it an environment token. Accept
+  github.com, gitlab.com and hosts `auth status --hostname` knows
+  ([Which host](docs/behavior.md#github-and-gitlab)).
 - A block that's the hidden child of a stack keeps its timers but isn't drawn:
   anything the top bar or another view needs from it (the queue's counts) must
   be followed from a timer, not only from `render`. A copy also starts the

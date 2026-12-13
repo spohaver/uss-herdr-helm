@@ -1,5 +1,5 @@
 import { exec, readTextFile, writeTextFile, layoutOptions } from "herdr";
-import { parseOrigin, requestRefresh } from "./common.js";
+import { originRepo, requestRefresh } from "./common.js";
 import * as jira from "./jira.js";
 import { noScope, jiraBead } from "./jiraview.js";
 import { command, normalize } from "./hosted.js";
@@ -32,7 +32,7 @@ const on = (fn) => async (r, loc) => fn((await connection(loc)).connection, r, l
 
 async function repoOf({ cwd, on }) {
   const git = await exec("git", ["remote", "get-url", "origin"], { cwd, on, timeout: 5000 }).catch(() => null);
-  const repo = git?.code === 0 ? parseOrigin(git.stdout) : null;
+  const repo = git?.code === 0 ? await originRepo(git.stdout, on) : null;
   if (!repo?.kind) throw new Error(`No GitHub or GitLab origin remote in ${cwd}.`);
   return repo;
 }

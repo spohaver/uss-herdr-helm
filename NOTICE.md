@@ -71,7 +71,10 @@ parking of fleet-sweep from Coordinator by Pete Petrash:
   https://github.com/petekp/coordinator/tree/1ac4935eafc41c2933f14c30dce87575297d2b4f/skills/fleet-sweep
   (`scripts/sweep.py`, `scripts/prs.py`, `scripts/parking.py`)
 
-What changed in the port is listed at the top of `sweep.js`.
+What changed in the port is listed at the top of `sweep.js`. Since then the
+helm also decides which host origin is on with its own `originRepo` (`common.js`:
+github.com, gitlab.com, or a host `gh` or `glab` is signed in to) instead of by
+the host's name.
 
 ```
 MIT License

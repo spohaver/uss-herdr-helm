@@ -10,9 +10,11 @@
 // records; a folder of ignored files that holds build output is parked whole
 // instead of split; there is no fast-forwarding, branch pruning or ended-record
 // bookkeeping; git is told to list untracked files whatever
-// status.showUntrackedFiles says, when checking and when removing.
+// status.showUntrackedFiles says, when checking and when removing; which host
+// origin is on is decided as everywhere else in the helm (common.js), not by name.
 
 import { exec, panes } from "herdr";
+import { originRepo } from "./common.js";
 
 export const VERDICTS = ["SAFE", "CLOSE", "ASK", "KEEP"];
 
@@ -47,20 +49,14 @@ function runner(on) {
   const ok = async (cmd, args) => {
     try { return (await exec(cmd, args, { on, timeout: 30000 })).code === 0; } catch { return false; }
   };
-  return { run, ok, git: (dir, ...args) => run("git", ["-C", dir, ...args]) };
-}
-
-// GitHub or GitLab, from the origin remote.
-function hostOf(url) {
-  const host = (url.match(/^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)/i) ?? url.match(/^(?:[^@]+@)?([^:/]+):/))?.[1]?.toLowerCase() ?? "";
-  return host.includes("github") ? "github" : host.includes("gitlab") ? "gitlab" : null;
+  return { on, run, ok, git: (dir, ...args) => run("git", ["-C", dir, ...args]) };
 }
 
 // prs.py pull_requests: by branch, as [{ state: OPEN|MERGED|CLOSED, head, label }].
 // null when the lookup failed, so a failure isn't mistaken for "no requests".
 async function requests(r, repo) {
   const url = (await r.git(repo, "remote", "get-url", "origin"))?.trim();
-  const host = url ? hostOf(url) : null;
+  const host = url ? (await originRepo(url, r.on)).kind : null;
   let list;
   if (host === "github") {
     const out = await r.run("gh", ["pr", "list", "--author", "@me", "--state", "all", "--limit", "500",

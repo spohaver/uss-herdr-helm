@@ -28,8 +28,8 @@ helm: dark glass instrument panels with ice-cyan readouts inside a pearl
   - **Jira:** the repo's own project, else a default for every other space (your
     open issues until you pick one), over the issue's brief.
   - **Issues** and **PRs** or **MRs:** a list over a brief. They follow the
-    repo's origin: GitHub in a GitHub repo, GitLab (self-hosted too) in a
-    GitLab repo.
+    repo's origin: GitHub in a GitHub repo, GitLab (self-hosted too, once
+    `glab` is signed in to it) in a GitLab repo.
   - **Sessions** (previous agent sessions to resume) and **Changes**.
 
 ## Jira, Issues and PRs/MRs
