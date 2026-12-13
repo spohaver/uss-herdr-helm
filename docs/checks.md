@@ -204,6 +204,11 @@ checks for the layout and beads. These are for the areas detailed in
   stopped at a permission prompt is named, with what it asks, at the next
   wake-up, and it is still at that prompt afterwards. One working on a silent
   command is reported `STALLED` once (try `--stall 1`).
+- With the watch running, launching a throwaway crew member wakes nobody while
+  it works, and neither does another turn from one already reported ready to
+  clean, its close-out, or having no crew left (the watch keeps running). Two
+  that finish within a minute arrive in one report. On a wake the Captain reads
+  the output and restarts the watch in one step.
 - `herdr-app do helm-bridge.engage:<throwaway bead>::<repo checkout>` makes the
   worktree `<worktrees.directory>/<repo>/<bead>` on branch `<bead>`, a space
   named for it with one tab named for the bead running `claude` with the ▶ task

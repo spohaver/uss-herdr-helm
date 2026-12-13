@@ -137,7 +137,8 @@ launches crew in waves of about three through the same engage the
 ▶ button uses (same worktree, branch, space, tab and task, without moving your
 window), and takes the merge policy from the repo itself. Edit
 `mods/helm-bridge/captain.md` to change how it behaves. While it has crew it
-runs a small read-only watch in the background and is woken only by news: a
+keeps a small read-only watch running in the background and is woken only by
+news, held for a minute so changes close together arrive at once: a
 crew member waiting on your answer (it tells you what is asked and presses
 nothing), stopped, finished or stalled. The top bar shows whether the Captain
 is working, needs you or is idle. It talks to you with a light Star Trek

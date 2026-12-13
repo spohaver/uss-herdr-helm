@@ -568,27 +568,39 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 - **Captain's watch** (`mods/helm-bridge/captain-watch.py`, Python 3, no
   dependencies; read-only: `hc ls`, `get`, `read`, `wait`, `events`, `bd show`
   and `git`, never a key or message): the Captain runs it in the background from
-  the main checkout, so it can still be talked to, is woken when it exits,
-  reports, and starts it again. **Crew** are this computer's live agent
-  terminals in any checkout of the repo whose tab name or worktree folder is a
-  bead id (the Captain's own left out), plus worktrees named for a bead with no
-  terminal. It blocks in `hc wait` on each working one (at most 60 s, so screens
-  get looked at and new crew found); with none working `hc wait` has nothing to
-  wait for, so it blocks on the next relevant line of `hc events`. It exits only
-  on news: a new crew member; one blocked, errored, idle or ended (or stopped
-  again since the last look, by `status_ms`); a bead closed; one ready to clean;
-  a crew session closed; main ahead of its upstream; 45 minutes of work
-  (`--long`); or **stalled**: working, and for 10 minutes (`--stall`) nothing on
-  its screen changed but the spinner and elapsed times. Blocked, errored and
-  stalled ones come with their last 20 screen lines, minus the input box (a
-  suggested prompt is not an answer) and marked as data. What was already
-  reported is kept in `~/.cache/herdr-helm/watch-<repo>-<Captain's terminal>.json`
-  (a new Captain starts from scratch), one watch per Captain (a lock). With no
-  crew session aboard it says so and the Captain leaves it off. `--now` prints
-  where everyone stands. On a remote machine the script isn't there: the Captain
-  uses `hc ls` and `hc wait` itself. **Watch out:** `hc wait` also returns when a
+  the main checkout, so it can still be talked to, is woken when it exits, reads
+  its output and starts it again in one step, then reports. **Crew** are this
+  computer's live agent terminals in any checkout of the repo whose tab name or
+  worktree folder is a bead id (the Captain's own left out), plus worktrees named
+  for a bead with no terminal. It blocks in `hc wait` on each working one (at
+  most 60 s, so screens get looked at and new crew found); with none working `hc
+  wait` has nothing to wait for, so it blocks on the next relevant line of `hc
+  events`. With no crew aboard it keeps waiting. It exits only on news, meaning
+  a difference from what the Captain was last told: a crew member blocked,
+  errored, idle or ended (or stopped again since, by `status_ms`); a bead closed;
+  one ready to clean; a new one that isn't just working; a crew session closed;
+  an open bead's session and worktree gone; main ahead of its upstream; 45
+  minutes of work (`--long`); or **stalled**: working, and for 10 minutes
+  (`--stall`) nothing on its screen changed but the spinner and elapsed times.
+  **Not news:** a crew member that has just set to work; another turn, or the
+  session closing, of one reported ready to clean with no commit since; a closed
+  bead's clean session and worktree removed (a close-out). News is **held for 60
+  s** (`--settle`, in seconds) and then judged again, so what comes close
+  together is one wake, and what reverts meanwhile (a turn that resumes, a
+  merge that is pushed, a booting agent that starts working) is none. Blocked,
+  errored and stalled ones come with their last 20 screen lines, and a stopped
+  one with an open bead with its last 12, minus the input box (a suggested
+  prompt is not an answer) and marked as data; the rest of the crew are one
+  line. What was already reported is kept in
+  `~/.cache/herdr-helm/watch-<repo>-<Captain's terminal>.json` (a new Captain
+  starts from scratch), one watch per Captain (a lock). `--now` prints where
+  everyone stands. On a remote machine the script isn't there: the Captain uses
+  `hc ls` and `hc wait` itself. **Watch out:** `hc wait` also returns when a
   message is waiting for its caller, so the script runs it without
-  `HC_TERMINAL_ID`.
+  `HC_TERMINAL_ID`. **Watch out:** Claude Code's background-task notification
+  carries only the output file's path, so reading it takes a call. Its Monitor
+  tool would carry the text, but expires every 30 minutes at most, waking the
+  Captain to re-arm it when nothing has happened.
 - **Captain's state** (top bar, option `captain` on): a `CAPTAIN` readout after
   NEEDS YOU while an agent runs in a tab named `captain`. It reads the Captain
   of the shown folder's repo (its terminal is in that repo's main checkout, as

@@ -41,7 +41,7 @@ block and picks the view with `props.view`.
 | `liaison.js`, `ask.sh` | The Captain's Jira and Issues, PRs/MRs requests: `ask.sh` sends one and prints the reply, `liaison.js` runs it through `jira.js` and `hostcli.js`; changes need `confirmed` |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task; also run for the Captain's requests), the Captain button and epics |
 | `closeout.js` | The Captain's close-out, sent through `ask.sh`: a check that changes nothing, then close the crew's space and remove its worktree and branch on a SAFE sweep verdict |
-| `captain-watch.py` | The Captain's read-only watch: waits with `hc wait`, exits with news of the crew (blocked, stopped, stalled, ready to clean) |
+| `captain-watch.py` | The Captain's read-only watch: waits with `hc wait`, exits only with news of the crew (blocked, stopped, stalled, ready to clean), held for a minute so close changes arrive together |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |
 | `filter.js` | The queue filter's logic (search, epics, label groups, type, priority) |
 | `brief.js` | The bead brief |
