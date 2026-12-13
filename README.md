@@ -230,7 +230,8 @@ start` runs a private Herdr on it, on a virtual display (Linux; screenshots
 need Xvfb), with its own herdr-core session: `scripts/preview.sh shot x.png`,
 then `scripts/preview.sh stop`. `herdr-app` in one of the preview's terminals
 drives the preview, not your window, and those terminals don't get your
-display. `RECIPE.md` describes the whole build.
+display. `RECIPE.md` describes the whole build, with the detail in
+`docs/behavior.md` and `docs/checks.md`.
 
 **`preview.sh` is a developer tool, not a security sandbox.** It runs a
 branch's code as you, so don't run it on code you don't trust. Its terminals

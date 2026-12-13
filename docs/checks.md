@@ -1,0 +1,229 @@
+# USS Herdr · Helm: acceptance checks by area
+
+Part of the spec, beside [RECIPE.md](../RECIPE.md), whose **Done when** has the
+checks for the layout and beads. These are for the areas detailed in
+[behavior.md](behavior.md), with notes on what was tried.
+
+## Jira
+
+- Jira setup, filled from a classic-token connection, takes the site, the
+  defaulted variables and a project pick with no other field touched; a
+  variable Herdr can't see is named beside its field and in the check; a
+  scoped token works without typing a cloud ID.
+- Jira setup's project list holds every project on a site with more than 100
+  (its count line says how many), and Find reaches one that was past the first
+  page; "No project matches." appears only when none does.
+- Jira shows a bound repo's project ("· this repo") and, in an unbound
+  folder, the default ("My work · default" until one is chosen), with no setup
+  dialog; Every space with a project shows that project in unbound folders
+  while bound repos keep theirs; ▶ on an issue makes
+  one bead with external ref `jira-<KEY>` and engages it, and a second ▶ reuses
+  that bead.
+- The Jira panel's WHO, WHERE and STATUS chips narrow the list and their counts
+  agree with what's listed; WHO offers only people on the list; a finished issue
+  in no current sprint shows only under DONE. Bound to a query limited by
+  assignee it says unassigned issues aren't loaded, and LOAD UNASSIGNED adds them.
+- With `twg login` done, Jira setup's TWG choice asks for no variables and the
+  panel lists the same issues as an API-token connection.
+- Clicking a Jira row (HERDRHELM, the real site, API-token connection) shows
+  its brief below the list, not the browser: key, summary, status, type,
+  priority, assignee, reporter, sprint or Backlog, labels, the description as
+  readable text and the comments newest last; START is in the actions row and
+  OPEN is in the header. An issue with a sprint shows its name, one in none
+  says Backlog. A key Jira doesn't have says "Jira couldn't find that." in
+  the brief. The brief is drawn the same for a twg connection (twg returns the
+  same fields), reads again only while the Jira panel is shown, and after an
+  action. A new action is one entry in `jiraactions.js` and no change to
+  `jirabrief.js`.
+- In the Jira brief, a description and a comment with headings, bullet and
+  numbered lists, links, inline code, a code block, bold and italic show
+  formatted, not as raw markup, with an API-token connection and a twg one;
+  characters typed in Jira (`*stars*`, `# not a heading`) show as typed
+  (tried on throwaway HERDRHELM-17).
+- On an unassigned HERDRHELM issue the brief offers ASSIGN TO ME; clicking it
+  shows the person as ASSIGNEE and the button becomes UNASSIGN, and the list
+  row's assignee changes with it, with no reload. Clicking UNASSIGN shows
+  Unassigned again. Someone else's issue offers ASSIGN TO ME too. An issue
+  deleted meanwhile says "Jira couldn't find that issue, or this account can't
+  see it." and the assignee shown is unchanged. The same with a twg connection.
+- STATUS in the Jira brief lists only the moves Jira offers for that issue (compare
+  with Jira's own transition menu). Moving to a done status with a comment (HERDRHELM,
+  a throwaway ticket) sets the status, shows the comment last in the brief, and the
+  list row turns done (no ▶); moving back to To Do restores it, for an API-token and
+  a twg connection alike. A move whose screen has a required resolution shows the
+  site's own values, none picked, and MOVE stays plain until one is. A move that needs
+  a field the helm can't fill in is refused with the field's name.
+- SPRINT in the Jira brief lists the active and planned sprints of the issue's
+  scrum board (compare with the board's own Backlog view), ACTIVE or PLANNED, and
+  BACKLOG, with the issue's current place highlighted. On a throwaway HERDRHELM
+  ticket, active -> planned -> backlog sets the SPRINT fact, the row's tag (sprint
+  name or BACKLOG), the list's Sprint and Backlog chip counts and the top bar's
+  lane counts after its next refresh; clicking the highlighted place changes
+  nothing and shows no error. A project with no board, or a site with no sprints,
+  shows one line where the chips would be. The same with a twg connection.
+- Story points in the Jira brief (POINTS in the actions row; `storyPointsField`,
+  `parsePoints`, `setStoryPoints` in jira.js). The field is custom and its id differs
+  per site, so it is found by name ("Story point estimate", Jira Software's, first, or
+  "Story Points") and remembered per connection: REST reads `/field` (a site may have
+  both; the one on the issue's edit screen wins, via editmeta), twg reads the issue's
+  own editable fields (it has no field list) and remembers the id per site. A site
+  with no such field hides POINTS and the POINTS fact (never an error); twg can't tell
+  "no field on this site" from "not on this issue's screen" until it has seen the field
+  once, so it hides the control for such issues until then. POINTS opens a box holding
+  the current value: SET sends it, CLEAR removes the points, and anything that isn't a
+  number (0 or more, decimals such as 0.5 or 3,5; not `abc`, `-2`, `1e3`) is refused in
+  the panel before Jira is asked. After saving the brief reads again, so the POINTS fact
+  and the `PTS` chip show the new value. A field Jira won't take on that screen shows
+  Jira's own words under the row (REST: "Field 'customfield_10034' cannot be set. It is
+  not on the appropriate screen, or unknown."; twg: "Story points cannot be set on KEY:
+  no story points field … is on the edit screen"). Note: Jira accepts Jira Software's
+  "Story point estimate" through the API even where editmeta doesn't list it.
+- DELETE in the Jira brief opens "Are you sure you want to delete KEY?" naming the key
+  and summary (and the subtask count when there is one). CANCEL, Esc and closing the
+  dialog send nothing and leave the issue and the pick as they were; the issue is gone
+  from Jira only after DELETE. A refusal shows "Not deleted" with Jira's reason in the
+  dialog, which stays open, and the list still has the issue. On success the brief shows
+  "Nothing selected", the row leaves the list and the chip counts drop. **Tried** (jira.js
+  `deleteIssue` with `fetch` and the twg binary stubbed, nothing sent to Jira): 403, 404 and
+  400 (has subtasks) refusals map to plain messages and send `deleteSubtasks=true` /
+  `--delete-subtasks=true` only when asked, for a REST and a twg connection; a malformed
+  key is refused before any call; a success bumps `helm.jira.changed`, a refusal doesn't.
+  **Tried live**: a scratch HERDRHELM ticket created for the test, one per connection
+  kind (HERDRHELM-14 REST, HERDRHELM-15 twg): the account's delete is refused with
+  "You do not have permission to delete issues in this project." on both, so a real delete
+  succeeding is **not tried** (those tickets stay for someone with permission to delete). The
+  dialog drawn on screen needs a person to look: DELETE in the brief, then CANCEL / Esc.
+- In the Jira brief, ADD is dim and does nothing while the comment box is
+  empty (or only spaces); typing lights it. ADD posts the text as one comment,
+  the box empties and the comment is last in COMMENTS without the panel
+  closing or the pick changing; a comment with quotes, backticks, a blank
+  line, `${x}` and non-ASCII text (café, 日本語, 🚀) reads back identical on
+  an API-token connection and a twg connection (tried on throwaway HERDRHELM-8
+  and -9, comments deleted after). With the token's write scope missing, or
+  Jira unreachable, the text stays in the box and "Comment not posted: …" shows
+  under it. Picking another issue empties the box.
+- In the Jira brief a throwaway issue shows its watchers by name and the count;
+  UNWATCH removes the person (count goes down by one, button becomes WATCH) and
+  WATCH restores it, an API-token connection and a twg connection alike. In
+  WATCHERS, typing part of a name and FIND lists every match (the person picks;
+  a name matching nobody says so), ADD puts that account on the list and the
+  count and names follow, REMOVE takes it off; REMOVE on someone no longer
+  watching, or ADD on someone already watching, changes nothing and shows no
+  error. In a project where the account lacks Manage watchers (HERDRHELM here),
+  ADD / REMOVE of someone else shows the plain permission reason and the list
+  stays as Jira has it; WATCH / UNWATCH of yourself still works. **Tried**
+  (jira.js called against the site, both connection kinds): self watch/unwatch
+  and their no-ops on HERDRHELM-8; the account-id path (add, no-op add, remove,
+  no-op remove) on a throwaway SEANOSITE issue (deleted after) using an Atlassian
+  app account, since the site has no second person; the refusal on HERDRHELM-8.
+  **Not tried**: adding or removing another *human*, and the panel drawn on
+  screen (a person looks: see the bead's notes). twg's `--watcher-id` is
+  documented as a user ARI but takes the bare account id.
+- Jira's + opens the new-ticket dialog on the panel's project (Task chosen), with
+  that project's types, an assignee row, and a sprint row where the project has a
+  scrum board. Create is off while the summary is empty. A project that requires a
+  field shows it, by name with "required", and Create stays off until it's filled;
+  a refused create keeps the form with Jira's words. A created ticket shows its key
+  and link, then lists in the panel when its filters include it. Same for REST and
+  twg connections.
+- In a repo bound to a project on a kanban board, the top bar shows `<PROJECT>
+  BOARD` and the board's columns with the person's issues counted in each,
+  matching the Jira panel's My work; a scrum board with an active sprint shows
+  SPRINT, its name and the sprint's issues per column; an unbound folder shows
+  MY WORK and its issues by status; a folder bound to a JQL query (for example
+  `project = ABC and assignee = "me@some.company"`) shows QUERY, the query and
+  its issues by status, not just "A query"; with no connection, nothing. The overview lists every space with
+  its bead counts (the shown space's match the top bar) and lanes, and a row
+  click selects that space.
+
+## GitHub and GitLab
+
+- ▶ on a GitHub issue and on a self-hosted GitLab issue each makes one bead
+  (`gh-<n>`, the GitLab issue's URL) whose description ends with the `issue
+  view` command and "Closes #n", and engages it in its own worktree; a second
+  ▶ goes to that tab; in a folder with no beads database it says to run `bd
+  init` and makes nothing.
+- In this repo (GitHub) and familiar (self-hosted GitLab), clicking a PR/MR
+  shows its brief with the state, checks, reviews and comment count the
+  website shows; a bead's branch or a `(<id>)` in the title links to the bead;
+  in a bead worktree the brief opens on that branch's PR/MR by itself; a repo
+  with nothing picked says "Nothing selected" under MR BRIEF or PR BRIEF.
+- On a throwaway PR here and a throwaway MR in familiar, comment, title and
+  description edits, ready/draft, adding and removing labels and reviewers,
+  approve (and GitLab's revoke), close and reopen each change it as `gh pr
+  view` / `glab mr view` then show; an edit someone else made meanwhile is
+  caught; a refused change (your own PR's approval, an unknown user) shows
+  the CLI's line.
+- MERGE on a throwaway PR and MR (into a throwaway base branch) merges it
+  with the chosen method after the box, and the branch goes only when ticked;
+  a draft or a conflicted one says "Can't merge." with the reason and never
+  merges.
+- In a bead's branch here and in familiar, the PRs/MRs list offers NEW PR /
+  NEW MR; the dialog has the bead's title (with its id) and description,
+  pushes the branch (or its unpushed commits) first, and the new PR/MR is
+  selected in the brief.
+- Clicking an issue in this repo and in familiar shows its brief with the
+  state, labels, assignees, milestone and comment count the website shows,
+  and the PRs/MRs linked to it; clicking one of those shows it in the PR/MR
+  brief.
+- On a throwaway issue here and in familiar, a comment, title and description
+  edits, adding and removing labels, assigning (+ ME) and unassigning, close
+  (GitHub: completed or not planned) and reopen each change it as `gh issue
+  view` / `glab api` then show; an unknown assignee shows the CLI's line.
+- Issues' + opens New issue; on GitHub and familiar it opens the issue with
+  its labels and selects it in the issue brief.
+- Issues and PRs/MRs list a GitHub repo and a self-hosted GitLab repo with no
+  setup dialog; a repo whose origin is on a host nobody signed in to says so
+  with the `auth login --hostname` command; the filter chips change the list.
+
+## Captain
+
+- With Captain off (the default) the queue header has no Captain button and
+  no Captain starts. With it on, the button opens a tab named `captain` in the
+  repo's main-checkout space (from a worktree's space too) running Claude Code
+  with `captain.md` as its system prompt, opening on the short ask and a short
+  report, and you can type a question to it and get an answer. A second click
+  goes to that tab instead of opening another. `herdr-app ls` shows the tab's
+  terminal as `claude-code`.
+- With Captain's voice at light or full, a throwaway crew member stopped at a
+  permission prompt is reported as a red alert naming what it asks, and it is
+  still at that prompt afterwards; at off the same report has the same facts and
+  none of the flavour. At every level the text the crew member was sent is plain.
+  The tab's system prompt has no `## Voice` section at off.
+- With a Captain running, the top bar's `CAPTAIN` reads `working` while it
+  works, `needs you` when it finishes unseen, and a click goes to its tab.
+- Asked to watch, the Captain runs the watch in the background; a crew member
+  stopped at a permission prompt is named, with what it asks, at the next
+  wake-up, and it is still at that prompt afterwards. One working on a silent
+  command is reported `STALLED` once (try `--stall 1`).
+- `herdr-app do helm-bridge.engage:<throwaway bead>::<repo checkout>` makes the
+  worktree `<worktrees.directory>/<repo>/<bead>` on branch `<bead>`, a space
+  named for it with one tab named for the bead running `claude` with the ▶ task
+  text, and does not move the owner's focus; a second request makes no second tab;
+  `git branch -d` and `git worktree remove` take it away again. Closed beads and
+  epics are refused with a notice.
+- With the Captain on, `sh <mod folder>/ask.sh` answers `jira.list` with the Jira
+  panel's issues and `host.list` with the repo's Issues or PRs/MRs (with
+  `detail`, their review state and failing checks). A change without
+  `"confirmed": true` is refused; with it, a comment on a throwaway ticket shows
+  in the Jira brief and one on a throwaway PR/MR in its brief. With the Captain
+  off every request is refused. Asked "what needs me", the Captain answers from
+  all five sources in order.
+- Close-out, on a throwaway bead with a crew space like Engage's: `closeout.check`
+  says `stop` while the bead is open, the branch has no commits, a file is
+  uncommitted, the crew member is working or another terminal is open in the
+  worktree, and changes nothing; `merge` once it is committed and closed; `close`
+  after `git merge --ff-only`. `closeout` without `"confirmed": true` is refused;
+  with it the crew's space closes, the owner's space stays shown, and the
+  worktree and branch are gone. With a process left running in the worktree the
+  space closes, the worktree stays and the reply names the process.
+
+## Developing the helm
+
+- In a linked worktree, `scripts/install.sh` writes only that worktree's app
+  home, and `scripts/preview.sh start`, `shot` and `stop` work without changing
+  the person's window. `herdr-app ls` run in one of the preview's terminals
+  lists the preview's spaces, not yours, and `$DISPLAY` there is the virtual
+  display (empty without Xvfb). An X client without the preview's cookie is
+  refused. `stop` leaves alone a `herdr-app` the preview didn't start, even when
+  a pid file names it.

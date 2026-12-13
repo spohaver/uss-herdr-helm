@@ -103,5 +103,6 @@ block and picks the view with `props.view`.
   written: read again), `helm.engage` and `helm.captain` (engage requests),
   `helm.closedHere` and `helm.watch.since` (NEEDS YOU's last look, per repo).
 
-`RECIPE.md` at the repo root is the full spec: every panel's look, how each
-behaves, the traps already hit and the acceptance checks.
+`RECIPE.md` at the repo root is the spec: every panel's look, a summary of how
+each behaves, the traps already hit and the acceptance checks. The behavior in
+full is in `docs/behavior.md`, the checks by area in `docs/checks.md`.

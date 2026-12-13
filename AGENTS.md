@@ -2,15 +2,18 @@
 
 A [Herdr](https://herdr.dev) layout, theme and set of mods that run coding
 agents against a [beads](https://github.com/gastownhall/beads) work queue.
-`README.md` is the user-facing tour; `RECIPE.md` is the full spec: what each
-panel shows, how it behaves, what it's built from, the traps already hit
-(**Watch out**) and the acceptance checks (**Done when**). Read the parts of
-`RECIPE.md` you're about to touch before changing anything.
+`README.md` is the user-facing tour. The full spec is `RECIPE.md` (what each
+panel shows, a summary of how it behaves, what it's built from, the traps
+already hit (**Watch out**) and the acceptance checks (**Done when**)) with its
+longer parts in `docs/behavior.md` and `docs/checks.md`. Read the parts of all
+three you're about to touch before changing anything.
 
 ## Map
 
 | Path | What it is |
 |---|---|
+| `RECIPE.md` | The spec the herdr.dev gallery reads: kept small (see Rules) |
+| `docs/behavior.md`, `docs/checks.md` | The spec's detail: behavior and its traps, and acceptance checks by area |
 | `layouts/uss-herdr-helm.json` | The layout: panels, options (settings), theme and fonts |
 | `layouts/uss-herdr-helm.svg` | The layout picker's preview art |
 | `themes/uss-herdr-helm.json` | Terminal and chrome colors |
@@ -37,8 +40,8 @@ scripts/sync-from-herdr.sh                       # app home → repo, then git d
 ```
 
 There's no build step and no test suite: `herdr-app check` on each changed mod,
-`herdr-app status` showing no errors, and the **Done when** list in `RECIPE.md`
-are the checks. Don't call a visual change done without a `herdr-app shot` you
+`herdr-app status` showing no errors, the **Done when** list in `RECIPE.md` and
+`docs/checks.md` for the area you changed are the checks. Don't call a visual change done without a `herdr-app shot` you
 have actually looked at. `herdr-app --skill` explains driving the window.
 
 In a linked worktree (every bead branch), `install.sh` and
@@ -56,10 +59,17 @@ run `scripts/install.sh` from the main checkout so their window gets main.
   every change in `NOTICE.md`.
 - **`"place": "none"`** in every bundled mod's `mod.json`. Anything else makes
   Herdr insert the mod into the shown layout's file.
-- **Keep the docs in step.** A change in behavior updates `RECIPE.md` (and
-  the mod's own `README.md` when it changes what the mod does or needs); a new
-  or changed setting updates the Settings table in `README.md`; a new file or
+- **Keep the docs in step.** A change in behavior updates `docs/behavior.md`,
+  and `RECIPE.md` only when it changes what a panel looks like, a behavior the
+  recipe itself states or summarizes, what it's built from or a trap anyone
+  rebuilding would hit (and the mod's own `README.md` when it changes what the
+  mod does or needs). New acceptance checks go in `docs/checks.md`; the
+  recipe's **Done when** holds only the layout, bead and sweep ones. A new or
+  changed setting updates the Settings table in `README.md`; a new file or
   mod updates `scripts/install.sh` and `scripts/sync-from-herdr.sh`.
+- **`RECIPE.md` stays under 55 KB** (`wc -c RECIPE.md`). The herdr.dev gallery
+  drops a layout whose recipe is over 64 KB. When a change would pass 55 KB,
+  move detail into `docs/behavior.md` and leave a summary and a link.
 - **`bd` decides the database.** The helm runs `bd` in the repo's folder and
   never assumes a local or a shared Dolt server.
 - **Destructive actions dry-run first.** `bd delete --force` only after a dry
