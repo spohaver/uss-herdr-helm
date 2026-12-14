@@ -186,7 +186,8 @@ with bold and italic faces ([Markdown](docs/behavior.md#markdown)).
 funnel (accent while a filter is set or its panel is open), a `+` (new bead),
 the buttons of the options that are on (bead review, the Captain, worktree
 sweep) and a refresh button, over a hairline that shows a 48 px sweep while
-`bd` runs. Sections with a label, a rule and a count: NEEDS YOU (amber: ready
+`bd` runs. Under it, an amber notice while the folder's machine has a `bd`
+older than 1.3.3. Sections with a label, a rule and a count: NEEDS YOU (amber: ready
 beads labeled `human`, which wait on a person; hollow amber dot and a person
 icon instead of ▶), IN FLIGHT (in-progress
 beads, pulsing filled dot; amber if blocked), then P0 Critical … P4 Backlog
@@ -457,6 +458,9 @@ an add box. Field text and comments are drawn as Markdown (see
 
 ## Watch out
 
+- The helm runs `bd` by itself in whatever repo is focused, and `bd` before
+  1.3.3 runs commands that repo's committed `.beads/.env` names. Require 1.3.3
+  or newer ([bd version](docs/behavior.md#bd-version)).
 - Don't pick the host's CLI by name: `gitlab.anyone.example` is not GitLab, and
   `gh` or `glab` pointed at it can send it an environment token. Accept
   github.com, gitlab.com and hosts `auth status --hostname` knows

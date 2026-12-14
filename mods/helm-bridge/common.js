@@ -56,6 +56,40 @@ export async function bd(args, { cwd, on }, { json = true } = {}) {
   return out ? JSON.parse(out) : null;
 }
 
+// bd before 1.3.3 runs commands that a cloned repo's .beads/.env names (beads issue 7878),
+// and the helm runs bd by itself in whatever repo is focused.
+const BD_SAFE = [1, 3, 3];
+export function unsafeBd(version) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(version ?? ""));
+  if (!m) return false;
+  const i = BD_SAFE.findIndex((n, at) => Number(m[at + 1]) !== n);
+  return i >= 0 && Number(m[i + 1]) < BD_SAFE[i];
+}
+
+const bdAsked = new Map();   // machine -> { at, ms, version: Promise }
+
+// The version of bd on a machine when it is one of those, else null (also when bd doesn't
+// say). Asked from the root folder, so that asking reads no repo's .beads.
+export function oldBd(on) {
+  const key = on ?? "", hit = bdAsked.get(key);
+  if (hit && Date.now() - hit.at < hit.ms) return hit.version;
+  const entry = { at: Date.now(), ms: 3600000 };
+  entry.version = (async () => {
+    try {
+      const r = await exec("bd", ["version", "--json"], { cwd: "/", on, timeout: 10000 });
+      const version = r.code === 0 ? JSON.parse(r.stdout).version : null;
+      if (!unsafeBd(version)) return null;
+      entry.ms = 60000;   // an upgrade shows within a minute
+      return version;
+    } catch {
+      entry.ms = 60000;
+      return null;
+    }
+  })();
+  bdAsked.set(key, entry);
+  return entry.version;
+}
+
 // The host and path in an origin URL: { host, path }, both null when it isn't one.
 // Handles https://host/path, ssh://git@host:port/path and git@host:path, with or
 // without ".git".

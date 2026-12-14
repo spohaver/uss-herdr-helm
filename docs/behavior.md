@@ -54,6 +54,21 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   as typed; no image syntax is written, and only `http(s):` and `mailto:` links
   are links (anything else shows as `text (url)`).
 
+## bd version
+
+- `bd` before 1.3.3 imports every key of a repo's committed `.beads/.env`, some
+  of which name commands it then runs
+  ([beads#7878](https://github.com/gastownhall/beads/issues/7878)). The helm
+  runs `bd` without a click (the queue every 20 s, the watcher every 30 s) in
+  whatever repo the focused terminal is in, so a clone and a terminal in it can
+  be enough.
+- The queue asks each machine it shows for `bd version --json`, from `/` so
+  that asking reads no repo's `.beads`, and shows "Upgrade bd <version>" under
+  its header while the answer is older than 1.3.3. An old or missing answer is
+  asked for again after a minute, a good one after an hour.
+- **Watch out:** the notice only tells. The helm goes on running the old `bd`,
+  so the fix is the upgrade itself, on every machine.
+
 ## Unsaved bead edits
 
 - The brief follows the shown tab and the queue pick even while a field is being

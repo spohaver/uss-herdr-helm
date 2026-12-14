@@ -173,12 +173,20 @@ All in Settings › Look while the helm is shown.
 
 | Needs | For |
 |---|---|
-| [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) | Everything |
+| [Herdr app](https://herdr.dev), `git`, [`bd`](https://github.com/gastownhall/beads) 1.3.3 or newer | Everything |
 | [Claude Code](https://claude.com/claude-code) | Engage, Bead review and the Captain |
 | `python3` | The Sessions panel's helper and the Captain's watch |
 | A Jira Cloud site, and either Atlassian's [`twg`](https://developer.atlassian.com/cloud/twg-cli/) signed in (`twg login`, no variables), or your email and Jira key in variables Herdr can see (`~/.profile`) | Jira |
 | `gh` (GitHub) or `glab` (GitLab), signed in | Issues and PRs/MRs; worktree sweep: recognizing squash-merged work |
 | `lsof` | Worktree sweep and the Captain's close-out: making sure nothing still runs in a worktree |
+
+**Use `bd` 1.3.3 or newer**, on every machine you open a repo on. Older
+versions run commands that a repo's committed `.beads/.env` names
+([beads#7878](https://github.com/gastownhall/beads/issues/7878)), and the helm
+runs `bd` by itself in whatever repo the focused terminal is in. The queue says
+so when it finds an older one.
+[1.3.4](https://github.com/gastownhall/beads/releases/tag/v1.3.4) adds no
+database migration over 1.3.x; 1.4.0 has a one-way one, so plan that apart.
 
 ```sh
 git clone https://github.com/spohaver/uss-herdr-helm.git

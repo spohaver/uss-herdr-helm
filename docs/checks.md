@@ -253,6 +253,12 @@ checks for the layout and beads. These are for the areas detailed in
 - Save a field and, before `bd` finishes, move to another bead and start an edit
   there: the save lands and the second editor stays open with its text.
 
+## bd version
+
+- With a `bd` older than 1.3.3 the queue shows "Upgrade bd <version>" under its
+  header, with a database or without. With 1.3.3 or newer it shows nothing, and
+  after an upgrade the notice goes within a minute or so, without a restart.
+
 ## Developing the helm
 
 - In a linked worktree, `scripts/install.sh` writes only that worktree's app

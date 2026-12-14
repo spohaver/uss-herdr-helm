@@ -65,8 +65,10 @@ block and picks the view with `props.view`.
 
 ## What it needs
 
-- `bd` for everything bead-related. It runs in the focused folder, and `bd`
-  decides the database (local or a shared Dolt server).
+- `bd` 1.3.3 or newer for everything bead-related (the queue warns about an
+  older one, which runs commands from a cloned repo's `.beads/.env`). It runs in
+  the focused folder, and `bd` decides the database (local or a shared Dolt
+  server).
 - `git`. Claude Code (`claude`) for Engage, bead review, the Captain and the
   research and planning agents.
 - For the Captain: `hc` and `python3` (its watch, `captain-watch.py`), and

@@ -4,7 +4,7 @@ import { spaces, panes, exec, readTextFile, appHome, theme, run, shared, setShar
 import { ensureWorktree, inGitRepo, mainCheckout } from "./worktree.js";
 import { engageNotes } from "./guard.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
-import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed, oldBd } from "./common.js";
 
 const POLL_MS = 20000;
 const FOLLOW_MS = 1000; // how often a hidden queue looks for a moved folder or a refresh request
@@ -120,6 +120,7 @@ export class Queue {
     this.showFilter = false;
     this.confirmClose = null; // epic id while its Close asks to confirm
     this.guard = null;        // { bead, key, notes } while Engage asks to confirm
+    this.oldBd = null;        // { on, version } while that machine's bd needs an upgrade
     this.captainSeq = Math.max(0, ...(shared("helm.captain")?.reqs ?? []).map((r) => r.seq));
     this.draining = false;
   }
@@ -203,6 +204,15 @@ export class Queue {
     if (checking()) return;
     const loc = location(), token = ++this.token;
     this.loading = true;
+    // Asked beside the load, so it never holds the queue back.
+    cx.spawn(async (cx) => {
+      const version = await oldBd(loc.on);
+      if (token !== this.token) return;
+      const next = version ? { on: loc.on, version } : null;
+      if (JSON.stringify(next) === JSON.stringify(this.oldBd)) return;
+      this.oldBd = next;
+      cx.notify();
+    });
     cx.spawn(async (cx) => {
       const data = await this.load(loc);
       if (token !== this.token) return; // a newer refresh (another folder) won
@@ -735,6 +745,12 @@ export class Queue {
         .child(div().id("guard-yes").px(8).h(22).rounded(4).flex().items_center().text_size(10.5).bg(t.blocked).text_color(t.accent_foreground)
           .hover((s) => s.opacity(0.85)).on_click((_e, cx) => this.engageAnyway(cx)).child("ENGAGE ANYWAY")));
 
+    const old = this.oldBd && this.oldBd.on === location().on ? this.oldBd : null;
+    const oldBox = old && v_flex().flex_none().px(12).py(8).gap(4).border_l(2).border_color(t.blocked).bg(t.selected)
+      .child(label(`Upgrade bd ${old.version}`, t.blocked, 10.5))
+      .child(div().text_size(12).text_color(t.foreground)
+        .child("It can run commands from a cloned repo's .beads/.env, and the helm runs bd by itself. Install bd 1.3.4."));
+
     let body;
     if (!d) body = v_flex();
     else if (d.error === "nodb") body = this.noDatabase(t, location().cwd);
@@ -786,6 +802,7 @@ export class Queue {
     const ok = all && !all.error;
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(header)
+      .when(Boolean(oldBox), (el) => el.child(oldBox))
       .when(Boolean(guardBox), (el) => el.child(guardBox))
       .when(Boolean(ok && filtering && !this.showFilter), (el) => el.child(this.filterChips(t, f)))
       .child(v_flex().id("q-scroll").flex_1().min_h(0).overflow_y_scrollbar()
