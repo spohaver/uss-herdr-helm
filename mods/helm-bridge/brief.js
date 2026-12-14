@@ -13,6 +13,20 @@ const FIELDS = [
 ];
 
 const first = (j) => (Array.isArray(j) ? j[0] : j) ?? null;
+
+// Writes one field as the person left it. bd 1.4.0 won't replace or empty notes unasked:
+// new text needs --force and none at all --clear-notes. 1.3.x takes --force too, but has
+// no --clear-notes.
+async function writeField(id, flag, value, tgt) {
+  const update = (...args) => bd(["update", id, ...args], tgt, { json: false });
+  if (flag !== "--notes") return update(flag, value);
+  if (value) return update(flag, value, "--force");
+  try { await update("--clear-notes"); }
+  catch (e) {
+    if (!/unknown flag/i.test(String(e?.message))) throw e;
+    await update(flag, value);
+  }
+}
 // Which bead an edit belongs to. Not the folder: a tab and the queue can name the same
 // bead from different ones, and a shell's `cd` changes a tab's.
 const beadKey = (tgt) => (tgt ? `${tgt.on ?? ""}|${tgt.id}` : null);
@@ -209,7 +223,7 @@ export class Brief {
           const fresh = first(await bd(["show", id], tgt));
           if (fresh && fresh.updated_at !== e.base) { e.conflict = fresh; return "keep"; }
         }
-        await bd(["update", id, e.flag, value], tgt, { json: false });
+        await writeField(id, e.flag, value, tgt);
         this.drop(e, beadKey(tgt));
       } finally { e.saving = false; }
     });
@@ -223,7 +237,7 @@ export class Brief {
     this.act(cx, "Save", async (tgt) => {
       const fresh = first(await bd(["show", id], tgt));
       if (!fresh || fresh.updated_at !== base) return;
-      await bd(["update", id, field.flag, toggleLine(fresh[field.key] ?? shown, line)], tgt, { json: false });
+      await writeField(id, field.flag, toggleLine(fresh[field.key] ?? shown, line), tgt);
     });
   }
 

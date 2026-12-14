@@ -68,6 +68,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   asked for again after a minute, a good one after an hour.
 - **Watch out:** the notice only tells. The helm goes on running the old `bd`,
   so the fix is the upgrade itself, on every machine.
+- **Watch out:** `bd` 1.4.0 refuses to replace or empty a bead's notes unasked.
+  The brief sends `--force` with new notes (it has just checked that nobody else
+  changed the bead, or been told to save anyway) and `--clear-notes` for none,
+  falling back to `--notes ""` on a `bd` that doesn't know that flag (1.3.x).
+  The other three fields are written the same way on both.
 
 ## Unsaved bead edits
 

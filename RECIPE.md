@@ -467,6 +467,8 @@ an add box. Field text and comments are drawn as Markdown (see
 - The helm runs `bd` by itself in whatever repo is focused, and `bd` before
   1.3.3 runs commands that repo's committed `.beads/.env` names. Require 1.3.3
   or newer ([bd version](docs/behavior.md#bd-version)).
+- `bd` 1.4.0 refuses `bd update --notes` over existing notes without `--force`,
+  and `--notes ""` outright (`--clear-notes`, which 1.3.x lacks).
 - Don't pick the host's CLI by name: `gitlab.anyone.example` is not GitLab, and
   `gh` or `glab` pointed at it can send it an environment token. Accept
   github.com, gitlab.com and hosts `auth status --hostname` knows

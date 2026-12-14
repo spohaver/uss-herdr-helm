@@ -259,6 +259,9 @@ checks for the layout and beads. These are for the areas detailed in
   with nothing changed is closed instead, with no toast.
 - Save a field and, before `bd` finishes, move to another bead and start an edit
   there: the save lands and the second editor stays open with its text.
+- On a bead with notes, on `bd` 1.3.x and on 1.4.0: change them and Save, tick a
+  `- [ ]` task in them, then empty them and Save. No "Save failed" toast, and
+  `bd show` matches the brief each time.
 
 ## bd version
 
