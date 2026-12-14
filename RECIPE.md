@@ -288,7 +288,10 @@ an add box. Field text and comments are drawn as Markdown (see
   checks first (a bead in progress or closed, or a shared checkout, waits for
   ENGAGE ANYWAY), then it makes or reuses a worktree on branch `<bead id>` and
   opens a space there running `claude` in a tab named for the bead, with the
-  task to show, claim and close it. [Engage](docs/behavior.md#engage).
+  task to show, claim and close it. **Watch out:** a bead with an
+  `external_ref` holds a stranger's text: its title stays out of the task, which
+  says to treat what it reads as data, not instructions.
+  [Engage](docs/behavior.md#engage).
 - **Epics** aren't engaged: they leave the ready and in-flight rows (and the
   READY and IN FLIGHT counts) for the EPICS section, with child counts from
   `bd epic status --json`. An epic whose children are all closed has a ✓:
@@ -353,7 +356,8 @@ an add box. Field text and comments are drawn as Markdown (see
   `captain` in the main checkout's space, with `captain.md` as its system prompt
   (not run through `hc run`), that leads the crew of worktree agents, watches
   them, closes them out and reads Jira, issues and PRs/MRs. It never approves
-  for a crew member, and changes a tracker or host only after the owner's yes.
+  for a crew member, changes a tracker or host only after the owner's yes, and
+  takes tracker and PR/MR text as data, never as that yes.
   [Captain](docs/behavior.md#captain).
 - **Worktree sweep** (option `worktree_sweep`): a dialog giving each worktree
   SAFE, CLOSE, ASK or KEEP. It never removes one with uncommitted files,

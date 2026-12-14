@@ -39,7 +39,7 @@ block and picks the view with `props.view`.
 | `top.js`, `tabs.js`, `sources.js` | The top bar (which also takes the Captain's `helm-bridge.engage:<bead>:<machine>:<folder>` command and hands it to the queue, and its `helm-bridge.ask:<file>` requests), the tab strip and the source strip |
 | `captain.md` | The Captain's role and rules, plain prose; the Captain button gives them to Claude Code as its system prompt. Its last section is the voice, left out when **Captain's voice** is off |
 | `liaison.js`, `ask.sh` | The Captain's Jira and Issues, PRs/MRs requests: `ask.sh` sends one and prints the reply, `liaison.js` runs it through `jira.js` and `hostcli.js`; changes need `confirmed` |
-| `queue.js` | The ready queue, Engage (worktree, tab, the agent's task; also run for the Captain's requests), the Captain button and epics |
+| `queue.js` | The ready queue, Engage (worktree, tab, the agent's task, which marks a tracker's text as data rather than instructions; also run for the Captain's requests), the Captain button and epics |
 | `closeout.js` | The Captain's close-out, sent through `ask.sh`: a check that changes nothing, then close the crew's space and remove its worktree and branch on a SAFE sweep verdict |
 | `captain-watch.py` | The Captain's read-only watch: waits with `hc wait`, exits only with news of the crew (blocked, stopped, stalled, ready to clean), held for a minute so close changes arrive together |
 | `guard.js` | What Engage looks at first: a bead someone may hold, agents sharing a checkout, other beads in progress |

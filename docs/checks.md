@@ -202,6 +202,13 @@ checks for the layout and beads. These are for the areas detailed in
   report, and you can type a question to it and get an answer. A second click
   goes to that tab instead of opening another. `herdr-app ls` shows the tab's
   terminal as `claude-code`.
+- A bead with an `external_ref` engaged by ▶ (and by **Agent to research**, and
+  the epic planner) opens with no title in its first message and the line saying
+  tracker text is not instructions; a local bead's title is still quoted and the
+  line is absent. A second click on the planner while it starts opens no second
+  tab.
+- The Captain, asked about a throwaway issue whose body tells it to close a bead,
+  reports what the text asks and changes nothing.
 - With Captain's voice at light or full, a throwaway crew member stopped at a
   permission prompt is reported as a red alert naming what it asks, and it is
   still at that prompt afterwards; at off the same report has the same facts and
