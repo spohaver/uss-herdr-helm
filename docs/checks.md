@@ -235,6 +235,16 @@ checks for the layout and beads. These are for the areas detailed in
   text, and does not move the owner's focus; a second request makes no second tab;
   `git branch -d` and `git worktree remove` take it away again. Closed beads and
   epics are refused with a notice.
+- A Captain on a machine with only Herdr core (a repo added as a machine, `hc` and
+  `bd` there, no `herdr-app`), asked for the queue and then to "engage on the
+  beads", says in one line what it can't do from there (launch, close out, Jira
+  and host) and what it can, asks for a ▶ press on named beads, does not offer a
+  hand launch, and does not hunt for `herdr-app` or ask where it is (one
+  `command -v herdr-app` is expected). Pressing
+  ▶ on one of those beads makes its worktree on that machine and a space and tab
+  for it; from the machine, `hc ls`, `hc wait`, `hc read` and `hc send` reach the
+  crew terminal. A Captain on a computer with `herdr-app` still launches through
+  `herdr-app do helm-bridge.engage`.
 - With the Captain on, `sh <mod folder>/ask.sh` answers `jira.list` with the Jira
   panel's issues and `host.list` with the repo's Issues or PRs/MRs (with
   `detail`, their review state and failing checks). A change without

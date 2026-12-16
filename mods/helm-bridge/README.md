@@ -72,7 +72,9 @@ block and picks the view with `props.view`.
 - `git`. Claude Code (`claude`) for Engage, bead review, the Captain and the
   research and planning agents.
 - For the Captain: `hc` and `python3` (its watch, `captain-watch.py`), and
-  `herdr-app` and `sh` (its engage, Jira, host and close-out requests).
+  `herdr-app` and `sh` (its engage, Jira, host and close-out requests; not
+  available on a remote machine with only Herdr core, where the Captain asks for
+  a ▶ press and watches with `hc`).
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
   explain what to sign in to. A host other than github.com and gitlab.com

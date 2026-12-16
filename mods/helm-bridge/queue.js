@@ -64,7 +64,7 @@ async function beadTabs(bead, loc) {
 
 // The Captain's first message (its rules are in its system prompt): where it is, and what to report.
 function captainTask(main) {
-  return `The repo's main checkout is ${main}. Look at the queue and the crew (bd, hc ls, herdr-app ls) and tell me in a few lines how things stand, then wait for what I ask.`;
+  return `The repo's main checkout is ${main}. Look at the queue and the crew (bd, hc ls, and herdr-app ls where it is installed) and tell me in a few lines how things stand, then wait for what I ask.`;
 }
 
 // The Captain's system prompt: captain.md, whose Voice section (kept last) is left out when

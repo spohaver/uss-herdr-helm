@@ -137,7 +137,10 @@ removes the worktree and branch only on a SAFE sweep verdict), closes only
 spaces Engage or it opened, puts your own space back after closing one,
 launches crew in waves of about three through the same engage the
 ▶ button uses (same worktree, branch, space, tab and task, without moving your
-window), and takes the merge policy from the repo itself. Edit
+window), and takes the merge policy from the repo itself. For a repo on a
+remote machine with only Herdr core it can't launch, close out or reach Jira
+and the host (those run in the app on your computer): it asks you to press ▶,
+which works there, and watches and messages the crew through `hc`. Edit
 `mods/helm-bridge/captain.md` to change how it behaves. While it has crew it
 keeps a small read-only watch running in the background and is woken only by
 news, held for a minute so changes close together arrive at once: a

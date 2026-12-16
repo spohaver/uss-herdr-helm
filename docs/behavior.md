@@ -541,8 +541,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   The role and rules are `mods/helm-bridge/captain.md`, read from the app home
   when the button starts the tab and given as the system prompt (not as a
   message), so the tab opens on the short ask and the short report, not on the
-  rules, and a remote space needs nothing installed there. **Watch out:** don't
-  run it through `hc run <template>`: that makes the tab an `hc` client with
+  rules, and starting it in a remote space needs nothing installed there (what it
+  can do there is **A Captain on a machine with only Herdr core**, below).
+  **Watch out:** don't run it through `hc run <template>`: that makes the tab an `hc` client with
   Claude as a child terminal that does one turn and leaves a shell, and an hc
   template's body is shown as the first message. An earlier version did that; its
   hc files are removed by `scripts/install.sh`.
@@ -681,6 +682,28 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   carries only the output file's path, so reading it takes a call. Its Monitor
   tool would carry the text, but expires every 30 minutes at most, waking the
   Captain to re-arm it when nothing has happened.
+- **A Captain on a machine with only Herdr core** (a repo reached as a remote
+  machine, `hc` there and no `herdr-app`): the helm, its mods and every Captain
+  command run on the computer that shows the window, so on the remote machine
+  these do **not** work: launching (`herdr-app do helm-bridge.engage`), the watch
+  script, close-out (`closeout.check`, `closeout`) and liaison (`ask.sh`: Jira
+  and host requests). These do: starting the Captain, answering from `bd`, and
+  watching and messaging crew with `hc ls`, `hc wait`, `hc read` and `hc send`.
+  **The ▶ button works on a remote repo** (tested on an Ubuntu 24.04 VM with `hc`,
+  `bd` and Claude Code): it makes the worktree on that machine, a space and tab
+  for it and starts the agent. So `captain.md`'s Launching section opens with
+  `command -v herdr-app`: with no `herdr-app` the Captain asks the owner to press
+  ▶, does not offer a hand launch (only if the owner asks for one, and then it
+  says first that such crew get no space or tab in the helm and no close-out
+  checks), watches by `hc`, and says in its first report what it cannot do. On a
+  computer with `herdr-app` the check passes and nothing changes. **Watch out:**
+  the check is only whether `herdr-app` is on the Captain's PATH: a local
+  computer where it isn't is treated as a core-only machine, and a remote
+  machine with its own app would pass it and engage in that app's window.
+  **Watch out:**
+  a remote repo's `bd` in its default embedded mode takes seconds a call and
+  queues parallel calls, so the helm's panels time out; use a server (the shared
+  one) there.
 - **Captain's state** (top bar, option `captain` on): a `CAPTAIN` readout after
   NEEDS YOU while an agent runs in a tab named `captain`. It reads the Captain
   of the shown folder's repo (its terminal is in that repo's main checkout, as
