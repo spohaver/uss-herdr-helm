@@ -74,7 +74,9 @@ block and picks the view with `props.view`.
 - For the Captain: `hc` and `python3` (its watch, `captain-watch.py`), and
   `herdr-app` and `sh` (its engage, Jira, host and close-out requests; not
   available on a remote machine with only Herdr core, where the Captain asks for
-  a ▶ press and watches with `hc`).
+  a ▶ press, watches with a copy of `captain-watch.py` that the helm puts in that
+  machine's `~/.cache/herdr-helm/` (so `python3` is needed there) and closes
+  crew out by hand).
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
   explain what to sign in to. A host other than github.com and gitlab.com
@@ -86,7 +88,8 @@ block and picks the view with `props.view`.
   them, and uses Herdr's built-in `fetch`; with `twg` it runs that program.
   Changing issues needs a sign-in that may write (a scoped token needs
   `write:jira-work`); a read-only one is told so on the first change.
-- `lsof` for the sweep and the Captain's close-out. They also read git status
+- `lsof` for the sweep and the Captain's close-out (on a remote machine with only
+  Herdr core, the Captain's by-hand close-out runs it there). They also read git status
   through `sh`, with `mktemp`, `xargs` and `cp`.
 
 ## Settings and state

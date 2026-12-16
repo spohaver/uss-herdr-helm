@@ -69,11 +69,24 @@ function captainTask(main) {
 
 // The Captain's system prompt: captain.md, whose Voice section (kept last) is left out when
 // Settings › Look › Captain's voice is off, so a plain Captain never reads the flavour.
-function captainRules(text) {
+function captainRules(text, watch) {
   const [rules, voice] = text.split("\n## Voice\n");
   const level = layoutOptions().captain_voice ?? "light";
   const full = level === "off" || !voice ? rules : `${rules}\n## Voice\n${voice.replaceAll("{voice}", level)}`;
-  return full.replaceAll("{watch}", `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`);
+  return full.replaceAll("{watch}", watch ?? `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`);
+}
+
+// A Captain whose repo is on another machine has no copy of the watch script: the mod folder
+// is on this computer. The script needs only python3, hc, bd and git, so it is put there, in
+// the machine's ~/.cache/herdr-helm, and its path there is returned. Null (no python3, or the
+// copy failed) leaves the Captain to watch with hc, as captain.md says. The text rides as an
+// argument, since a mod's exec takes none on standard input.
+async function watchScriptOn(on) {
+  const script = await readTextFile(`${appHome()}/mods/helm-bridge/captain-watch.py`).catch(() => null);
+  if (!script) return null;
+  const put = 'command -v python3 >/dev/null && f="$HOME/.cache/herdr-helm/captain-watch.py" && mkdir -p "${f%/*}" && printf %s "$1" > "$f" && printf %s "$f"';
+  const r = await exec("sh", ["-c", put, "sh", script], { on, timeout: 20000 }).catch(() => null);
+  return r?.code === 0 && r.stdout.trim() ? r.stdout.trim() : null;
 }
 
 const isHuman = (b) => (b.labels ?? []).includes("human");
@@ -354,7 +367,8 @@ export class Queue {
         // mod) as part of the system prompt, so the first message is only the short ask.
         const role = await readTextFile(`${appHome()}/mods/helm-bridge/captain.md`).catch(() => null);
         if (!role) { notify({ title: "Couldn't start the Captain", body: "mods/helm-bridge/captain.md is missing; run scripts/install.sh.", level: "error" }); return; }
-        const argv = ["claude", "--append-system-prompt", captainRules(role)];
+        const watch = on ? await watchScriptOn(on) : null;
+        const argv = ["claude", "--append-system-prompt", captainRules(role, watch)];
         const task = captainTask(main);
         if (space) {
           run("space.select", { id: space.id });

@@ -644,8 +644,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   stays, and the reply says the space is already closed and why. **Watch out:**
   the space is closed before the sweep can see processes (with a terminal open
   its verdict is `CLOSE`), so a process the crew left running is reported after
-  the close. A repo on a machine without the mod has no close-out: the Captain
-  says so and leaves it.
+  the close. A repo on a machine without the mod (only Herdr core there) has no
+  `closeout.check` or `closeout`: the Captain closes out by hand instead (**A
+  Captain on a machine with only Herdr core**, below).
 - **Captain's watch** (`mods/helm-bridge/captain-watch.py`, Python 3, no
   dependencies; read-only: `hc ls`, `get`, `read`, `wait`, `events`, `bd show`
   and `git`, never a key or message): the Captain runs it in the background from
@@ -675,8 +676,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   line. What was already reported is kept in
   `~/.cache/herdr-helm/watch-<repo>-<Captain's terminal>.json` (a new Captain
   starts from scratch), one watch per Captain (a lock). `--now` prints where
-  everyone stands. On a remote machine the script isn't there: the Captain uses
-  `hc ls` and `hc wait` itself. **Watch out:** `hc wait` also returns when a
+  everyone stands. On a remote machine the helm copies the script there when it
+  starts the Captain (see **A Captain on a machine with only Herdr core**); only
+  without `python3` there, or after a failed copy, does the Captain use `hc ls`
+  and `hc wait` itself. **Watch out:** `hc wait` also returns when a
   message is waiting for its caller, so the script runs it without
   `HC_TERMINAL_ID`. **Watch out:** Claude Code's background-task notification
   carries only the output file's path, so reading it takes a call. Its Monitor
@@ -685,25 +688,50 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 - **A Captain on a machine with only Herdr core** (a repo reached as a remote
   machine, `hc` there and no `herdr-app`): the helm, its mods and every Captain
   command run on the computer that shows the window, so on the remote machine
-  these do **not** work: launching (`herdr-app do helm-bridge.engage`), the watch
-  script, close-out (`closeout.check`, `closeout`) and liaison (`ask.sh`: Jira
-  and host requests). These do: starting the Captain, answering from `bd`, and
-  watching and messaging crew with `hc ls`, `hc wait`, `hc read` and `hc send`.
-  **The ▶ button works on a remote repo** (tested on an Ubuntu 24.04 VM with `hc`,
-  `bd` and Claude Code): it makes the worktree on that machine, a space and tab
-  for it and starts the agent. So `captain.md`'s Launching section opens with
-  `command -v herdr-app`: with no `herdr-app` the Captain asks the owner to press
-  ▶, does not offer a hand launch (only if the owner asks for one, and then it
-  says first that such crew get no space or tab in the helm and no close-out
-  checks), watches by `hc`, and says in its first report what it cannot do. On a
-  computer with `herdr-app` the check passes and nothing changes. **Watch out:**
-  the check is only whether `herdr-app` is on the Captain's PATH: a local
-  computer where it isn't is treated as a core-only machine, and a remote
+  these do **not** work, because each needs the app: launching (`herdr-app do
+  helm-bridge.engage`), `closeout.check` and `closeout`, and liaison (`ask.sh`:
+  Jira and host requests). These do: starting the Captain, answering from `bd`,
+  watching and messaging crew with `hc ls`, `hc wait`, `hc read` and `hc send`,
+  and two stand-ins. **The ▶ button works on a remote repo** (tested on an
+  Ubuntu 24.04 VM with `hc`, `bd` and Claude Code): it makes the worktree on that
+  machine, a space and tab for it and starts the agent. So `captain.md`'s
+  Launching section opens with `command -v herdr-app`: with no `herdr-app` the
+  Captain asks the owner to press ▶, does not offer a hand launch (only if the
+  owner asks for one, and then it says first that such crew get no space or tab in
+  the helm), and says in its first report what it cannot do. On a computer with
+  `herdr-app` the check passes and nothing changes.
+  - **The watch script is copied there.** When the Captain button starts a Captain
+    in a remote space, the helm writes `captain-watch.py` to the machine's
+    `~/.cache/herdr-helm/` (it needs only `python3`, `hc`, `bd` and `git`) and
+    fills `{watch}` with that path; the copy rides as an argument of `exec`, as a
+    mod's `exec` has no standard input (a 19 KB script arrived byte for byte).
+    With no `python3` or a failed copy the Captain watches with `hc ls` and
+    `hc wait`.
+  - **Close-out by hand** (`captain.md`, Closing out without the helm): the
+    Captain makes `closeout.check`'s checks itself, in order: the crew member's
+    screen, the bead closed and the branch ahead of the base, a clean worktree
+    (`git status --porcelain`, and `ls-files -v` for assumed-unchanged and
+    skip-worktree edits; ignored files are named to the owner), the crew member an
+    agent that is not working or blocked and no other terminal in the worktree.
+    It asks, merges by the repo's policy, checks that the commits are on a remote
+    (when the repo has one), asks again, runs the screen, clean-worktree and
+    terminals checks once more, then ends the terminal with `hc kill`, runs
+    `lsof +D <worktree>` alone and removes the worktree and branch (`git worktree
+    remove`, `branch -d`, never forced) only when it ran and printed nothing. It
+    differs from the helm's close-out in two ways: there is no sweep verdict, and
+    ignored files are named to the owner and deleted with the worktree, not parked
+    under `.scratch/parked/`. The crew's space closed by itself when its terminal
+    ended (not tried which of the kill or the worktree removal does it).
+    **Watch out:** with the last steps as one sentence the model ran `lsof`, saw a
+    process and removed the worktree anyway; they are now separate numbered
+    steps, each its own tool call, and the stop was seen to hold.
+
+  **Watch out:** the check is only whether `herdr-app` is on the Captain's PATH: a
+  local computer where it isn't is treated as a core-only machine, and a remote
   machine with its own app would pass it and engage in that app's window.
-  **Watch out:**
-  a remote repo's `bd` in its default embedded mode takes seconds a call and
-  queues parallel calls, so the helm's panels time out; use a server (the shared
-  one) there.
+  **Watch out:** a remote repo's `bd` in its default embedded mode takes seconds a
+  call and queues parallel calls, so the helm's panels time out; use a server (the
+  shared one) there.
 - **Captain's state** (top bar, option `captain` on): a `CAPTAIN` readout after
   NEEDS YOU while an agent runs in a tab named `captain`. It reads the Captain
   of the shown folder's repo (its terminal is in that repo's main checkout, as

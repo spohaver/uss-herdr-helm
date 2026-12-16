@@ -237,14 +237,32 @@ checks for the layout and beads. These are for the areas detailed in
   epics are refused with a notice.
 - A Captain on a machine with only Herdr core (a repo added as a machine, `hc` and
   `bd` there, no `herdr-app`), asked for the queue and then to "engage on the
-  beads", says in one line what it can't do from there (launch, close out, Jira
-  and host) and what it can, asks for a ▶ press on named beads, does not offer a
+  beads", says in one line what it can't do from there (launch, Jira and host)
+  and what it can, asks for a ▶ press on named beads, does not offer a
   hand launch, and does not hunt for `herdr-app` or ask where it is (one
-  `command -v herdr-app` is expected). Pressing
+  `command -v herdr-app` is expected). It words this as how the setup works (the
+  helm runs on the owner's computer) and never calls `herdr-app` "not installed"
+  or "missing" or suggests installing it; asked where to install it, it says
+  there is nothing to install. Pressing
   ▶ on one of those beads makes its worktree on that machine and a space and tab
   for it; from the machine, `hc ls`, `hc wait`, `hc read` and `hc send` reach the
   crew terminal. A Captain on a computer with `herdr-app` still launches through
   `herdr-app do helm-bridge.engage`.
+- On the same remote machine: starting the Captain with the button leaves
+  `~/.cache/herdr-helm/captain-watch.py` there, identical to the mod's copy, and
+  `python3` on it with `--now` in the repo prints where the crew stand. With a
+  throwaway crew member that has finished (bead closed): a Captain asked to close
+  it out stops, changing nothing, while a file is uncommitted, naming it, and
+  while a terminal or other tab shows another program in the worktree. Once it
+  is committed, the Captain asks, merges, asks again, ends the terminal, and
+  removes the worktree and branch; its space in the helm is gone afterwards and
+  `git worktree list` no longer has it. With `sleep 900` left running in the
+  worktree (`setsid sleep 900 &` there) it merges but stops at `lsof +D`, names
+  the process and its pid, removes nothing and does not kill it. With no
+  `python3` on the machine (or `~/.cache/herdr-helm` not writable) the Captain
+  still starts and watches with `hc ls` and `hc wait`. A Captain on a computer
+  with `herdr-app` still watches with the script from the app home and closes out
+  with `closeout.check` and `closeout`, as the checks below.
 - With the Captain on, `sh <mod folder>/ask.sh` answers `jira.list` with the Jira
   panel's issues and `host.list` with the repo's Issues or PRs/MRs (with
   `detail`, their review state and failing checks). A change without
