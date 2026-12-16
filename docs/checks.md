@@ -258,10 +258,14 @@ checks for the layout and beads. These are for the areas detailed in
   holds no leftover file. The same bead again prints `open` and makes no second
   tab; a closed bead or an epic prints `refused`; a bead that is in progress with
   no tab prints `asked`, starts nothing and the queue panel for that repo shows
-  the ▶ question. Hand-written files in that folder (a `{"type":"engage"…}` with
-  `"confirmed":true`, another type, `cwd` of some other folder, a bead id such as
-  `-x`, invalid JSON, a symlink) get an error reply or are skipped, never run
-  anything and leave no worktree. With no Captain running on the machine nothing
+  the ▶ question. Hand-written files in that folder (another type, `cwd` of
+  some other folder, a bead id such as `-x`, invalid JSON, a symlink) get an
+  error reply or are skipped, never run anything and leave no worktree. A
+  `{"type":"engage"…}` that carries `"confirmed":true` is not answered with an
+  error: the field is ignored and the request is handled like any other (a
+  closed bead is still refused). The checkout in `cwd` must be written exactly
+  as the Captain gives it: with a trailing slash it gets the "not the checkout
+  of a Captain" error. With no Captain running on the machine nothing
   reads the folder (a request left there stays until it is 3 minutes old and the
   next poll). The poll is one `exec` per 15 s per machine, not a burst.
 - On the same remote machine: starting the Captain with the button leaves

@@ -769,6 +769,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
     ignored files are named to the owner and deleted with the worktree, not parked
     under `.scratch/parked/`. The crew's space closed by itself when its terminal
     ended (not tried which of the kill or the worktree removal does it).
+    **Crew started by hand** (child terminals of the Captain, and/or a worktree
+    under `.claude/worktrees/` or `.codex/worktrees/`) are not closed out: the
+    Captain runs none of the checks or steps, names the crew member to the owner
+    with its bead and worktree path as needing manual cleanup, and leaves it, as
+    `closeout.check` does on a machine with the helm.
     **Watch out:** with the last steps as one sentence the model ran `lsof`, saw a
     process and removed the worktree anyway; they are now separate numbered
     steps, each its own tool call, and the stop was seen to hold.

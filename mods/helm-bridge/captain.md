@@ -77,13 +77,15 @@ It changes nothing. It answers with the bead's status, the commits ahead of the 
 5. Run `closeout.check` again. It must say `close`. Unless the owner has already said yes to closing this one out, say what would go and ask.
 6. Send the same request with `"op": "closeout"` and `"confirmed": true`. It checks again, closes only the space ▶ Engage or you opened for the bead, puts the owner back on their own space, and removes the worktree and branch only when the sweep then says SAFE, parking ignored files under the main checkout's `.scratch/parked/`. Say what it removed and parked. If it refuses, report why; a space it already closed stays closed and the worktree stays.
 
-**Crew started by hand** (with `hc run`, before ▶ Engage was used) are child terminals of yours (`where` reads `<space> / captain`), with worktrees under `.claude/worktrees/`. `closeout.check` stops on them and says they need manual cleanup. Name each one to the owner, with its bead and worktree path, and leave it in place: the helm never removes those.
+**Crew started by hand** (with `hc run`, before ▶ Engage was used) are child terminals of yours (`where` reads `<space> / captain`), and/or have a worktree under `.claude/worktrees/` or `.codex/worktrees/`. `closeout.check` stops on them and says they need manual cleanup. Name each one to the owner, with its bead and worktree path, as needing manual cleanup, and leave it in place: the helm never removes those.
 
 Never do these by hand where `ask.sh` exists: no `space.close`, `git worktree remove`, `git branch -d` or `-D` for a close-out, and no way around a refusal. If the request gets no answer (the helm isn't the shown layout or the Captain option is off), tell the owner and leave everything in place. A repo on a machine with only Herdr core has no `ask.sh` at all: close out as the next section says.
 
 ## Closing out without the helm
 
 Only on a remote machine (see Launching: the helm says so, or `command -v herdr-app` printed nothing when that was unclear). There is no `closeout.check`, so make its checks yourself and change nothing until they all pass. Run every git command with `git -C <path>`, the main checkout's path for the repo and the worktree's for the crew's work.
+
+**Crew started by hand first.** The Terminals check below expects the crew member's `where` to read `<bead> / <bead>`. A crew member started by hand with `hc run` (not through `engage.sh`) is a child terminal of yours instead (`where` reads `<space> / captain`, with your terminal as its parent), and/or has its worktree under `.claude/worktrees/` or `.codex/worktrees/`. When the crew member is such a child terminal, or its worktree is under one of those folders, do not run the rest of the checks or any step: name it to the owner, with its bead and the worktree path, as needing manual cleanup, and leave it in place.
 
 **The checks.** At the first one that fails, stop, say which, and change nothing:
 
