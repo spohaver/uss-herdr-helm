@@ -3,6 +3,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, exec, readTextFile, appHome, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
 import { ensureWorktree, inGitRepo, mainCheckout } from "./worktree.js";
 import { engageNotes } from "./guard.js";
+import { reply as replyTo, putScript } from "./remote.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed, oldBd } from "./common.js";
 
@@ -69,25 +70,21 @@ function captainTask(main) {
 
 // The Captain's system prompt: captain.md, whose Voice section (kept last) is left out when
 // Settings › Look › Captain's voice is off, so a plain Captain never reads the flavour.
-function captainRules(text, watch, on) {
+function captainRules(text, watch, on, engage = null) {
   const [rules, voice] = text.split("\n## Voice\n");
   const level = layoutOptions().captain_voice ?? "light";
   const full = level === "off" || !voice ? rules : `${rules}\n## Voice\n${voice.replaceAll("{voice}", level)}`;
-  return full.replaceAll("{watch}", watch ?? `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`).replaceAll("{machine}", on ? "remote" : "local");
+  return full.replaceAll("{watch}", watch ?? `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`).replaceAll("{engage}", engage ?? "(not on this machine: the copy failed)").replaceAll("{machine}", on ? "remote" : "local");
 }
 
 // A Captain whose repo is on another machine has no copy of the watch script: the mod folder
 // is on this computer. The script needs only python3, hc, bd and git, so it is put there, in
 // the machine's ~/.cache/herdr-helm, and its path there is returned. Null (no python3, or the
-// copy failed) leaves the Captain to watch with hc, as captain.md says. The text rides as an
-// argument, since a mod's exec takes none on standard input.
-async function watchScriptOn(on) {
-  const script = await readTextFile(`${appHome()}/mods/helm-bridge/captain-watch.py`).catch(() => null);
-  if (!script) return null;
-  const put = 'command -v python3 >/dev/null && f="$HOME/.cache/herdr-helm/captain-watch.py" && mkdir -p "${f%/*}" && printf %s "$1" > "$f" && printf %s "$f"';
-  const r = await exec("sh", ["-c", put, "sh", script], { on, timeout: 20000 }).catch(() => null);
-  return r?.code === 0 && r.stdout.trim() ? r.stdout.trim() : null;
-}
+// copy failed) leaves the Captain to watch with hc, as captain.md says.
+const watchScriptOn = (on) => putScript(on, "captain-watch.py", "python3");
+
+// And engage.sh, the Captain's way to launch crew from there (remote.js).
+const engageScriptOn = (on) => putScript(on, "engage.sh");
 
 const isHuman = (b) => (b.labels ?? []).includes("human");
 const isEpic = (b) => b.issue_type === "epic";
@@ -184,7 +181,12 @@ export class Queue {
       try {
         for (const r of todo) {
           this.captainSeq = r.seq;
-          await this.captainEngage(r, cx).catch((e) => notify({ title: `Couldn't engage ${r.id}`, body: String(e?.message ?? e), level: "error" }));
+          const out = await this.captainEngage(r, cx).catch((e) => {
+            notify({ title: `Couldn't engage ${r.id}`, body: String(e?.message ?? e), level: "error" });
+            return { status: "error", text: String(e?.message ?? e) };
+          });
+          // A request a remote Captain left in a file (remote.js) is answered there.
+          if (r.reply) await replyTo(r.on, r.reply, out ?? { status: "error", text: "No answer." });
         }
       } finally { this.draining = false; }
     });
@@ -193,23 +195,31 @@ export class Queue {
   // One request, { id, on, cwd }: the repo's checkout (any of its worktrees) and the machine
   // (null for this computer). It does what the ▶ does for that bead (goTo, vet, start), but in
   // the Captain's repo and without moving the owner's window. Beads ▶ is never offered on
-  // (closed, epics, a person's call) are refused.
+  // (closed, epics, a person's call) are refused. Returns { status, text } for a Captain that
+  // asked by file: started, open (already has a tab), refused, asked (the owner is asked in the
+  // queue panel; nothing started) or error.
   async captainEngage({ id, on, cwd }, cx) {
     const loc = { cwd, on: on || null };
+    const fail = (text) => {
+      notify({ title: `Couldn't engage ${id}`, body: text, level: "error" });
+      return { status: "error", text };
+    };
     let b;
     try {
       const shown = await runBd(["show", id], loc);
       b = (Array.isArray(shown) ? shown[0] : shown) ?? null;
     } catch (e) {
-      notify({ title: `Couldn't engage ${id}`, body: String(e?.message ?? e), level: "error" });
-      return;
+      return fail(String(e?.message ?? e));
     }
-    if (!b?.id) { notify({ title: `Couldn't engage ${id}`, body: "No such bead here.", level: "error" }); return; }
-    if (this.goTo(b, { quiet: true })) return;
+    if (!b?.id) return fail("No such bead here.");
+    if (this.goTo(b, { quiet: true })) return { status: "open", text: `${b.id} already has a tab open; nothing was started. Find it with hc ls.` };
     const why = b.status === "closed" ? "it is closed" : b.issue_type === "epic" ? "it is an epic" : (b.labels ?? []).includes("human") ? "it needs a person's decision" : null;
-    if (why) { notify({ title: `Not engaging ${id}`, body: `The ▶ is not offered on it: ${why}.`, level: "warning" }); return; }
+    if (why) {
+      notify({ title: `Not engaging ${id}`, body: `The ▶ is not offered on it: ${why}.`, level: "warning" });
+      return { status: "refused", text: `The helm does not engage ${b.id}: ${why}.` };
+    }
     if (!this.engaging) { this.engaging = b.id; this.guard = null; cx.notify(); }
-    await this.vet(b, cx, loc, { quiet: true });
+    return this.vet(b, cx, loc, { quiet: true });
   }
 
   // Reloads when the folder moved or a reload was asked for (shared helm.refresh). Called
@@ -367,8 +377,8 @@ export class Queue {
         // mod) as part of the system prompt, so the first message is only the short ask.
         const role = await readTextFile(`${appHome()}/mods/helm-bridge/captain.md`).catch(() => null);
         if (!role) { notify({ title: "Couldn't start the Captain", body: "mods/helm-bridge/captain.md is missing; run scripts/install.sh.", level: "error" }); return; }
-        const watch = on ? await watchScriptOn(on) : null;
-        const argv = ["claude", "--append-system-prompt", captainRules(role, watch, on)];
+        const [watch, engage] = on ? await Promise.all([watchScriptOn(on), engageScriptOn(on)]) : [null, null];
+        const argv = ["claude", "--append-system-prompt", captainRules(role, watch, on, engage)];
         const task = captainTask(main);
         if (space) {
           run("space.select", { id: space.id });
@@ -449,10 +459,10 @@ export class Queue {
       // The Captain's repo may not be the one shown, where the banner would never be seen.
       if (opts.quiet) notify({ title: `Engage ${b.id}? Not started`, body: `${notes.stop.join(" ")} Open the queue for that repo to confirm.`, level: "warning" });
       cx.notify();
-      return;
+      return { status: "asked", text: `Not started: ${notes.stop.join(" ")} The owner is asked in the helm's queue panel for that repo; nothing starts until they confirm there.` };
     }
     if (notes.heads.length) notify({ title: `Engaging ${b.id}`, body: notes.heads.join(" "), level: "warning" });
-    await this.start(b, cx, loc, opts);
+    return this.start(b, cx, loc, opts);
   }
 
   // The banner's ENGAGE ANYWAY.
@@ -494,7 +504,7 @@ export class Queue {
         if (!quiet) this.select(b);
         const here = quiet ? spaces().find((s) => s.folder === cwd && (s.machine ?? null) === (on ?? null)) : null;
         run("tab.new", { space: (here ?? spaces().find((s) => s.active))?.id, name: b.id, folder: cwd, argv: ["claude"], task, ...focus });
-        return;
+        return { status: "started", text: `Started ${b.id} in a tab in the repo's own folder (no worktree: this repo engages in its checkout).` };
       }
       const wt = await ensureWorktree({ cwd, on, branch: b.id });
       if (!quiet) setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
@@ -505,8 +515,10 @@ export class Queue {
       } else {
         run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task, ...focus });
       }
+      return { status: "started", text: `Started ${b.id}: worktree ${wt.path}, a space and a tab named ${b.id}. Once its session is up, send it the standing notes.` };
     } catch (e) {
       notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error" });
+      return { status: "error", text: String(e?.message ?? e) };
     } finally {
       this.engaging = null;
       cx.notify();

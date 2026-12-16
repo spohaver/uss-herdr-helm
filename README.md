@@ -138,9 +138,11 @@ spaces Engage or it opened, puts your own space back after closing one,
 launches crew in waves of about three through the same engage the
 ▶ button uses (same worktree, branch, space, tab and task, without moving your
 window), and takes the merge policy from the repo itself. For a repo on a
-remote machine with only Herdr core it can't launch or reach Jira and the host
-(those run in the app on your computer): it asks you to press ▶, which works
-there, watches with a copy of the watch script the helm puts on that machine,
+remote machine with only Herdr core it can't reach Jira and the host (those run
+in the app on your computer), but it launches crew through a request folder on
+that machine, which the helm reads every 15 seconds while that Captain runs (same
+refusals and questions as ▶; a bead someone else holds asks you in the queue
+panel), watches with a copy of the watch script the helm puts on that machine,
 messages the crew through `hc`, and closes a finished crew member out by hand
 after similar checks and your yes (no sweep verdict; it needs `lsof` there). Edit
 `mods/helm-bridge/captain.md` to change how it behaves. While it has crew it

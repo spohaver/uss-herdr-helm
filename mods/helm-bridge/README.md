@@ -38,6 +38,7 @@ block and picks the view with `props.view`.
 | `main.js` | Picks the view from `props.view` |
 | `top.js`, `tabs.js`, `sources.js` | The top bar (which also takes the Captain's `helm-bridge.engage:<bead>:<machine>:<folder>` command and hands it to the queue, and its `helm-bridge.ask:<file>` requests), the tab strip and the source strip |
 | `captain.md` | The Captain's role and rules, plain prose, with `{machine}` (`local` or `remote`, filled in by the button) so it knows where it runs; the Captain button gives them to Claude Code as its system prompt. Its last section is the voice, left out when **Captain's voice** is off |
+| `remote.js`, `engage.sh` | A Captain on a machine with only Herdr core launches crew by `engage.sh`, which leaves a request in `~/.cache/herdr-helm/requests` there; `remote.js` (started by the top bar) reads that folder every 15 s while such a Captain runs, runs the queue's Engage for a request that is exactly `engage <bead id>` and answers in a file. It also copies the scripts to the machine |
 | `liaison.js`, `ask.sh` | The Captain's Jira and Issues, PRs/MRs requests: `ask.sh` sends one and prints the reply, `liaison.js` runs it through `jira.js` and `hostcli.js`; changes need `confirmed` |
 | `queue.js` | The ready queue, Engage (worktree, tab, the agent's task, which marks a tracker's text as data rather than instructions; also run for the Captain's requests), the Captain button and epics |
 | `closeout.js` | The Captain's close-out, sent through `ask.sh`: a check that changes nothing, then close the crew's space and remove its worktree and branch on a SAFE sweep verdict; with no worktree of its own it says why (crew started by hand in `.claude/worktrees/` need manual cleanup, a folder named for the bead may hold another branch) |
@@ -73,10 +74,11 @@ block and picks the view with `props.view`.
   research and planning agents.
 - For the Captain: `hc` and `python3` (its watch, `captain-watch.py`), and
   `herdr-app` and `sh` (its engage, Jira, host and close-out requests; not
-  available on a remote machine with only Herdr core, where the Captain asks for
-  a ▶ press, watches with a copy of `captain-watch.py` that the helm puts in that
-  machine's `~/.cache/herdr-helm/` (so `python3` is needed there) and closes
-  crew out by hand).
+  available on a remote machine with only Herdr core, where the Captain launches
+  crew with `engage.sh`, a request folder the helm reads every 15 s, watches with
+  a copy of `captain-watch.py` that the helm puts in that machine's
+  `~/.cache/herdr-helm/` (so `python3` is needed there) and closes crew out by
+  hand).
 - `gh` or `glab`, signed in, for Issues, PRs/MRs, NEEDS YOU's merged and
   failed-check alerts, and the sweep. Without one, those parts are left out or
   explain what to sign in to. A host other than github.com and gitlab.com

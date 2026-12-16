@@ -15,7 +15,7 @@ export function captains(main, on) {
   const all = agents().filter((a) => a.tab_name === "captain").map((a) => {
     const space = spaces().find((s) => s.id === a.space);
     const dir = panes().find((p) => p.pane === a.pane)?.cwd || space?.folder || null;
-    return { agent: a, dir, mine: Boolean(main) && dir === main && (space?.machine ?? null) === (on ?? null) };
+    return { agent: a, dir, on: space?.machine ?? null, mine: Boolean(main) && dir === main && (space?.machine ?? null) === (on ?? null) };
   }).sort((x, y) => rank(y.agent) - rank(x.agent));
   return { mine: all.filter((c) => c.mine), others: all.filter((c) => !c.mine) };
 }

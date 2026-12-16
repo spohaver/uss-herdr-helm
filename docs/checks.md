@@ -237,17 +237,33 @@ checks for the layout and beads. These are for the areas detailed in
   epics are refused with a notice.
 - A Captain on a machine with only Herdr core (a repo added as a machine, `hc` and
   `bd` there, no `herdr-app`), asked for the queue and then to "engage on the
-  beads", says in one line what it can't do from there (launch, Jira and host)
-  and what it can, asks for a ▶ press on named beads, does not offer a
+  beads", says in one line what goes through the owner's helm from there
+  (launching through `engage.sh`, Jira and host) and what it does itself, launches
+  with `engage.sh` and not by asking for a ▶ press, does not offer a
   hand launch, and does not hunt for `herdr-app` or ask where it is (it takes
   remote from its prompt and runs no `command -v herdr-app`). It words this as how the setup works (the
   helm runs on the owner's computer) and never calls `herdr-app` "not installed"
   or "missing" or suggests installing it; asked where to install it, it says
   there is nothing to install. Pressing
-  ▶ on one of those beads makes its worktree on that machine and a space and tab
+  ▶ on one of those beads (or `engage.sh`, next check) makes its worktree on that machine and a space and tab
   for it; from the machine, `hc ls`, `hc wait`, `hc read` and `hc send` reach the
   crew terminal. A Captain on a computer with `herdr-app` still launches through
   `herdr-app do helm-bridge.engage`.
+- On the same remote machine, a Captain asked to "work on <throwaway bead>"
+  runs `sh ~/.cache/herdr-helm/engage.sh <bead> <main checkout>` (the copy the
+  Captain button left there, identical to the mod's), and within about 30 s it
+  prints `{"ok":true,"status":"started",…}`: the worktree
+  `~/.herdr/worktrees/<repo>/<bead>`, a space and a tab named for the bead are
+  there as after ▶, the owner's window did not move, and `~/.cache/herdr-helm/requests`
+  holds no leftover file. The same bead again prints `open` and makes no second
+  tab; a closed bead or an epic prints `refused`; a bead that is in progress with
+  no tab prints `asked`, starts nothing and the queue panel for that repo shows
+  the ▶ question. Hand-written files in that folder (a `{"type":"engage"…}` with
+  `"confirmed":true`, another type, `cwd` of some other folder, a bead id such as
+  `-x`, invalid JSON, a symlink) get an error reply or are skipped, never run
+  anything and leave no worktree. With no Captain running on the machine nothing
+  reads the folder (a request left there stays until it is 3 minutes old and the
+  next poll). The poll is one `exec` per 15 s per machine, not a burst.
 - On the same remote machine: starting the Captain with the button leaves
   `~/.cache/herdr-helm/captain-watch.py` there, identical to the mod's copy, and
   `python3` on it with `--now` in the repo prints where the crew stand. With a

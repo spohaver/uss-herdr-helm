@@ -414,7 +414,8 @@ an add box. Field text and comments are drawn as Markdown (see
   you's watcher; markdown.js and mdcontrols.js draw Markdown (adf.js turns Jira's
   formatting into it for the Jira brief); guard.js is what
   Engage checks first; liaison.js (with ask.sh) and closeout.js serve the
-  Captain's requests, captain.md is its rules and captain-watch.py its watch. Each bundled mod has a README.md saying what it does for the
+  Captain's requests, remote.js (with engage.sh) those of a Captain on a machine
+  with only Herdr core, captain.md is its rules and captain-watch.py its watch. Each bundled mod has a README.md saying what it does for the
   layout.
 - **Other mods**: Herdr's `sheet-side` (`part: spaces`, `agents`, `foot`),
   `pane`, `changes`, `menu`, `new-menu`; the included Mission Control mod

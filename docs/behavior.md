@@ -699,28 +699,61 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 - **A Captain on a machine with only Herdr core** (a repo reached as a remote
   machine, `hc` there and no `herdr-app`): the helm, its mods and every Captain
   command run on the computer that shows the window, so on the remote machine
-  these do **not** work, because each needs the app: launching (`herdr-app do
-  helm-bridge.engage`), `closeout.check` and `closeout`, and liaison (`ask.sh`:
-  Jira and host requests). These do: starting the Captain, answering from `bd`,
-  watching and messaging crew with `hc ls`, `hc wait`, `hc read` and `hc send`,
-  and two stand-ins. **The ▶ button works on a remote repo** (tested on an
+  these do **not** work, because each needs the app: `herdr-app do
+  helm-bridge.engage` itself, `closeout.check` and `closeout`, and liaison
+  (`ask.sh`: Jira and host requests). These do: starting the Captain, answering
+  from `bd`, launching crew (`engage.sh`, below), watching and messaging crew with
+  `hc ls`, `hc wait`, `hc read` and `hc send`, and two stand-ins.
+  **The ▶ button works on a remote repo** (tested on an
   Ubuntu 24.04 VM with `hc`, `bd` and Claude Code): it makes the worktree on that
   machine, a space and tab for it and starts the agent. So `captain.md`'s
   Launching section opens with the `{machine}` word (a Captain's shell on a
   local computer may lack `~/.local/bin` on its PATH, so `command -v herdr-app` alone
   would call it remote; it is kept only as the fallback when the word is unclear):
   on a remote machine the
-  Captain asks the owner to press ▶, does not offer a hand launch (only if the
-  owner asks for one, and then it says first that such crew get no space or tab in
-  the helm), and says in its first report what it cannot do. On a computer with
-  `herdr-app` nothing changes.
+  Captain launches with `engage.sh` (below), does not offer a hand launch (only if
+  the owner asks for one, and then it says first that such crew get no space or
+  tab in the helm), and says in its first report what it cannot do. On a computer
+  with `herdr-app` nothing changes.
+  - **Launching: `engage.sh` and the request folder** (`remote.js`, `engage.sh`).
+    A remote Captain works the same as a local one, but cannot reach `herdr-app`,
+    so it leaves a request the helm picks up. `sh engage.sh <bead> <main
+    checkout>` (copied to the machine's `~/.cache/herdr-helm/engage.sh` when the
+    Captain button starts the Captain, as the watch script is; `{engage}` in
+    `captain.md` is its path) writes `~/.cache/herdr-helm/requests/req-<time>-<pid>.json`
+    (`{"type":"engage","bead":…,"cwd":…}`, written aside and moved in) and waits up
+    to two minutes for `<request>.done`, then prints `<request>.out`: `{ok, status,
+    text}` with status `started`, `open` (the bead already has a tab), `refused`
+    (closed, an epic, needs a person), `asked` (claimed bead or a shared checkout:
+    the owner is asked in the queue panel, as ▶ asks, and nothing starts) or
+    `error`. The top bar (`Requests` in `remote.js`) looks in that folder with `exec`
+    on the machine every 15 s, **only while a Captain runs on a remote machine**
+    (an agent in a tab named `captain` in a space with a machine), one `exec` per
+    machine, and not at all otherwise. A good request is handed to the queue
+    (shared `helm.captain`, with the file's name) and runs the same
+    `captainEngage` path as the ▶ and the `herdr-app do` command, so the guard
+    and the refusals are the same; the queue answers the file when it is done
+    (`reply()`), which also removes the request. **A request never carries a yes.**
+    The files are untrusted input, since anything on that machine can write
+    there: the only request type is `engage`; `bead` must look like a bead id
+    (letters, digits, `.`, `_`, `-`, not starting with `-`) and is then checked
+    against `bd show` on that machine; `cwd` must be the checkout of a Captain
+    running on that machine; the machine is the one the file was found on, never
+    a field of it; every other key (such as `confirmed`) is ignored; anything
+    else is answered with an error and dropped; at most 5 files are taken per
+    poll; files are read through `head -c 2048` and symlinks never; requests
+    older than 3 minutes and replies older than 10 are deleted by the poll. A
+    request being run is not taken twice. **Watch out:** a launch with no ▶
+    press starts an agent that spends tokens; the owner's asking their Captain
+    to launch is the instruction, as for a local Captain's `herdr-app do`.
   - **The watch script is copied there.** When the Captain button starts a Captain
     in a remote space, the helm writes `captain-watch.py` to the machine's
     `~/.cache/herdr-helm/` (it needs only `python3`, `hc`, `bd` and `git`) and
     fills `{watch}` with that path; the copy rides as an argument of `exec`, as a
     mod's `exec` has no standard input (a 19 KB script arrived byte for byte).
     With no `python3` or a failed copy the Captain watches with `hc ls` and
-    `hc wait`.
+    `hc wait`. `engage.sh` is copied the same way and needs only `sh`; if its
+    copy fails the Captain asks for a ▶ press instead.
   - **Close-out by hand** (`captain.md`, Closing out without the helm): the
     Captain makes `closeout.check`'s checks itself, in order: the crew member's
     screen, the bead closed and the branch ahead of the base, a clean worktree
