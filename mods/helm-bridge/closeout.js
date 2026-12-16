@@ -74,9 +74,34 @@ async function terminalsAround(bead, tree, on) {
   return { space: space && { id: space.id, name: space.name, active: space.active }, stops };
 }
 
+// Folders of other apps' worktrees, which the sweep leaves alone (sweep.js APP_WORKTREE_ROOTS).
+const APP_ROOTS = ["/.codex/worktrees/", "/.claude/worktrees/"];
+
+// Why the sweep has no row for the bead, in words for the owner: crew started by hand are in
+// an app's worktree folder, and a folder named for the bead may hold another branch.
+async function noRowMessage(repo, bead, on) {
+  const plain = `No worktree of its own is on branch ${bead} (the main checkout is never closed out). Nothing to close.`;
+  const listing = await exec("git", ["-C", repo, "worktree", "list", "--porcelain"], { on, timeout: 30000 });
+  if (listing.code !== 0) return plain;
+  const trees = listing.stdout.trim().split("\n\n").map((block) => {
+    const f = Object.fromEntries(block.split("\n").map((l) => { const i = l.indexOf(" "); return i < 0 ? [l, ""] : [l.slice(0, i), l.slice(i + 1)]; }));
+    return { path: f.worktree ?? "", branch: (f.branch ?? "").replace(/^refs\/heads\//, "") };
+  }).filter((w) => w.path && w.path !== repo);
+  const held = trees.find((w) => w.branch === bead);
+  const named = trees.find((w) => w.path.split("/").pop() === bead);
+  const found = held ?? named;
+  if (found && APP_ROOTS.some((root) => found.path.includes(root))) {
+    return `${bead} has no worktree of its own: ${found.path} is in an app's worktree folder (crew started by hand, not by ▶ Engage), which the helm never removes. It needs manual cleanup: tell the owner and leave it in place.`;
+  }
+  if (named && named.branch !== bead) {
+    return `${named.path} is named for ${bead} but holds ${named.branch ? `branch ${named.branch}` : "no branch (detached)"}, so no worktree of its own is on branch ${bead}. Nothing to close${named.branch ? `; ask for ${named.branch} if that is the crew member's bead` : ""}.`;
+  }
+  return plain;
+}
+
 async function sweepRow(repo, bead, on) {
   const row = (await report(repo, on)).rows.find((r) => r.branch === bead);
-  if (!row) throw new Error(`No worktree of its own is on branch ${bead} (the main checkout is never closed out). Nothing to close.`);
+  if (!row) throw new Error(await noRowMessage(repo, bead, on));
   return row;
 }
 

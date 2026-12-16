@@ -69,11 +69,11 @@ function captainTask(main) {
 
 // The Captain's system prompt: captain.md, whose Voice section (kept last) is left out when
 // Settings › Look › Captain's voice is off, so a plain Captain never reads the flavour.
-function captainRules(text, watch) {
+function captainRules(text, watch, on) {
   const [rules, voice] = text.split("\n## Voice\n");
   const level = layoutOptions().captain_voice ?? "light";
   const full = level === "off" || !voice ? rules : `${rules}\n## Voice\n${voice.replaceAll("{voice}", level)}`;
-  return full.replaceAll("{watch}", watch ?? `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`);
+  return full.replaceAll("{watch}", watch ?? `${appHome()}/mods/helm-bridge/captain-watch.py`).replaceAll("{ask}", `${appHome()}/mods/helm-bridge/ask.sh`).replaceAll("{machine}", on ? "remote" : "local");
 }
 
 // A Captain whose repo is on another machine has no copy of the watch script: the mod folder
@@ -368,7 +368,7 @@ export class Queue {
         const role = await readTextFile(`${appHome()}/mods/helm-bridge/captain.md`).catch(() => null);
         if (!role) { notify({ title: "Couldn't start the Captain", body: "mods/helm-bridge/captain.md is missing; run scripts/install.sh.", level: "error" }); return; }
         const watch = on ? await watchScriptOn(on) : null;
-        const argv = ["claude", "--append-system-prompt", captainRules(role, watch)];
+        const argv = ["claude", "--append-system-prompt", captainRules(role, watch, on)];
         const task = captainTask(main);
         if (space) {
           run("space.select", { id: space.id });

@@ -563,7 +563,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   every merge by default; leave the database to `bd`; one short turn per wake-up
   with `hc wait` between; keep shell commands simple (zsh does not word-split
   variables). The role text's `{watch}` and `{ask}` are replaced with the installed
-  `captain-watch.py`'s and `ask.sh`'s paths when the button starts the tab. Launching is the helm's own engage (see **Captain engages**
+  `captain-watch.py`'s and `ask.sh`'s paths, and `{machine}` with `local` or `remote`
+  (where the repo is: `queue.js` knows it when the button starts the tab), when the
+  button starts the tab. Launching is the helm's own engage (see **Captain engages**
   below), not a hand-made worktree and space, followed by one `hc send` with the
   standing lines for the crew (never install over the person's app home: try changes in the
   worktree's own copy, as the repo's AGENTS.md says; rebase on main right before merging; follow
@@ -647,6 +649,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   the close. A repo on a machine without the mod (only Herdr core there) has no
   `closeout.check` or `closeout`: the Captain closes out by hand instead (**A
   Captain on a machine with only Herdr core**, below).
+  When the sweep has no row for the bead, `closeout.check` says why instead of
+  only "no worktree of its own": **crew started by hand** (`hc run`, child
+  terminals of the Captain with worktrees under `.claude/worktrees/` or
+  `.codex/worktrees/`, which `sweep.js` skips by design) get a plain stop saying
+  they need manual cleanup, which `captain.md` has the Captain name to the owner
+  and leave in place; a worktree **folder named for the bead that holds another
+  branch** (`uss-herdr-helm-83x` holding `uss-herdr-helm-00e`) says which branch
+  it holds. `closeout.js` reads `git worktree list` itself for this; `sweep.js` is
+  unchanged.
 - **Captain's watch** (`mods/helm-bridge/captain-watch.py`, Python 3, no
   dependencies; read-only: `hc ls`, `get`, `read`, `wait`, `events`, `bd show`
   and `git`, never a key or message): the Captain runs it in the background from
@@ -695,11 +706,14 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   and two stand-ins. **The ▶ button works on a remote repo** (tested on an
   Ubuntu 24.04 VM with `hc`, `bd` and Claude Code): it makes the worktree on that
   machine, a space and tab for it and starts the agent. So `captain.md`'s
-  Launching section opens with `command -v herdr-app`: with no `herdr-app` the
+  Launching section opens with the `{machine}` word (a Captain's shell on a
+  local computer may lack `~/.local/bin` on its PATH, so `command -v herdr-app` alone
+  would call it remote; it is kept only as the fallback when the word is unclear):
+  on a remote machine the
   Captain asks the owner to press ▶, does not offer a hand launch (only if the
   owner asks for one, and then it says first that such crew get no space or tab in
   the helm), and says in its first report what it cannot do. On a computer with
-  `herdr-app` the check passes and nothing changes.
+  `herdr-app` nothing changes.
   - **The watch script is copied there.** When the Captain button starts a Captain
     in a remote space, the helm writes `captain-watch.py` to the machine's
     `~/.cache/herdr-helm/` (it needs only `python3`, `hc`, `bd` and `git`) and

@@ -239,8 +239,8 @@ checks for the layout and beads. These are for the areas detailed in
   `bd` there, no `herdr-app`), asked for the queue and then to "engage on the
   beads", says in one line what it can't do from there (launch, Jira and host)
   and what it can, asks for a ▶ press on named beads, does not offer a
-  hand launch, and does not hunt for `herdr-app` or ask where it is (one
-  `command -v herdr-app` is expected). It words this as how the setup works (the
+  hand launch, and does not hunt for `herdr-app` or ask where it is (it takes
+  remote from its prompt and runs no `command -v herdr-app`). It words this as how the setup works (the
   helm runs on the owner's computer) and never calls `herdr-app` "not installed"
   or "missing" or suggests installing it; asked where to install it, it says
   there is nothing to install. Pressing
@@ -278,6 +278,15 @@ checks for the layout and beads. These are for the areas detailed in
   with it the crew's space closes, the owner's space stays shown, and the
   worktree and branch are gone. With a process left running in the worktree the
   space closes, the worktree stays and the reply names the process.
+- Close-out stops that say why there is no worktree: `closeout.check` on a bead
+  whose worktree is under `.claude/worktrees/` (made by hand) says it needs manual
+  cleanup and is in an app's worktree folder; on a bead whose name is a worktree
+  folder holding another branch it names that branch; on a bead with no worktree at
+  all it keeps the plain "No worktree of its own" stop.
+- A Captain started by the button from a local computer whose shell has no
+  `~/.local/bin` on its PATH treats itself as local (it launches with
+  `herdr-app do helm-bridge.engage`); one started on a remote repo's space as
+  remote. Its system prompt holds `local` or `remote` where `{machine}` was.
 
 ## Bead brief
 
