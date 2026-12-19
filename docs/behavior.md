@@ -278,6 +278,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   `transition()` takes `{ to, resolution, comment, fields }` and refuses, with the
   reason, a move missing what its screen needs. A resolution given for a move whose
   screen has none is left out.
+  The signed-in account's id (assign to me, unwatch, "is it mine") is kept under a
+  fingerprint of the credential, so variables that come to hold another account's
+  get that account's id.
   **Watch out:** a move's resolution is refused when its screen has none ("Field
   'resolution' cannot be set"; on the HERDRHELM site Done has no screen, so Jira sets
   it itself): REST reports whether it does, twg's discovery can't, so there a move to a

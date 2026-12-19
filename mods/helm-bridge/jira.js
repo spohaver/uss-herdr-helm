@@ -724,11 +724,19 @@ const needText = (text, what) => {
 // A change succeeded: tell every Jira view to read again.
 const changed = (value) => { setShared("helm.jira.changed", Date.now()); return value; };
 
-// The signed-in account's id (REST), asked once per connection.
+// The signed-in account's id (REST). Kept under a fingerprint of the credential itself (two
+// FNV-1a hashes; the credential isn't kept), so variables now holding another account's
+// get that account's id.
 const accounts = new Map();
+const fingerprint = (text) => [0x811c9dc5, 0x01000193].map((seed) =>
+  [...text].reduce((h, ch) => Math.imul(h ^ ch.codePointAt(0), 0x01000193) >>> 0, seed).toString(16)).join("");
 async function accountId(c) {
-  const key = `${base(c)}|${c.auth?.usernameEnv ?? ""}`;
-  if (!accounts.has(key)) accounts.set(key, (await get(c, "/rest/api/3/myself")).accountId);
+  const key = `${base(c)}|${fingerprint(await authHeader(c))}`;
+  if (!accounts.has(key)) {
+    const id = (await get(c, "/rest/api/3/myself")).accountId;
+    if (!id) throw new JiraError("http", "Jira didn't say which account this is.");
+    accounts.set(key, id);
+  }
   return accounts.get(key);
 }
 
