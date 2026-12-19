@@ -89,21 +89,25 @@ async function startPoint(main, on) {
 
 // What only the record of the worktree git has registered for `branch` holds, which
 // unregistering it would delete though its folder is gone: staged changes, or submodules'
-// repositories with commits perhaps pushed nowhere. Null when neither. git is asked each
-// record's branch: how a record stores it, and its path, differ (reftable, relative paths).
+// repositories with commits perhaps pushed nowhere. Null when neither, and throws unless the
+// record was found and read. git is asked each record's branch: how a record stores it, and
+// its path, differ (reftable, relative paths).
 const HELD = `
 for r in "$1"/worktrees/*; do
   [ "$(git --git-dir="$r" symbolic-ref -q HEAD)" = "refs/heads/$2" ] || continue
+  echo found
   git --git-dir="$r" diff --cached --quiet
-  [ $? = 1 ] && echo "staged changes"
+  case $? in 0) ;; 1) echo "staged changes" ;; *) exit 3 ;; esac
   [ -n "$(ls -A "$r/modules" 2>/dev/null)" ] && echo "submodule repositories"
 done
 true
 `;
 async function held(branch, main, on) {
   const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], main, on);
-  const found = await exec("sh", ["-c", HELD, "sh", common.out, branch], { cwd: main, on, timeout: 30000 }).catch(() => null);
-  return found?.stdout.trim().split("\n").filter(Boolean).join(" and ") || null;
+  const asked = await exec("sh", ["-c", HELD, "sh", common.out, branch], { cwd: main, on, timeout: 30000 }).catch(() => null);
+  const [found, ...only] = asked?.code === 0 ? asked.stdout.trim().split("\n") : [];
+  if (found !== "found") throw new Error(`Couldn't check what git still holds for the missing worktree of ${branch}, so it is left as it is. If nothing there is wanted, run: git worktree remove --force <its folder> (git worktree list shows it), then engage again.`);
+  return only.filter((x) => x !== "found").join(" and ") || null;
 }
 
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's
@@ -120,6 +124,7 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const list = parseList((await git(["worktree", "list", "--porcelain"], top.out, on)).out);
   const main = list[0]?.path ?? top.out;
   const existing = list.find((w) => w.branch === branch);
+  let replaced = null;
   if (existing) {
     // git goes on listing a worktree whose folder was deleted. `test` answering 1 is a
     // missing folder; no answer at all is not.
@@ -136,6 +141,7 @@ export async function ensureWorktree({ cwd, on, branch }) {
     await exec("rmdir", [existing.path], { on, timeout: 10000 }).catch(() => {});
     const removed = await git(["worktree", "remove", existing.path], main, on);
     if (!removed.ok) throw new Error(`The folder ${existing.path} is no longer a worktree but still holds files. Move them away, then engage again. (${removed.err})`);
+    replaced = existing.path;
   }
 
   const root = await worktreeRoot(on);
@@ -164,5 +170,5 @@ export async function ensureWorktree({ cwd, on, branch }) {
   // one never committed to.
   const r = await git(["-c", "core.logAllRefUpdates=true", ...add], main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
-  return { path, created: true, behind };
+  return { path, created: true, behind, replaced };
 }

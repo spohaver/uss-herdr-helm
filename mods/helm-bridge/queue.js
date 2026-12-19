@@ -550,6 +550,8 @@ export class Queue {
       }
       const wt = await ensureWorktree({ cwd, on, branch: b.id });
       if (!quiet) setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
+      // A folder that was moved, not deleted, would go on working on the new one's records.
+      if (wt.replaced) notify({ title: `Engaging ${b.id}: new worktree`, body: `The one at ${wt.replaced} was missing, so git's record of it was dropped. If you moved that folder, don't work in it any more: it now shares the new worktree's index and branch.`, level: "warning" });
       const full = wt.behind ? `${task} The branch ${b.id} came from origin and lacks commits that are on ${wt.behind}: check whether its work is already merged, and bring it up to date before building on it.` : task;
       const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
       if (space) {

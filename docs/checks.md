@@ -386,8 +386,9 @@ With a scratch repo and remote:
 - Stage a change in a bead's worktree and move its folder away: ▶ stops and
   says so, and nothing is unregistered. The same for one with an initialized
   submodule whose folder was deleted.
-- Delete or empty a bead's worktree folder, then ▶: a new one is made, and
-  another worktree whose folder is away stays in `git worktree list`.
+- Delete or empty a bead's worktree folder, then ▶: a new one is made, a
+  notice names the old folder, and another worktree whose folder is away stays
+  in `git worktree list`.
 - With `<id>` still on origin after a merge-commit merge and the local branch
   gone, ▶ starts it on the default branch. After a squash merge it tracks
   origin's and the task says it is behind.
