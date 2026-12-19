@@ -73,6 +73,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   changed the bead, or been told to save anyway) and `--clear-notes` for none,
   falling back to `--notes ""` on a `bd` that doesn't know that flag (1.3.x).
   The other three fields are written the same way on both.
+- **Watch out:** with `--json`, `bd` 1.3.4 and 1.4.0 print a refusal as a multi-line JSON
+  object (`{"error": "…"}`) on stderr and stdout. `bdErrorLine` reads its `error`; the first
+  line would be `{`, and the delete preview looks for "dependents" in the reason.
 
 ## Unsaved bead edits
 

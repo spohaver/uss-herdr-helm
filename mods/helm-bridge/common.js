@@ -51,7 +51,8 @@ function jsonError(text) {
   } catch { return null; }
 }
 
-// The line of bd's output that explains a failure, skipping its routine warnings.
+// Why bd failed: the error of its JSON refusal, else the line of its output that explains
+// it, skipping its routine warnings.
 export function bdErrorLine(r) {
   const json = jsonError(String(r.stderr ?? "")) ?? jsonError(String(r.stdout ?? ""));
   if (json) return json.split("\n")[0].replace(/^error:\s*/i, "");
