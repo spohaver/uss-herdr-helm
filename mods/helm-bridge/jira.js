@@ -537,7 +537,9 @@ export async function issue(c, key, { markdown = false } = {}) {
     const r = await twg(c, ["jira", "workitem", "get", k, "--comments", "--fields", fields]);
     x = r.data?.[0];
     const failed = r.warnings?.map(String).find((w) => w.startsWith("Could not fetch Jira comments:"));
-    if (failed) commentsError = failed.replace(/^[^:]*:\s*/, "").replace(/\.? Issue data returned without full comments\.$/, "");
+    // The reason can end in a whole error page (a gateway's HTML): that's left out.
+    if (failed) commentsError = failed.replace(/^[^:]*:\s*/, "").replace(/\.? Issue data returned without full comments\.$/, "")
+      .replace(/:\s*<[\s\S]*$/, "").replace(/\s+/g, " ").slice(0, 300);
     else raw = x?.comments ?? x?.comment?.comments ?? [];
   } else {
     x = await get(c, issuePath(k), { fields });
