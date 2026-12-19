@@ -209,6 +209,19 @@ async function twgPath() {
   throw new JiraError("notwg", "Herdr can't find the twg program. Install it, then run: twg login");
 }
 
+// Whether this twg lists each move's screen: 1.6 asks Jira for them, and leaves a move's
+// `fields` out when its screen has none. Asked only when no move lists any.
+let twgScreens = null;
+async function twgListsScreens() {
+  if (twgScreens === null) {
+    const r = await exec(await twgPath(), ["--version"], { timeout: 10000 }).catch(() => null);
+    const [, major, minor] = /(\d+)\.(\d+)/.exec(r?.code === 0 ? r.stdout : "") ?? [];
+    if (!major) return false;   // not remembered: asked again next time
+    twgScreens = Number(major) > 1 || (Number(major) === 1 && Number(minor) >= 6);
+  }
+  return twgScreens;
+}
+
 // One twg command for a connection, as parsed JSON ({ data, pageInfo?, ... }). The sign-in
 // is the program's own; only the site is passed. A change (write) maps its failures with
 // writeError, so a refusal reads as "not allowed to change" rather than "can't see".
@@ -843,8 +856,10 @@ export async function setStoryPoints(c, key, points) {
 // [{ id, name, kind: "choice" | "text" | "number" | "other", values: [{ id, name }] }]; a
 // field of kind "other" is one the helm can't ask for (a person, several values), so the
 // move is refused with the reason instead (see transition()).
-// twg's discovery lists no screens, so a move to a done status there offers a resolution
-// from Jira Cloud's usual names, optional (Jira refuses the move itself if it needed one).
+// twg lists a move's screen fields too, but not their defaults, so there the resolution is
+// optional and the other fields aren't asked for. An older twg that may list no screens
+// marks its moves `unlisted`: a move to a done status offers a resolution from Jira Cloud's
+// usual names, and whatever is given is sent (Jira refuses what it won't take).
 const TWG_GROUP = { "to do": "todo", "in progress": "progress", done: "done" };
 export const transitions = (c, key) => movesFrom(c, key, false);
 
@@ -860,10 +875,15 @@ function screenField(id, f) {
 async function movesFrom(c, key, write) {
   if (isTwg(c)) {
     const r = await twg(c, ["jira", "workitem", "transitions", "query", `--id=${needKey(key)}`], write);
-    return (r.data?.transitions ?? []).map((t) => {
+    const list = r.data?.transitions ?? [];
+    const screens = list.some((t) => Array.isArray(t.fields)) || await twgListsScreens();
+    return list.map((t) => {
       const group = TWG_GROUP[String(t.category ?? "").toLowerCase()] ?? "todo";
+      const res = t.fields?.find((f) => f.fieldId === "resolution");
+      const listed = res ? { required: false, values: (res.allowedValues ?? []).map((v) => v.name).filter(Boolean) } : null;
       return { id: String(t.id), name: t.name ?? t.toName ?? "", to: t.toName ?? t.name ?? "", group,
-        resolution: group === "done" ? { required: false, values: null } : null, fields: [] };
+        resolution: screens ? listed : group === "done" ? { required: false, values: null } : null,
+        fields: [], ...(screens ? {} : { unlisted: true }) };
     });
   }
   const r = await get(c, `${issuePath(key)}/transitions`, { expand: "transitions.fields" });
@@ -892,7 +912,8 @@ export async function resolutions(c, move) {
 // Moves the issue to a status: `to` is a move's id, the status it lands in, or the move's
 // name. resolution (a name), comment (plain text) and fields ({ id: value }, for the
 // screen's other required fields: a choice's name, text, or a number) go with it when
-// given, a resolution only when the move's screen has one. Nothing is filled in for the
+// given, a resolution only when the move's screen has one (else it is left out, and the
+// move returned says `dropped: ["resolution"]`). Nothing is filled in for the
 // caller: a move whose screen needs a resolution or a field that isn't given, or a field the
 // helm can't ask for, is refused with the reason.
 export async function transition(c, key, { to, resolution, comment, fields = {} } = {}) {
@@ -915,7 +936,8 @@ export async function transition(c, key, { to, resolution, comment, fields = {} 
     } else extra[f.id] = String(v).trim();
   }
   // Jira refuses a resolution on a move whose screen has none.
-  const set = { ...extra, ...(resolution && move.resolution ? { resolution: { name: resolution } } : {}) };
+  const takes = Boolean(move.resolution || move.unlisted);
+  const set = { ...extra, ...(resolution && takes ? { resolution: { name: resolution } } : {}) };
   const note = String(comment ?? "").trim();
   if (isTwg(c))
     await twg(c, ["jira", "workitem", "transition", `--id=${needKey(key)}`, `--transition-id=${move.id}`,
@@ -926,7 +948,7 @@ export async function transition(c, key, { to, resolution, comment, fields = {} 
     ...(Object.keys(set).length ? { fields: set } : {}),
     ...(note ? { update: { comment: [{ add: { body: adf(note) } }] } } : {}),
   } });
-  return changed(move);
+  return changed(resolution && !takes ? { ...move, dropped: ["resolution"] } : move);
 }
 
 // The sprints an issue of `project` can be moved into: the active and planned sprints of

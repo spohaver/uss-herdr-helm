@@ -277,15 +277,17 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   values }` from the move's screen) and `fields` (the other required screen fields);
   `transition()` takes `{ to, resolution, comment, fields }` and refuses, with the
   reason, a move missing what its screen needs. A resolution given for a move whose
-  screen has none is left out.
+  screen has none is left out, and the move answered says so (`dropped`).
   The signed-in account's id (assign to me, unwatch, "is it mine") is kept under a
   fingerprint of the credential, so variables that come to hold another account's
   get that account's id.
   **Watch out:** a move's resolution is refused when its screen has none ("Field
   'resolution' cannot be set"; on the HERDRHELM site Done has no screen, so Jira sets
-  it itself): REST reports whether it does, twg's discovery can't, so there a move to a
-  done status offers an optional resolution (from Jira Cloud's usual names) and Jira's
-  own refusal is shown if it isn't wanted.
+  it itself). Both kinds report the screen: twg 1.6 lists a move's `fields`
+  (`fieldId`, `required`, `allowedValues`, no defaults, so the resolution is optional
+  there) and leaves the key out when there are none. An older twg that lists no
+  screens offers an optional resolution on a move to a done status (from Jira Cloud's
+  usual names), sends whatever is given, and shows Jira's refusal.
   **New ticket** (the Jira panel's +, jiracreate.js, a 600×700 dialog; jira.js
   does the reading and the create): PROJECT (a find box over the site's projects,
   starting as the project the panel shows for this folder; a "my work" or JQL panel
