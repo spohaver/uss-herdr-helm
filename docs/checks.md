@@ -383,6 +383,9 @@ With a scratch repo and remote:
 
 - Delete or empty a bead's worktree folder, then ▶: a new one is made, and
   another worktree whose folder is away stays in `git worktree list`.
+- With `<id>` still on origin after a merge-commit merge and the local branch
+  gone, ▶ starts it on the default branch. After a squash merge it tracks
+  origin's and the task says it is behind.
 - With `<id>` only on origin, ▶ tracks it. With no such branch, on a main
   checkout left on a feature branch, the new one starts from the default branch,
   with origin's newest commits.

@@ -547,12 +547,13 @@ export class Queue {
       }
       const wt = await ensureWorktree({ cwd, on, branch: b.id });
       if (!quiet) setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
+      const full = wt.behind ? `${task} The branch ${b.id} came from origin and lacks commits that are on ${wt.behind}: check whether its work is already merged, and bring it up to date before building on it.` : task;
       const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
       if (space) {
         if (!quiet) run("space.select", { id: space.id });
-        run("tab.new", { space: space.id, name: b.id, folder: wt.path, argv: ["claude"], task, ...focus });
+        run("tab.new", { space: space.id, name: b.id, folder: wt.path, argv: ["claude"], task: full, ...focus });
       } else {
-        run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task, ...focus });
+        run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task: full, ...focus });
       }
       return { status: "started", text: `Started ${b.id}: worktree ${wt.path}, a space and a tab named ${b.id}. Once its session is up, send it the standing notes.` };
     } catch (e) {

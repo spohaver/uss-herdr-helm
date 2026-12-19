@@ -89,7 +89,8 @@ async function startPoint(main, on) {
 
 // The checkout for `branch`: an existing worktree on it, else a new one. A branch that
 // exists is checked out; one that is only on origin (worked on from another machine) is
-// tracked; a new one starts from the default branch.
+// tracked; a new one starts from the default branch. `behind` names the default branch
+// when a tracked one lacks commits of it (it may be merged already, by a squash).
 export async function ensureWorktree({ cwd, on, branch }) {
   const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
   if (!top.ok) throw new Error(`${cwd} is not in a git repository.`);
@@ -113,21 +114,22 @@ export async function ensureWorktree({ cwd, on, branch }) {
 
   const root = await worktreeRoot(on);
   const path = `${root}/${main.split("/").pop()}/${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
-  let add = ["worktree", "add", path, branch];
+  let add = ["worktree", "add", path, branch], behind = null;
   if (!await hasRef(`refs/heads/${branch}`, main, on)) {
     // So that work from another machine is seen. No origin, or no answer: what is here.
     await git(["fetch", "--quiet", "origin"], main, on, 30000).catch(() => {});
+    const [tracked, start] = [await onOrigin(branch, main, on), await startPoint(main, on)];
     const remote = `refs/remotes/origin/${branch}`;
-    if (!await onOrigin(branch, main, on)) add = ["worktree", "add", "--no-track", "-b", branch, path, await startPoint(main, on)];
-    else if (!(await git(["merge-base", "--is-ancestor", remote, await startPoint(main, on)], main, on)).ok) add = ["worktree", "add", "--track", "-b", branch, path, remote];
-    else {
-      // Nothing of its own on it: made with a reflog entry of ours, as git's "Created from"
-      // origin's branch counts as work done elsewhere (hasWork, sweep.js).
-      await git(["update-ref", "-m", "helm: from origin, nothing of its own", `refs/heads/${branch}`, remote, ""], main, on);
-      await git(["branch", `--set-upstream-to=origin/${branch}`, branch], main, on);
-    }
+    const holds = async (a, b) => (await git(["merge-base", "--is-ancestor", a, b], main, on)).ok;
+    // Origin's branch with nothing the default branch lacks (empty, or merged and engaged
+    // again) would start the agent behind. A new branch from the default one still descends
+    // from it, so it pushes there.
+    if (tracked && !await holds(remote, start)) {
+      add = ["worktree", "add", "--track", "-b", branch, path, remote];
+      if (!await holds(start, remote)) behind = start.replace(/^refs\/(remotes|heads)\//, "");
+    } else add = ["worktree", "add", "--no-track", "-b", branch, path, start];
   }
   const r = await git(add, main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
-  return { path, created: true };
+  return { path, created: true, behind };
 }

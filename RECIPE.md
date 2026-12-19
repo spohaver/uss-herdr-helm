@@ -447,7 +447,7 @@ an add box. Field text and comments are drawn as Markdown (see
   `layout.select`, `window.*`).
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
   close, reopen, undefer, delete, epic status, human respond/dismiss, config get),
-  `git` (rev-parse, config user.name, fetch, ls-remote, update-ref, worktree list/add, show-ref, symbolic-ref, remote get-url,
+  `git` (rev-parse, config user.name, fetch, ls-remote, worktree list/add, show-ref, symbolic-ref, remote get-url,
   status, log, reflog, rev-list, merge-base, ls-files, check-ignore, worktree
   remove, branch -d/-D), `gh pr list` (sweep,
   PRs/MRs, the watcher), `glab mr list` (PRs/MRs), `gh pr view|comment|ready|review|close|reopen`,

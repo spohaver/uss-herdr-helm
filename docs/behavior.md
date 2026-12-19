@@ -140,9 +140,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   gone or emptied is unregistered and made again, leaving other worktrees as
   they are (a locked one, or a folder that lost its `.git` but holds files,
   stops with a notice). An existing branch is checked out as it is; else, after a `git fetch
-  origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists;
-  one with nothing beyond the default branch is made so it doesn't count as
-  worked on);
+  origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
+  when it has commits the default branch lacks, and the agent's task says so if
+  it also lacks some of the default branch's (merged by a squash, perhaps); one
+  with none (empty, or merged and engaged again) is made from the default
+  branch, which it pushes onto;
   else a new branch starts from the default branch (origin's `HEAD`, else `main`
   or `master`): origin's copy when the local one is behind it or missing, else
   the local one, which keeps unpushed commits. It tracks nothing. A fetch that
