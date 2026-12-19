@@ -188,6 +188,8 @@ checks for the layout and beads. These are for the areas detailed in
   `notgithub.example`) that nobody signed in to shows Unknown host in Issues
   and PRs/MRs, and neither CLI connects to it; a self-hosted GitLab `glab` is
   signed in to still lists, whatever its name.
+- MERGE with Merge commit on a throwaway GitLab MR that has Squash ticked on
+  the web makes a merge commit, not a squash.
 
 ## Captain
 

@@ -206,8 +206,9 @@ export function write(kind, repo, n, op, v, where) {
       case "unapprove": return gl("mr", "revoke", N);
       case "close": return put({ state_event: "close" });
       case "reopen": return put({ state_event: "reopen" });
-      // The MR's own remove-source-branch setting wins over a missing flag, so set it first.
-      case "merge": return put({ remove_source_branch: String(v.deleteBranch) }).then(() => gl("mr", "merge", N, "--yes", "--auto-merge=false",
+      // The MR's own remove-source-branch and squash settings win over a missing flag (glab
+      // sends neither when off), so set both first.
+      case "merge": return put({ remove_source_branch: String(v.deleteBranch), squash: String(v.method === "squash") }).then(() => gl("mr", "merge", N, "--yes", "--auto-merge=false",
         ...(v.method === "squash" ? ["--squash"] : []), ...(v.deleteBranch ? ["--remove-source-branch"] : []), ...(v.sha ? ["--sha", v.sha] : [])));
     }
   }

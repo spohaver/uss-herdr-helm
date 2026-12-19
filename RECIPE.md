@@ -474,6 +474,8 @@ an add box. Field text and comments are drawn as Markdown (see
   `gh` or `glab` pointed at it can send it an environment token. Accept
   github.com, gitlab.com and hosts `auth status --hostname` knows
   ([Which host](docs/behavior.md#github-and-gitlab)).
+- `glab mr merge` without `--squash` sends no `squash`, and the MR's own setting
+  wins: set it on the MR first.
 - A block that's the hidden child of a stack keeps its timers but isn't drawn:
   anything the top bar or another view needs from it (the queue's counts) must
   be followed from a timer, not only from `render`. A copy also starts the
