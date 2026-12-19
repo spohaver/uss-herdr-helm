@@ -195,6 +195,8 @@ checks for the layout and beads. These are for the areas detailed in
   says line counts are partial.
 - A GitLab MR blocked by a status check, a locked path or a status the helm
   doesn't know shows BLOCKED with that reason, never "not known yet".
+- On a GitHub PR with a team asked to review, the team reads `@org/slug`; its ×
+  takes the request off, and + ADD with `org/slug` puts it back.
 
 ## Captain
 

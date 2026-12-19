@@ -38,7 +38,8 @@ async function github(repo, n, where) {
   const x = await run("gh", ["pr", "view", String(n), "-R", `${repo.host}/${repo.path}`, "--json", GH_FIELDS], where);
   const state = String(x.state ?? "").toLowerCase();
   const reviewers = new Map();
-  for (const r of x.reviewRequests ?? []) reviewers.set(r.login ?? r.name ?? r.slug, "requested");
+  // A team has no login; its slug is "org/slug" (its name is only for reading).
+  for (const r of x.reviewRequests ?? []) reviewers.set(r.login ?? r.slug ?? r.name, "requested");
   for (const r of x.latestReviews ?? []) {
     const s = String(r.state ?? "").toUpperCase();
     reviewers.set(r.author?.login ?? "?", s === "APPROVED" ? "approved" : s === "CHANGES_REQUESTED" ? "changes" : s === "DISMISSED" ? "dismissed" : "commented");

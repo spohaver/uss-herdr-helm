@@ -426,7 +426,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   The API's diffs are bare hunks with no `---`/`+++` file lines, so every line
   starting `+` or `-` counts. A collapsed or too-large file comes with no diff:
   it reads `+? −?` under FILES, the totals leave it out, and the brief says line
-  counts are partial.
+  counts are partial. A GitHub team asked to review shows as `@org/slug`.
   **Watch out:** GitLab answers 100 items a page at most, oldest notes first
   unless asked, so one request drops the newest comments of a long thread.
   Notes are asked newest first (`sort=desc`, shown oldest first), and notes,
@@ -454,7 +454,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   edit first reads the field as the host has it: if someone changed it since
   the edit began, the brief says so and offers Save mine anyway or Drop my
   edit. GitHub only withdraws a review request (someone who has reviewed
-  stays); GitLab removes any reviewer. Approve is hidden on your own GitHub PR
+  stays); GitLab removes any reviewer. A GitHub team (`org/slug`, added or
+  removed) goes in `team_reviewers[]` by its slug alone; removing one also
+  sends an empty `reviewers[]`, which GitHub requires. Approve is hidden on your own GitHub PR
   (GitHub refuses it); GitLab says whether you may approve. Who you are comes
   from `gh api user` / `glab api user`, the label chips from `gh label list` /
   `glab api labels`.

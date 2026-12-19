@@ -158,7 +158,8 @@ export async function current(kind, repo, n, where) {
 
 // One change. `op` and its value:
 //   comment text · title text · body text · addLabel [names] · removeLabel name ·
-//   addPerson [logins] · removePerson login (reviewers on a PR/MR, assignees on an issue) ·
+//   addPerson [logins] · removePerson login (reviewers on a PR/MR, assignees on an issue;
+//   a GitHub reviewing team is "org/slug") ·
 //   ready · draft · approve · unapprove (GitLab) · close · closeNotPlanned (GitHub issues) · reopen ·
 //   merge { method, deleteBranch, sha }: only while the head is still `sha`, merged now
 //   (never queued as auto-merge); with -R gh leaves local branches alone.
@@ -170,16 +171,20 @@ export function write(kind, repo, n, op, v, where) {
     const noun = GH_NOUN[kind], base = `repos/${repo.path}`;
     const gh = (...a) => cli("gh", [...a, "-R", ghRepo(repo)], where, { json: false });
     const api = (method, path, fields) => cli("gh", ["api", "--hostname", repo.host, "-X", method,
-      ...fields.flatMap(([k, val]) => ["-f", `${k}=${val}`]), `${base}/${path}`], where, { json: false });
-    const people = kind === "reviews" ? [`pulls/${N}/requested_reviewers`, "reviewers[]"] : [`issues/${N}/assignees`, "assignees[]"];
+      ...fields.flatMap(([k, val]) => ["-f", val === undefined ? k : `${k}=${val}`]), `${base}/${path}`], where, { json: false });
+    const people = kind === "reviews" ? `pulls/${N}/requested_reviewers` : `issues/${N}/assignees`;
+    // A team is "org/slug" (a login has no "/"): GitHub takes it apart from the users, by slug.
+    const person = (x) => kind !== "reviews" ? ["assignees[]", x]
+      : x.includes("/") ? ["team_reviewers[]", x.split("/").pop()] : ["reviewers[]", x];
     switch (op) {
       case "comment": return gh(noun, "comment", N, "--body", v);
       case "title": return api("PATCH", `issues/${N}`, [["title", v]]);
       case "body": return api("PATCH", `issues/${N}`, [["body", v]]);
       case "addLabel": return api("POST", `issues/${N}/labels`, v.map((x) => ["labels[]", x]));
       case "removeLabel": return api("DELETE", `issues/${N}/labels/${encodeURIComponent(v)}`, []);
-      case "addPerson": return api("POST", people[0], v.map((x) => [people[1], x]));
-      case "removePerson": return api("DELETE", people[0], [[people[1], v]]);
+      case "addPerson": return api("POST", people, v.map(person));
+      // GitHub requires reviewers[] here, so a team goes with an empty one.
+      case "removePerson": return api("DELETE", people, [...(person(v)[0] === "team_reviewers[]" ? [["reviewers[]"]] : []), person(v)]);
       case "ready": return gh("pr", "ready", N);
       case "draft": return gh("pr", "ready", N, "--undo");
       case "approve": return gh("pr", "review", N, "--approve");

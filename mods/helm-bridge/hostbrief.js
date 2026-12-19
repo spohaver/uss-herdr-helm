@@ -375,6 +375,7 @@ export class HostBrief {
     const a = this.adding, typed = a.state.value().trim().toLowerCase();
     const have = new Set(r.labels.map((l) => l.toLowerCase()));
     const offer = a.what === "label" ? (a.labels ?? []).filter((l) => !have.has(l.toLowerCase()) && (!typed || l.toLowerCase().includes(typed))).slice(0, 16) : [];
+    const teams = this.kind === "reviews" && this.sel()?.kind === "github";
     return v_flex().gap(6)
       .child(Input.new(a.state).h(28).px(8).rounded(4).border_1().border_color(t.accent).bg(t.background)
         .text_size(12).text_color(t.foreground).font_family("Geist"))
@@ -383,7 +384,7 @@ export class HostBrief {
         h_flex().id(`rb-lo-${i}`).px(5).rounded(3).border(1).border_color(t.border).font_family(MONO).text_size(10).text_color(t.muted)
           .hover((s) => s.bg(t.hover).text_color(t.accent)).on_click((_e, cx) => this.add(cx, [l])).child(l)))))
       .child(h_flex().gap(6).items_center()
-        .child(div().flex_1().font_family(MONO).text_size(10).text_color(t.dim).child(a.what === "label" ? "Several: separate with commas" : "A login; several with commas"))
+        .child(div().flex_1().font_family(MONO).text_size(10).text_color(t.dim).child(a.what === "label" ? "Several: separate with commas" : teams ? "A login or org/team; several with commas" : "A login; several with commas"))
         .child(this.button(t, "rb-add-cancel", "Cancel", (_e, cx) => { this.endAdd(); cx.notify(); }))
         .child(this.button(t, "rb-add-go", "Add", (_e, cx) => this.addTyped(cx), { tone: "primary-solid" })));
   }
