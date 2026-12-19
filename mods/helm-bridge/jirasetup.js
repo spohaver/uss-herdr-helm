@@ -50,6 +50,7 @@ export class JiraSetup {
     this.saving = false;
     this.error = null;
     this.existing = null;  // the connection being edited, if any
+    this.cloudOf = { site: null, id: "" };  // the Cloud ID field's text, and the site it's for
   }
 
   init(cx) {
@@ -66,15 +67,24 @@ export class JiraSetup {
       if (what === "find") this.search(cx);
       cx.notify();
     };
-    this.site.on("change", changed("site"));
+    this.site.on("change", (e, cx) => { this.followSite(); changed("site")(e, cx); });
     this.email.on("change", changed("vars"));
     this.token.on("change", changed("vars"));
-    this.cloud.on("change", changed("cloud"));
+    this.cloud.on("change", (e, cx) => { this.keepCloud(this.cloud.value()); changed("cloud")(e, cx); });
     this.find.on("change", changed("find"));
     this.jql.on("change", changed("jql"));
     this.site.on("submit", (_e, cx) => this.runCheck(cx));
     if (checking()) return;
     cx.spawn(async (cx) => this.prefill(cx));
+  }
+
+  // A cloud ID names one site. The field holds it only while that site is entered, so it
+  // isn't used or saved for another, and typing the first site again brings it back.
+  keepCloud(id, site = normalizeSite(this.site.value())) { this.cloudOf = { site, id }; }
+
+  followSite() {
+    const { site, id } = this.cloudOf;
+    if (site && id) this.cloud.set_value(normalizeSite(this.site.value()) === site ? id : "");
   }
 
   // Edit what this folder already uses, if anything; then check it at once.
@@ -91,7 +101,7 @@ export class JiraSetup {
       if (c.auth?.usernameEnv) this.email.set_value(c.auth.usernameEnv);
       if (c.auth?.tokenEnv) this.token.set_value(c.auth.tokenEnv);
       this.id.set_value(c.id);
-      if (c.cloudId) this.cloud.set_value(c.cloudId);
+      if (c.cloudId) { this.cloud.set_value(c.cloudId); this.keepCloud(c.cloudId, normalizeSite(c.site)); }
       const chosen = scope?.source === "repo" ? scope.binding.jira : scope?.source === "default" ? value.preferences?.jiraDefault ?? {} : null;
       this.every = scope?.source === "default";
       if (chosen) {
@@ -139,6 +149,8 @@ export class JiraSetup {
   runCheck(cx) {
     const c = this.connection();
     if (!c) { this.check = { state: "error", message: "That doesn't look like a Jira site." }; cx.notify(); return; }
+    // One typed before there was a site is for the site it's first checked against.
+    if (!this.cloudOf.site) this.keepCloud(this.cloudOf.id, c.site);
     const sent = JSON.stringify(c);
     this.check = { state: "checking" }; this.list = null; this.more = false; this.found = null; cx.notify();
     cx.spawn(async (cx) => {
@@ -155,7 +167,7 @@ export class JiraSetup {
       this.check = result;
       this.list = result.list ?? null;
       this.more = Boolean(result.more);
-      if (result.cloudId && !this.cloud.value().trim()) this.cloud.set_value(result.cloudId);
+      if (result.cloudId && !this.cloud.value().trim()) { this.cloud.set_value(result.cloudId); this.keepCloud(result.cloudId, c.site); }
       cx.notify();
     });
   }

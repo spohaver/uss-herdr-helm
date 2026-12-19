@@ -281,7 +281,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   EVERY SPACE. This repo writes a binding; Every space writes
   `preferences.jiraDefault` and drops this repo's own binding so it follows
   the default too. The dialog opens on whichever applies here.
-  Advanced: profile id, cloud ID override, bearer sign-in. A connection's id is
+  Advanced: profile id, cloud ID override, bearer sign-in. A cloud ID names one
+  site, so the field belongs to the site it was read or typed for (one typed
+  before any site, to the site first checked): entering another site empties it,
+  so the check finds that site's own; entering the first site again brings it
+  back, unless another was typed or found meanwhile. A connection's id is
   never taken over by another site, whose bindings would then read the new one:
   the id of the connection being edited, or one made from the site's first
   label (`acme` for `acme.atlassian.net`), moves to `acme-2`, `acme-3`… when

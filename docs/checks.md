@@ -10,6 +10,10 @@ checks for the layout and beads. These are for the areas detailed in
   defaulted variables and a project pick with no other field touched; a
   variable Herdr can't see is named beside its field and in the check; a
   scoped token works without typing a cloud ID.
+- Editing a scoped-token connection and entering another site empties Advanced >
+  Cloud ID; Check asks the new site, and Save writes the new site's cloud ID (or
+  none), never the old one's. Retyping the first site before another check
+  brings its ID back.
 - With one connection saved for `acme.atlassian.net`, setting up
   `acme.example.com` in another repo saves it as `acme-2` and the first repo
   still reads `acme.atlassian.net`; typing an id that another site holds into
