@@ -79,7 +79,9 @@ times out: each removal makes its own parked folder (`mkdir`, so an earlier
 one's files are never moved onto) instead of testing whether the folder exists; a
 move is noted before it runs; putting back looks where each item is and moves
 only what isn't already in place; and the error names anything it can't confirm
-is back, instead of always saying the files were put back.
+is back, instead of always saying the files were put back. A command that got no
+answer may still be running: a move then says so, and after `git worktree remove`
+the files are left parked.
 
 ```
 MIT License

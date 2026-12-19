@@ -344,8 +344,10 @@ from the window):
   those files as they were; the next Remove parks into `<name>-<time>`.
 - A connection that drops after one ignored file is parked gives an error naming
   the files it couldn't confirm are back and the parked folder, not "put back".
-- A move that times out after moving its file has that file put back, and only
-  then says so.
+- A move that times out after moving its file has that file put back, and the
+  error says the move got no answer.
+- A `git worktree remove` that times out and finishes afterwards leaves the
+  ignored files in the parked folder, and the error says where.
 
 ## Developing the helm
 

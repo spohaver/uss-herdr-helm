@@ -852,7 +852,12 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   When a move or `git worktree remove` fails, the parked files are put back,
   including one whose move timed out after moving it. The error says they were
   put back only when each is confirmed in place; else it names the ones that
-  aren't (the first five) and the parked folder.
+  aren't (the first five) and the parked folder. A move that got no answer is
+  also reported as one that may still finish. When `git worktree remove` gets no
+  answer, the files stay parked.
+  **Watch out:** `exec` giving up on a command (a timeout, a lost machine)
+  doesn't mean the command stopped. Files put back into a worktree that git is
+  still deleting are deleted with it.
   **Watch out:** on a remote machine any call can fail or time out, and a failed
   `test -e` reads as "no such folder": moving then overwrites what an earlier
   removal parked there. Make the folder with `mkdir` (no `-p`) instead.

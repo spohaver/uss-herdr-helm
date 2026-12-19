@@ -48,10 +48,13 @@ function runner(on) {
       return r.code === 0 ? r.stdout : null;
     } catch { return null; }
   };
-  const ok = async (cmd, args) => {
-    try { return (await exec(cmd, args, { on, timeout: 30000 })).code === 0; } catch { return false; }
+  // The exit code, or null when there was no answer (timed out, machine unreachable):
+  // the command may then still be running.
+  const exit = async (cmd, args) => {
+    try { return (await exec(cmd, args, { on, timeout: 30000 })).code; } catch { return null; }
   };
-  return { on, run, ok, git: (dir, ...args) => run("git", ["-C", dir, ...args]) };
+  const ok = async (cmd, args) => (await exit(cmd, args)) === 0;
+  return { on, run, exit, ok, git: (dir, ...args) => run("git", ["-C", dir, ...args]) };
 }
 
 // prs.py pull_requests: by branch, as [{ state: OPEN|MERGED|CLOSED, head, label }].
@@ -300,7 +303,9 @@ export async function remove(path, on) {
         const from = `${path}/${rel}`, to = `${parked}/${rel}`;
         if (!await r.ok("mkdir", ["-p", dirname(to)])) throw new Error(`couldn't move ${rel}`);
         moves.push([from, to, rel]); // before mv: one that times out may still have moved it
-        if (!await r.ok("mv", [from, to])) throw new Error(`couldn't move ${rel}`);
+        const moved = await r.exit("mv", [from, to]);
+        if (moved === null) throw new Error(`no answer while moving ${rel}, which may still finish (look in ${parked})`);
+        if (moved !== 0) throw new Error(`couldn't move ${rel}`);
       }
       await r.ok("sh", ["-c", 'date -u +%Y-%m-%dT%H:%M:%SZ > "$1"', "sh", `${parked}/.parked-at`]);
     } catch (e) {
@@ -310,7 +315,10 @@ export async function remove(path, on) {
   }
 
   // git's own check before removing runs status, so it needs the same override.
-  if (!await r.ok("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", path])) {
+  const removed = await r.exit("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", path]);
+  if (removed !== 0) {
+    // With no answer git may still be deleting the folder, and would take what's put back.
+    if (removed === null) throw new Error(`git worktree remove got no answer and may still be running${moves.length ? `; the parked files stay in ${parked}` : ""}`);
     const unsure = await unpark(r, moves, parked);
     throw new Error(`git worktree remove failed; ${unsure ?? "parked files were put back"}`);
   }
@@ -333,5 +341,5 @@ async function unpark(r, moves, parked) {
   }
   if (!unsure.length) return null;
   const more = unsure.length > 5 ? ` and ${unsure.length - 5} more` : "";
-  return `couldn't confirm these were put back: ${unsure.slice(0, 5).join(", ")}${more}; look in ${parked}`;
+  return `couldn't confirm these were put back: ${unsure.slice(0, 5).join(", ")}${more}; compare ${parked} with the worktree`;
 }
