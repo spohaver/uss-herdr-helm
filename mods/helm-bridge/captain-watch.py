@@ -56,7 +56,7 @@ def ok(args, cwd=None, **kw):
         said = r.stderr or r.stdout
         if isinstance(said, bytes):
             said = said.decode(errors="replace")
-        raise Unavailable(f"{' '.join(args[:3])}: {said.strip()[:200]}")
+        raise Unavailable(f"{' '.join(args[:5])}: {said.strip()[:200]}")  # past a -c, to the command
     return r.stdout
 
 
