@@ -331,6 +331,10 @@ export async function remove(path, on, from = path) {
   const pids = processesInside(procs, path);
   if (pids.length) throw new Error(`processes still run in it: ${pids.join("; ")}`);
 
+  // git's own record of this worktree, to tell afterwards a refusal from a partial removal.
+  const record = (await r.git(path, "rev-parse", "--path-format=absolute", "--git-dir"))?.trim();
+  if (!record) throw new Error("git rev-parse failed in this worktree");
+
   // Ignored files: build output is dropped with the worktree, the rest is parked.
   // -z: by line, git quotes and escapes names outside ASCII, which then match no file.
   const ignoredOut = await r.git(path, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory");
@@ -373,11 +377,18 @@ export async function remove(path, on, from = path) {
   // git's own check before removing runs status, so it needs the same override.
   const removed = await r.exit("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", path]);
   if (removed !== 0) {
+    const stay = moves.length ? `; the parked files stay in ${parked}` : "";
+    const unfinished = (why) => Object.assign(new Error(why), { unfinished: true });
     // With no answer git may still be deleting the folder, and would take what's put back.
-    if (removed === null) {
-      const stay = moves.length ? `; the parked files stay in ${parked}` : "";
-      throw Object.assign(new Error(`git worktree remove got no answer and may still be running${stay}`), { unanswered: true });
+    if (removed === null) throw unfinished(`git worktree remove got no answer and may still be running${stay}`);
+    // Once past its checks git drops its record even when it couldn't delete the whole
+    // folder, which is then no worktree: nothing goes back into it.
+    const has = await r.exit("test", ["-e", record]);
+    if (has === 1) {
+      const also = branch ? ` Branch ${branch} wasn't deleted.` : "";
+      throw unfinished(`git worktree remove failed part way: git no longer has ${path} as a worktree, but couldn't delete all of its folder, so delete what is left by hand${stay}.${also}`);
     }
+    if (has !== 0) throw unfinished(`git worktree remove failed, and whether git still has ${path} as a worktree couldn't be checked${stay}`);
     const unsure = await unpark(r, moves, parked);
     throw new Error(`git worktree remove failed; ${unsure ?? "parked files were put back"}`);
   }

@@ -81,7 +81,10 @@ move is noted before it runs; putting back looks where each item is and moves
 only what isn't already in place; and the error names anything it can't confirm
 is back, instead of always saying the files were put back. A command that got no
 answer may still be running: a move then says so, and after `git worktree remove`
-the files are left parked.
+the files are left parked. A `git worktree remove` that fails after dropping its
+record of the worktree (it couldn't delete the whole folder) is told apart from
+a refusal by looking for that record: the files stay parked and the error says
+what is left and that the branch wasn't deleted.
 
 Later changes, for a bare repo, a submodule or a separate git dir, and so that a
 repo with many requests is read right:

@@ -190,9 +190,10 @@ async function closeOut(bead, loc) {
   const kept = (why) => new Error(`${closed ? `Space "${closed}" is closed, but the` : "The"} worktree ${c.worktree} is kept: ${why}.`);
   if (row.verdict !== "SAFE") throw kept(`the worktree sweep says ${row.verdict} (${row.notes.join("; ")})`);
   const done = await remove(row.path, loc.on, c.repo).catch((e) => {
-    if (!e.unanswered) throw kept(e.message);
-    // git got no answer to `worktree remove`: the folder may be going, so not "kept".
-    throw new Error(`${closed ? `Space "${closed}" is closed. ` : ""}Removing the worktree ${c.worktree} didn't finish: ${e.message}.`);
+    if (!e.unfinished) throw kept(e.message);
+    // `worktree remove` got no answer or stopped part way: the folder may be going, or be
+    // no worktree any more, so not "kept".
+    throw new Error(`${closed ? `Space "${closed}" is closed. ` : ""}Removing the worktree ${c.worktree} didn't finish: ${e.message.replace(/\.$/, "")}.`);
   });
   return { bead, closedSpace: closed, ...done };
 }

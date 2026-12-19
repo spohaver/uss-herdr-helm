@@ -435,6 +435,13 @@ With a scratch repo and remote:
 - A worktree whose MR/PR merged shows SAFE when someone else opened it, or it is
   not among the repo's newest 100. A submodule's and a separate git dir's
   `.scratch/parked` is made in the checkout, not the git folder.
+- With a finished worktree holding a read-only folder that has a file in it,
+  under an ignored `node_modules`, and another ignored file, Remove says git no
+  longer has it as a worktree, to delete what is left by hand, that the branch
+  wasn't deleted and where the parked file is; the parked file isn't in the
+  leftover folder. Through a close-out, the reply says removing didn't finish,
+  not that the worktree is kept. A locked worktree still says the parked files
+  were put back.
 
 With a stubbed `exec` over a scratch repo (a dropped connection can't be staged
 from the window):

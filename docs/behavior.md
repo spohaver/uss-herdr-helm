@@ -772,9 +772,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   named for the bead), selects the owner's space again, runs the sweep until the
   verdict is `SAFE` (its processes take a moment to end) and only then calls the
   sweep's own remove (checks once more, parks ignored files, `git worktree
-  remove`, deletes the branch). When `git worktree remove` gets no answer the
-  reply says removing didn't finish, not that the worktree is kept: git may
-  still be deleting it. If the verdict never gets
+  remove`, deletes the branch). When `git worktree remove` gets no answer (git
+  may still be deleting it), or fails after dropping the worktree (see
+  **Worktree sweep**), the reply says removing didn't finish, not that the
+  worktree is kept. If the verdict never gets
   there the worktree stays, and the reply says the space is already closed and
   why. **Watch out:** the space is closed before the sweep can see processes (with a terminal open
   its verdict is `CLOSE`), so a process the crew left running is reported after
@@ -999,7 +1000,17 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   put back only when each is confirmed in place; else it names the ones that
   aren't (the first five) and the parked folder. After a move that got no
   answer it says that move may still finish, not that nothing else changed. When
-  `git worktree remove` gets no answer, the files stay parked.
+  `git worktree remove` gets no answer, the files stay parked. When it fails and
+  git no longer has the worktree, they stay parked too, and the error says to
+  delete what is left of the folder by hand and that the branch wasn't deleted.
+  If it can't be checked whether git still has it, the error says that and the
+  files stay parked.
+  **Watch out:** once past its own checks, `git worktree remove` drops its
+  record of the worktree even when it can't delete the whole folder (exit 255,
+  say for a read-only folder under `node_modules`). What is left is no longer a
+  worktree, whether or not its `.git` file survived, so after a failure look for
+  the record (`rev-parse --git-dir`, read beforehand) before saying the worktree
+  is kept.
   **Watch out:** `exec` rejects, with no exit code, when it gives up on a
   command (a timeout, a lost machine). A local program is stopped then, but
   don't count on that for a remote one (not tried). Files put back into a
