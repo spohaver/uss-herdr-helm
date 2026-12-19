@@ -540,9 +540,12 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   `open` or `explorer.exe`). Errors say what to do: no folder,
   not a Git repository, no origin remote, an unknown host (with both `auth
   login --hostname` commands), `gh`/`glab` not
-  found (or not on Herdr's PATH), not signed in to the host (with the exact
+  found (or not on Herdr's PATH), timed out (30 s; Herdr rejects the run with
+  "… took longer than 30 s and was stopped"), rate limited, the host not
+  reached (the CLI's line names a network or certificate failure: then nothing
+  is said about signing in), not signed in to the host (with the exact
   `gh|glab auth login --hostname <host>`, found by `auth status --hostname`
-  after a failed list), rate limited, else the CLI's first line.
+  after a failed list), else the CLI's first line.
 
 ## Captain
 

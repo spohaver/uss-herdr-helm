@@ -197,6 +197,9 @@ checks for the layout and beads. These are for the areas detailed in
   doesn't know shows BLOCKED with that reason, never "not known yet".
 - On a GitHub PR with a team asked to review, the team reads `@org/slug`; its ×
   takes the request off, and + ADD with `org/slug` puts it back.
+- With the network off, or a `gh`/`glab` that takes over 30 s, the lists say
+  the host can't be reached or the CLI timed out, not "Not signed in" or "not
+  found".
 
 ## Captain
 

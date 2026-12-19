@@ -26,9 +26,14 @@ export function errorLine(r, cmd) {
   return !m ? answer : m[2].startsWith(m[1]) ? m[2] : `${m[2]} (HTTP ${m[1]})`;
 }
 
+// Herdr rejects an exec both when the program can't start and when its time is up:
+// "… took longer than 30 s and was stopped" (with "on <machine>" before "and" for a remote one).
+export const timedOut = (e) => /took longer than .+ and was stopped/.test(String(e?.message ?? e));
+
 export async function cli(cmd, args, where, { json = true, timeout = 30000, both = false } = {}) {
-  let r;
-  try { r = await exec(cmd, args, { cwd: where.cwd, on: where.on, timeout }); } catch { r = null; }
+  let r, thrown = null;
+  try { r = await exec(cmd, args, { cwd: where.cwd, on: where.on, timeout }); } catch (e) { thrown = e; }
+  if (thrown && timedOut(thrown)) throw new Error(`${cmd} didn't answer in ${timeout / 1000} s and was stopped`);
   if (!r || r.code === 127) throw new Error(`${cmd} not found`);
   if (r.code !== 0) throw new Error(errorLine(r, cmd));
   const out = r.stdout.trim();

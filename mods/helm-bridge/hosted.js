@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, checking, notify, shared, setShared, openOverlay } from "herdr";
-import { defaultBranch } from "./hostcli.js";
+import { defaultBranch, errorLine, timedOut } from "./hostcli.js";
 import { LABEL_FONT, MONO, GLYPH, label, location, originRepo, openLink, importBead, engageBead, noDatabase, ago, workShown } from "./common.js";
 
 // Issues and PRs/MRs for the focused repo, from the gh and glab CLIs. The repo comes
@@ -18,6 +18,10 @@ const KINDS = {
   issues: { title: "Issues", filters: ["open", "closed"] },
   reviews: { title: { github: "Pull requests", gitlab: "Merge requests" }, filters: ["open", "merged", "closed"] },
 };
+
+// A CLI's words for a request that got no answer, which says nothing about the sign-in.
+// Causes, not Go's `Get "https://…":` around them, which wraps a failed token refresh too.
+const NO_ANSWER = /error connecting to |dial (?:tcp|udp)|no such host|server misbehaving|connection (?:refused|reset|timed out)|network is unreachable|no route to host|i\/o timeout|TLS handshake timeout|context deadline exceeded|Client\.Timeout|x509:|": (?:unexpected )?EOF/i;
 
 
 // The command for a list, with the repo named explicitly so neither CLI guesses from
@@ -190,9 +194,10 @@ export class Hosted {
   async list({ cwd, on }, repo, filter) {
     const cli = CLI[repo.kind];
     const [cmd, args] = command(this.kind, repo, filter);
-    let r;
+    let r, thrown = null;
     try { r = await exec(cmd, args, { cwd, on, timeout: 30000 }); }
-    catch { r = null; }
+    catch (e) { thrown = e; }
+    if (thrown && timedOut(thrown)) return { repo, error: `${cli} timed out`, hint: `No list from ${repo.host} in 30 s. It's asked again on its own.` };
     if (!r || r.code === 127) return { repo, error: `${cli} not found`, hint: `Install ${cli} and sign in. If it is installed, it isn't on Herdr's PATH (see Watch out in RECIPE.md).` };
     if (r.code !== 0) return { repo, ...(await this.explain(r, repo, { cwd, on })) };
     try {
@@ -209,6 +214,9 @@ export class Hosted {
     const text = `${r.stderr}\n${r.stdout}`;
     const cli = CLI[repo.kind];
     if (/rate limit/i.test(text)) return { error: "Rate limited", hint: `${repo.host} is limiting requests. The list refreshes again on its own.` };
+    // glab wraps its message over lines, so the joined line is searched too.
+    const why = errorLine(r, cli);
+    if (NO_ANSWER.test(`${why}\n${text}`)) return { error: `Can't reach ${repo.host}`, hint: "Check the network or VPN. The list is asked again on its own.", detail: why };
     const auth = await exec(cli, ["auth", "status", "--hostname", repo.host], { cwd, on, timeout: 15000 }).catch(() => null);
     if (auth && auth.code !== 0) return { error: `Not signed in to ${repo.host}`, hint: "Sign in once in a terminal:", command: `${cli} auth login --hostname ${repo.host}` };
     const line = text.split("\n").map((l) => l.trim()).filter((l) => l && !/^error$/i.test(l))[0] ?? `${cli} failed`;
