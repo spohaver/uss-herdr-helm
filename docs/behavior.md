@@ -951,7 +951,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   beside a merged or closed one only when its head is of the branch's commits, so
   a stranger's fork using the same branch name doesn't hold it. A branch counts
   as committed to after a commit, cherry-pick or revert here, or when it was
-  created from origin's branch of the same name. With no `origin/HEAD`, the
+  created from origin's branch of the same name. A branch without that work and
+  with nothing a base lacks stays KEEP unless it is the very head of a request.
+  With no `origin/HEAD`, the
   bases are `main` or `master` and origin's copy of it. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and

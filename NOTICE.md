@@ -101,6 +101,8 @@ repo with many requests is read right:
   (`hasWork`, which the close-out uses too).
 - With no `origin/HEAD`, origin's `main` or `master` is a base beside the local
   one.
+- A request only speaks for a never-committed branch with nothing a base lacks
+  when the branch is its head, so a stranger's of the same name can't finish it.
 
 ```
 MIT License

@@ -259,10 +259,15 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
   const here = terms.filter((t) => inside(t.cwd, path));
   const pids = procs === null ? null : processesInside(procs, path);
   const onBase = PROTECTED_BRANCHES.has(branch) || baseList.some((b) => b.split("/").pop() === branch);
-  const notStarted = Boolean(branch) && !state && await neverCommitted(r, repo, branch);
-  const landed = Boolean(branch) && !notStarted
-    && (state === "MERGED" || (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", branch, b])))).some(Boolean));
-  const finished = !onBase && (landed || state === "CLOSED");
+  const merged = Boolean(branch)
+    && (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", branch, b])))).some(Boolean);
+  // A branch with nothing a base lacks is only spoken for by a request it is the head of:
+  // any author's are read, and a stranger's of the same name may well contain the base commit.
+  const tip = state && merged ? (await r.git(repo, "rev-parse", `refs/heads/${branch}`))?.trim() : null;
+  const spoken = Boolean(state) && (!merged || byBranch[branch].some((p) => p.head === tip));
+  const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch);
+  const landed = Boolean(branch) && !notStarted && (state === "MERGED" || merged);
+  const finished = !onBase && !notStarted && (landed || state === "CLOSED");
 
   let verdict;
   if (onBase) verdict = "KEEP";
