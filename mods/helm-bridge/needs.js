@@ -5,7 +5,8 @@ import { LABEL_FONT, MONO, GLYPH, label, queue, openLink } from "./common.js";
 
 // The Needs you list, a popup under the top bar's readout: agents waiting on the person,
 // beads labeled human, then what happened since they last looked (props.alerts, which
-// opening this list cleared from the count). props: { view: "needs", alerts, overlay }.
+// opening this list cleared from the count), and why PR/MR alerts are missing (props.note).
+// props: { view: "needs", alerts, note, overlay }.
 
 const ago = (ms) => {
   const m = Math.max(0, Math.round((Date.now() - ms) / 60000));
@@ -74,6 +75,9 @@ export class Needs {
           `${k.what}${a.n ? ` · ${a.id}` : ""} · ${ago(a.at)}`, () => (a.url ? openLink(a.url) : pick(a.id))));
       }
     }
+    if (p.note) list.child(h_flex().id("n-note").px(12).pt(10).gap(8).items_center().min_w(0)
+      .child(div().w(14).flex_none().font_family(MONO).text_size(12).text_color(t.blocked).child(GLYPH.alert))
+      .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.muted).child(p.note)));
     if (!waiting.length && !humans.length && !alerts.length) list.child(v_flex().p(14).gap(4)
       .child(label("All clear", t.dim, 10.5))
       .child(div().text_size(12).text_color(t.muted).child("Nothing is waiting on you.")));

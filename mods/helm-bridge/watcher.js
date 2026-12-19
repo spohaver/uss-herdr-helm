@@ -1,25 +1,35 @@
 import { exec, shared, setShared, window, checking } from "herdr";
 import { bd, location, originRepo, queue } from "./common.js";
-import { beadPrefix, githubAlerts, gitlabAlerts, closedAlerts, pending } from "./alerts.js";
+import { beadPrefix, githubAlerts, gitlabAlerts, closedAlerts, offReason, pending } from "./alerts.js";
+import { cli, ghRepo, glApi, glRepo } from "./hostcli.js";
 
 // Watches the focused repo for what the top bar's Needs you counts beside agents and
 // human beads: PRs/MRs merged and checks failed on bead branches (gh/glab), and beads
 // closed by agents. Each counts until the person opens the Needs you list, which moves
 // the repo's "last looked" time (shared, so it survives a restart) to now.
 //
-// gh and glab use their own sign-in; when either is missing or signed out, its alerts are
-// simply left out. Closed beads are a local bd call, so they poll more often.
+// gh and glab use their own sign-in; when a call fails (missing, signed out, rate limit,
+// no network), Needs you says so in one line (note()). Closed beads are a local bd call,
+// so they poll more often.
 
 const LOCAL_MS = 30000;      // bd
 const REMOTE_MS = 120000;    // gh / glab: two or three API calls a round
-const LIMIT = 20;
+const LIMIT = 20;            // closed beads
+// How many GitHub requests are read (fewer open ones, as it reads every check of each);
+// GitLab gives its 100 most recently updated.
+const MERGED = 100, OPEN = 50;
 export const SINCE_KEY = "helm.watch.since";   // { [repo]: ms the person last looked }
 
-async function json(cmd, args, { cwd, on }) {
-  const r = await exec(cmd, args, { cwd, on, timeout: 30000 }).catch(() => null);
-  if (!r || r.code !== 0) throw new Error(`${cmd} failed`);
-  const out = r.stdout.trim();
-  return out ? JSON.parse(out) : [];
+// Waits for every call: what answered, and one line for what didn't.
+async function readAll(noun, calls) {
+  const answers = await Promise.allSettled(calls);
+  const failed = answers.find((a) => a.status === "rejected");
+  // "off" when nothing at all was read: an empty list beside a failure is no alerts either.
+  const what = answers.some((a) => a.status === "fulfilled" && a.value?.length) ? "incomplete" : "off";
+  return {
+    got: answers.map((a) => (a.status === "fulfilled" ? a.value ?? [] : [])),
+    off: failed ? `${noun} alerts ${what}: ${offReason(failed.reason?.message)}` : null,
+  };
 }
 
 export class Watcher {
@@ -28,7 +38,8 @@ export class Watcher {
     this.repo = null;     // what "last looked" is kept under: the repo's shared git dir, so worktrees share it
     this.closed = [];     // closed beads, newest first
     this.remote = [];     // alerts from gh/glab for this repo
-    this.fetched = new Map();   // repo -> { alerts, at }: switching panes doesn't refetch
+    this.off = null;      // the line saying why some are missing, or null
+    this.fetched = new Map();   // repo -> { alerts, off, at }: switching panes doesn't refetch
     this.token = 0;
   }
 
@@ -44,7 +55,7 @@ export class Watcher {
   follow(cx) {
     const key = JSON.stringify(location());
     if (key === this.key) return;
-    this.key = key; this.repo = null; this.closed = []; this.remote = [];
+    this.key = key; this.repo = null; this.closed = []; this.remote = []; this.off = null;
     this.poll(cx);
   }
 
@@ -59,12 +70,12 @@ export class Watcher {
       const prefix = beadPrefix([...closed.map((b) => b.id), ...Object.keys(queue()?.titles ?? {})]);
       let got = this.fetched.get(repo);
       if (top?.code === 0 && prefix && !(got && Date.now() - got.at < REMOTE_MS)) {
-        got = { alerts: await this.fetchRemote(loc, prefix), at: Date.now() };
+        got = { ...await this.fetchRemote(loc, prefix), at: Date.now() };
         this.fetched.set(repo, got);
       }
       const remote = got?.alerts ?? [];
       if (token !== this.token) return;
-      this.repo = repo; this.closed = closed; this.remote = remote;
+      this.repo = repo; this.closed = closed; this.remote = remote; this.off = got?.off ?? null;
       // The first time the helm sees a repo it starts counting from now, not from its history.
       const since = shared(SINCE_KEY) ?? {};
       if (since[repo] === undefined) setShared(SINCE_KEY, { ...since, [repo]: Date.now() });
@@ -72,31 +83,39 @@ export class Watcher {
     });
   }
 
+  // { alerts, off }: what could be read, and why the rest couldn't.
   async fetchRemote(loc, prefix) {
     const origin = await exec("git", ["remote", "get-url", "origin"], { cwd: loc.cwd, on: loc.on, timeout: 5000 }).catch(() => null);
     const repo = origin?.code === 0 ? await originRepo(origin.stdout, loc.on) : null;
     try {
       if (repo?.kind === "github") {
-        const ref = `${repo.host}/${repo.path}`, list = (state, fields) =>
-          json("gh", ["pr", "list", "-R", ref, "--state", state, "--limit", String(LIMIT), "--json", fields], loc);
-        const [merged, open] = await Promise.all([
-          list("merged", "number,title,url,headRefName,mergedAt"),
-          list("open", "number,title,url,headRefName,updatedAt,statusCheckRollup"),
+        // Merged ones by last update, so an old one merged now is among them. Open ones without
+        // --search: that answers an empty list, not an error, for a repository the sign-in
+        // can't see, and a plain list is what then says so.
+        const list = (state, limit, fields, ...more) => cli("gh", ["pr", "list", "-R", ghRepo(repo), "--state", state,
+          ...more, "--limit", String(limit), "--json", fields], loc);
+        const { got: [merged, open], off } = await readAll("PR", [
+          list("merged", MERGED, "number,title,url,headRefName,mergedAt", "--search", "sort:updated-desc"),
+          list("open", OPEN, "number,title,url,headRefName,updatedAt,statusCheckRollup"),
         ]);
-        return githubAlerts({ merged, open }, prefix);
+        return { alerts: githubAlerts({ merged, open }, prefix), off };
       }
       if (repo?.kind === "gitlab") {
-        const ref = `https://${repo.host}/${repo.path}`;
-        const [merged, open, pipelines] = await Promise.all([
-          json("glab", ["mr", "list", "-R", ref, "--merged", "-F", "json", "-P", String(LIMIT)], loc),
-          json("glab", ["mr", "list", "-R", ref, "-F", "json", "-P", String(LIMIT)], loc),
-          json("glab", ["ci", "list", "-R", ref, "-F", "json", "-P", "50"], loc),
+        // The API, not `mr list`: it orders by last update the same way in every glab.
+        const list = (state) => glApi(repo, `merge_requests?state=${state}&order_by=updated_at&per_page=100`, loc);
+        const { got: [merged, open, pipelines], off } = await readAll("MR", [
+          list("merged"),
+          list("opened"),
+          cli("glab", ["ci", "list", "-R", glRepo(repo), "-F", "json", "-P", "50"], loc),
         ]);
-        return gitlabAlerts({ merged, open, pipelines }, prefix);
+        return { alerts: gitlabAlerts({ merged, open, pipelines }, prefix), off };
       }
-    } catch { /* missing or signed out: these alerts are left out */ }
-    return [];
+    } catch (e) { return { alerts: [], off: `Alerts off: ${offReason(e?.message)}` }; } // an answer of another shape
+    return { alerts: [], off: null };
   }
+
+  // The line for Needs you when gh or glab failed, else null.
+  note() { return this.off; }
 
   // What counts now, newest first.
   alerts() {

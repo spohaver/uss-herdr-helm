@@ -81,5 +81,15 @@ export function closedAlerts(closed, here = []) {
     .map((b) => ({ key: `closed:${b.id}`, kind: "closed", id: b.id, title: b.title, at: time(b.closed_at) }));
 }
 
+// Why gh or glab failed, in a few words for the one line Needs you shows.
+export function offReason(message) {
+  const m = String(message ?? "");
+  if (/^(gh|glab) not found$/.test(m)) return m;
+  if (/rate limit|\b429\b|too many requests/i.test(m)) return "rate limited";
+  if (/auth login|not logged in|\b401\b|unauthorized|unauthenticated|bad credentials|authentication/i.test(m)) return "signed out";
+  if (/error connecting|dial tcp|no such host|could not resolve (host|proxy)|network is|connection (refused|reset)|timeout|didn't answer/i.test(m)) return "no network";
+  return m.length > 90 ? `${m.slice(0, 89)}…` : m;
+}
+
 // Those newer than the last look, newest first.
 export const pending = (alerts, since) => alerts.filter((a) => a.at > since).sort((a, b) => b.at - a.at);

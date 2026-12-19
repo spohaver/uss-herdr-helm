@@ -168,7 +168,7 @@ export class Top {
     const alerts = this.watcher.alerts();
     const needCount = needs.length + humans.length + alerts.length;
     const goNeeds = () => {
-      openOverlay({ mod: "helm-bridge", kind: "popup", width: 400, height: 420, props: { view: "needs", alerts } });
+      openOverlay({ mod: "helm-bridge", kind: "popup", width: 400, height: 420, props: { view: "needs", alerts, note: this.watcher.note() } });
       this.watcher.acknowledge(alerts);
     };
     const stop = (_e, cx) => cx.stop_propagation();
@@ -213,7 +213,9 @@ export class Top {
         // Agent readouts
         .child(this.readout(t, "r-working", "Working", working, working ? t.working : t.dim))
         .child(this.readout(t, "r-needs", "Needs you", needCount, needCount ? t.blocked : t.dim, goNeeds)
-          .when(needCount > 0, (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1400 })))
+          .when(needCount > 0, (el) => el.loop("opacity", { from: 0.55, to: 1, period: 1400 }))
+          // Why the count may be short: gh or glab failed.
+          .when(Boolean(this.watcher.note()), (el) => el.tooltip(this.watcher.note())))
         .when(Boolean(captain), (el) => el.child(captain))
         .child(sep())
         .child(v_flex().justify_center().px(6).flex_none()
