@@ -99,6 +99,8 @@ repo with many requests is read right:
   unrelated to the branch (another fork's branch of the same name).
 - A branch created from origin's branch of its name counts as committed to
   (`hasWork`, which the close-out uses too).
+- With no `origin/HEAD`, origin's `main` or `master` is a base beside the local
+  one.
 
 ```
 MIT License

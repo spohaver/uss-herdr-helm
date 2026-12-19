@@ -138,7 +138,10 @@ function summary(reqs) {
 async function bases(r, repo) {
   const head = (await r.git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"))?.trim();
   if (head) return [head];
-  for (const b of ["main", "master"]) if (await r.git(repo, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) return [b];
+  for (const b of ["main", "master"]) if (await r.git(repo, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) {
+    // Origin's copy is a base too: work can get there while the local one is behind.
+    return await r.git(repo, "rev-parse", "--verify", "-q", `refs/remotes/origin/${b}`) ? [b, `origin/${b}`] : [b];
+  }
   return [];
 }
 
