@@ -30,9 +30,16 @@ export function errorLine(r, cmd) {
 // "… took longer than 30 s and was stopped" (with "on <machine>" before "and" for a remote one).
 export const timedOut = (e) => /took longer than .+ and was stopped/.test(String(e?.message ?? e));
 
+// `glab api --hostname` refuses a port (glab 1.99), so a GitLab on one is named in
+// GITLAB_HOST instead. Its other commands take the port in -R.
+function withPort(cmd, args) {
+  if (cmd !== "glab" || args[0] !== "api" || args[1] !== "--hostname" || !args[2].includes(":")) return [cmd, args];
+  return ["env", [`GITLAB_HOST=${args[2]}`, "glab", "api", ...args.slice(3)]];
+}
+
 export async function cli(cmd, args, where, { json = true, timeout = 30000, both = false } = {}) {
   let r, thrown = null;
-  try { r = await exec(cmd, args, { cwd: where.cwd, on: where.on, timeout }); } catch (e) { thrown = e; }
+  try { r = await exec(...withPort(cmd, args), { cwd: where.cwd, on: where.on, timeout }); } catch (e) { thrown = e; }
   if (thrown && timedOut(thrown)) throw new Error(`${cmd} didn't answer in ${timeout / 1000} s and was stopped`);
   if (!r || r.code === 127) throw new Error(`${cmd} not found`);
   if (r.code !== 0) throw new Error(errorLine(r, cmd));

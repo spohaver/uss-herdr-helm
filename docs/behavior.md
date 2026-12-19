@@ -401,6 +401,14 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   signed-in host prints as an unindented line of its own even when the sign-in
   fails (expired token, host down), and that line decides, not the exit code. A
   found host is remembered for an hour, a miss for a minute.
+  A web origin keeps a port of its own (`https://host:8443/…`: the host is
+  `host:8443`; 443 on https and 80 on http are dropped, and so is any ssh port,
+  which says nothing about the web's). `glab` signs in to such a host as
+  `host:8443` and takes it in `-R`, but `glab api --hostname` refuses a port
+  (glab 1.99), so those calls run as `env GITLAB_HOST=host:8443 glab api …`.
+  When neither CLI knows `host:8443`, a sign-in for the name alone serves if it
+  gets there: `glab`'s when its `api_host` is that host and port (`glab config
+  get api_host --host <name>`), and `gh`'s anyway, as `gh` has no ports.
 - **Start from an issue** (Issues' ▶): reads the body (`gh issue view <n> -R …
   --json body`, `glab issue view <n> -R … -F json`), then the open bead whose
   external ref is `gh-<n>` (github.com), `gl-<n>` (gitlab.com) or the issue's
@@ -539,7 +547,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   under the list, whose OPEN opens it in this computer's browser (`xdg-open`,
   `open` or `explorer.exe`). Errors say what to do: no folder,
   not a Git repository, no origin remote, an unknown host (with both `auth
-  login --hostname` commands), `gh`/`glab` not
+  login --hostname` commands, `glab`'s alone for a host with a port),
+  `gh`/`glab` not
   found (or not on Herdr's PATH), timed out (30 s; Herdr rejects the run with
   "… took longer than 30 s and was stopped"), rate limited, the host not
   reached (the CLI's line names a network or certificate failure: then nothing

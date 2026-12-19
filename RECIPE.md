@@ -453,7 +453,8 @@ an add box. Field text and comments are drawn as Markdown (see
   `gh api graphql` and `glab issue view|update|create` / `glab api` (the
   issue brief and New issue), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
-  list failed), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
+  list failed), `glab config get api_host` and `env GITLAB_HOST=… glab api` (a
+  GitLab on a port), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
   `sh` (remote `$HOME`; whether a Jira variable is set; with `mktemp`, `xargs` and
   `cp`, the sweep's status check), `test` (role skills),
   `printenv` (Jira's variables), `twg` (a twg Jira connection; `sh` finds it),
@@ -475,6 +476,8 @@ an add box. Field text and comments are drawn as Markdown (see
   `gh` or `glab` pointed at it can send it an environment token. Accept
   github.com, gitlab.com and hosts `auth status --hostname` knows
   ([Which host](docs/behavior.md#github-and-gitlab)).
+- Keep a web origin's port: `glab` needs it. `glab api --hostname` refuses
+  `host:port`, so name it in `GITLAB_HOST`.
 - `glab mr merge` without `--squash` sends no `squash`, and the MR's own setting
   wins: set it on the MR first.
 - A block that's the hidden child of a stack keeps its timers but isn't drawn:

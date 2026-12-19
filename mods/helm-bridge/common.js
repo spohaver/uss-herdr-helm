@@ -106,12 +106,17 @@ export function oldBd(on) {
 
 // The host and path in an origin URL: { host, path }, both null when it isn't one.
 // Handles https://host/path, ssh://git@host:port/path and git@host:path, with or
-// without ".git".
+// without ".git". A web address keeps a port of its own in the host ("host:8443"); an ssh
+// port says nothing about where the web and API are, so it's dropped.
+const WEB_PORTS = { http: "80", https: "443" };
 export function parseOrigin(url) {
   const u = String(url ?? "").trim();
-  const m = u.match(/^[a-z+]+:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+)$/i) ?? u.match(/^(?:[^@]+@)?([^:/]+):(.+)$/);
+  const full = u.match(/^([a-z+]+):\/\/(?:[^@/]+@)?([^/:]+)(?::(\d+))?\/(.+)$/i);
+  const m = full ?? u.match(/^(?:[^@]+@)?([^:/]+):(.+)$/);
   if (!m) return { host: null, path: null };
-  return { host: m[1].toLowerCase(), path: m[2].replace(/\.git\/?$/, "").replace(/\/+$/, "") };
+  const [name, path] = full ? [full[2], full[4]] : [m[1], m[2]];
+  const usual = full ? WEB_PORTS[full[1].toLowerCase()] : null, port = full?.[3];
+  return { host: `${name}${usual && port && port !== usual ? `:${port}` : ""}`.toLowerCase(), path: path.replace(/\.git\/?$/, "").replace(/\/+$/, "") };
 }
 
 // Which service a host is: "github", "gitlab" or null. github.com, gitlab.com, and any
@@ -146,10 +151,25 @@ export function hostKind(host, on) {
   return entry.kind;
 }
 
-// The repo behind an origin URL, on the machine it's on: { kind, host, path }.
+// Whether glab's sign-in for `name` sends its API calls to `host` (its api_host).
+async function reaches(name, host, on) {
+  const r = await exec("glab", ["config", "get", "api_host", "--host", name], { on, timeout: 10000 }).catch(() => null);
+  return r?.code === 0 && r.stdout.trim().toLowerCase() === host;
+}
+
+// The repo behind an origin URL, on the machine it's on: { kind, host, path }. For a host
+// with a port that neither CLI is signed in to as written, the sign-in by name alone
+// serves when it gets there: glab's when its api_host is that host and port, and gh's
+// anyway, since gh has no way to name a port.
 export async function originRepo(url, on) {
   const { host, path } = parseOrigin(url);
-  return { kind: await hostKind(host, on), host, path };
+  const kind = await hostKind(host, on);
+  const name = host?.replace(/:\d+$/, "");
+  if (!kind && name !== host) {
+    const byName = await hostKind(name, on);
+    if (byName === "github" || (byName === "gitlab" && await reaches(name, host, on))) return { kind: byName, host: name, path };
+  }
+  return { kind, host, path };
 }
 
 // Opens a web or mail link in this computer's browser (never on a remote machine).

@@ -200,6 +200,9 @@ checks for the layout and beads. These are for the areas detailed in
 - With the network off, or a `gh`/`glab` that takes over 30 s, the lists say
   the host can't be reached or the CLI timed out, not "Not signed in" or "not
   found".
+- An origin `https://<host>:<port>/…` with `glab` signed in as `<host>:<port>`
+  lists, briefs and merges on that port; the same with `glab` signed in as
+  `<host>` and `api_host: <host>:<port>`. An ssh origin's port is left off.
 
 ## Captain
 
