@@ -790,7 +790,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   its output and starts it again in one step, then reports. **Crew** are this
   computer's live agent terminals in any checkout of the repo whose tab name or
   worktree folder is a bead id (the Captain's own left out), plus worktrees named
-  for a bead with no terminal. It blocks in `hc wait` on each working one (at
+  for a bead with no terminal. The main checkout, where `bd show` and `git
+  rev-list` run, is found as `mainCheckout` (worktree.js) finds it, not taken
+  from git's first worktree entry, which for a submodule or a separate git dir
+  is the git folder (from a linked worktree of a separate git dir nothing
+  records the checkout, so there it still is the git folder). It blocks in `hc wait` on each working one (at
   most 60 s, so screens get looked at and new crew found); with none working `hc
   wait` has nothing to wait for, so it blocks on the next relevant line of `hc
   events`. With no crew aboard it keeps waiting. It exits only on news, meaning

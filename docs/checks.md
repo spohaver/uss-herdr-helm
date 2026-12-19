@@ -259,6 +259,9 @@ checks for the layout and beads. These are for the areas detailed in
   stopped at a permission prompt is named, with what it asks, at the next
   wake-up, and it is still at that prompt afterwards. One working on a silent
   command is reported `STALLED` once (try `--stall 1`).
+- In a submodule and in a clone with `--separate-git-dir`, `captain-watch.py
+  --now` run from the checkout lists an agent working there on a bead, and
+  reads bead statuses from that checkout's `bd`, not from the git folder.
 - A crew worktree with an edit to a file flagged `update-index
   --assume-unchanged` or `--skip-worktree` reads `1 uncommitted` in
   `captain-watch.py --now`, never `READY TO CLEAN`, though `git status` there

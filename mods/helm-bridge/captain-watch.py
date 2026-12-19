@@ -67,14 +67,43 @@ def parsed(text, what):
         raise Unavailable(f"{what}: not JSON")
 
 
-def checkouts(repo):
-    """The repo's checkouts, main first: [(path, branch or None)]."""
+def main_checkout(repo, listed):
+    """The main checkout, found as mainCheckout in worktree.js finds it. git's list starts with it
+    in an ordinary clone (`listed`), but names the git folder for a submodule or a separate git dir."""
+    # Resolved here, not by --path-format: git before 2.31 echoes that flag back as a line.
+    dirs = ok(["git", "rev-parse", "--git-dir", "--git-common-dir"], cwd=repo).splitlines()
+    git_dir, common = (os.path.realpath(os.path.join(repo, d)) for d in dirs)
+    # Asked from the main checkout itself: the folder at its top.
+    if git_dir == common:
+        top = sh(["git", "rev-parse", "--show-toplevel"], cwd=repo)
+        if top.returncode == 0 and top.stdout.strip():  # git before 2.25: 0 and nothing
+            return top.stdout.rstrip("\n")
+    # A submodule's git folder says where its checkout is.
+    r = sh(["git", "config", "--file", f"{common}/config", "--get", "core.worktree"], cwd=repo)
+    worktree = r.stdout.rstrip("\n")
+    if r.returncode == 0 and worktree:
+        path = os.path.realpath(os.path.join(common, worktree))
+        if os.path.isdir(path):
+            return path
+    return listed
+
+
+def worktree_list(repo):
+    """git's own list, the main entry first: [[path, branch or None]]."""
     found = []
     for line in ok(["git", "worktree", "list", "--porcelain"], cwd=repo).splitlines():
         if line.startswith("worktree "):
             found.append([line[9:], None])
         elif line.startswith("branch ") and found:
             found[-1][1] = line[7:].removeprefix("refs/heads/")
+    return found
+
+
+def checkouts(repo):
+    """The repo's checkouts, main first: [(path, branch or None)]."""
+    found = worktree_list(repo)
+    if found:
+        found[0][0] = main_checkout(repo, found[0][0])
     return [(p, b) for p, b in found if os.path.isdir(p)]
 
 
@@ -390,9 +419,9 @@ def wait(cur, stall_s, long_s, held_s):
     time.sleep(max(0, FLOOR_S - (time.time() - now)))
 
 
-def state_path(main, own):
+def state_path(repo_id, own):
     cache = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-    name = hashlib.sha1(os.path.realpath(main).encode()).hexdigest()[:12]
+    name = hashlib.sha1(os.path.realpath(repo_id).encode()).hexdigest()[:12]
     return os.path.join(cache, "herdr-helm", f"watch-{name}-{own or 'none'}.json")
 
 
@@ -409,6 +438,8 @@ def main():
 
     try:
         root = checkouts(a.repo)[0][0]
+        # git's first entry, checkout or git folder, is the same from every checkout: it names the state.
+        repo_id = worktree_list(a.repo)[0][0]
     except (Unavailable, IndexError) as e:
         sys.exit(f"Captain's watch: not a Git repository ({e}).")
 
@@ -421,7 +452,7 @@ def main():
         print("\n".join(lines) or "No crew aboard.")
         return
 
-    path = state_path(root, own)
+    path = state_path(repo_id, own)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     lock = open(path + ".lock", "w")
     if fcntl:
