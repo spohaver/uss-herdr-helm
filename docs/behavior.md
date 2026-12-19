@@ -137,13 +137,19 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
   (default `~/.herdr/worktrees`). A worktree git still lists but whose folder is
-  gone, moved or emptied is never replaced, as it may only be away (an unmounted
-  drive) and a new one would take over its record: nothing is started, and a
-  notice that stays five minutes names the old folder and what to run
+  gone, moved or emptied (its `.git` file is gone, which covers a locked one:
+  git never marks that prunable) is never replaced, as it may only be away (an
+  unmounted drive) and a new one would take over its record: nothing is started,
+  and a notice that stays five minutes names the old folder and what to run
   (`git worktree repair` if it moved; to discard it, `git worktree remove`
   after removing what is left of the folder; `unlock` first if locked). It says
-  when the record still holds staged changes or submodule repositories, or
-  couldn't be checked. An existing branch is checked out as it is; else, after a `git fetch
+  when the record still holds an unfinished rebase, staged changes, commits no
+  branch, tag or remote has, or submodule repositories, or couldn't be checked.
+  git doesn't list a mid-rebase or detached worktree on its branch, so a missing
+  one counts as the bead's when it is at the folder Engage would make (whatever
+  it has checked out there), is detached at `<repo>/<bead id>` under any
+  worktrees folder, or stopped mid-rebase or mid-bisect of the branch anywhere;
+  the notice says which. An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
   when it has commits the default branch lacks, and the agent's task says so if
   it also lacks some of the default branch's (merged by a squash, perhaps); one

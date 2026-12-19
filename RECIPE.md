@@ -557,7 +557,9 @@ an add box. Field text and comments are drawn as Markdown (see
   submodule or a separate git dir.
 - A missing worktree may only be moved or unmounted, and its record under
   `.git/worktrees/` holds its index and submodules' repositories: a new worktree
-  takes the record over, so Engage stops and says what to run instead.
+  takes the record over, so Engage stops and says what to run instead. git never
+  marks a locked one prunable (look for its `.git`), and lists a mid-rebase or
+  detached one on no branch (match it by folder or the rebase's `head-name`).
 - A bare repo writes no reflog for a new branch unless
   `core.logAllRefUpdates` is set, so it looks merged instead of untouched.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude

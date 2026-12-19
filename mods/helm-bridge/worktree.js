@@ -31,8 +31,9 @@ function parseList(text) {
   const out = [];
   let cur = null;
   for (const line of text.split("\n")) {
-    if (line.startsWith("worktree ")) out.push(cur = { path: line.slice(9), branch: null, prunable: false, locked: false });
+    if (line.startsWith("worktree ")) out.push(cur = { path: line.slice(9), branch: null, detached: false, prunable: false, locked: false });
     else if (line.startsWith("branch ") && cur) cur.branch = line.slice(7).replace(/^refs\/heads\//, "");
+    else if (line === "detached" && cur) cur.detached = true;
     else if (/^prunable\b/.test(line) && cur) cur.prunable = true;
     else if (/^locked\b/.test(line) && cur) cur.locked = true;
   }
@@ -87,25 +88,88 @@ async function startPoint(main, on) {
   return "HEAD";
 }
 
-// What only the record of the worktree git has registered for `branch` holds, which removing
-// the record would delete: staged changes, or submodules' repositories with commits perhaps
-// pushed nowhere. "" when neither, null unless the record was found and read. git is asked
-// each record's branch: how a record stores it, and its path, differ (reftable, relative paths).
-const HELD = `
+// Each worktree record git keeps (.git/worktrees/*): the folder it is for, its branch, and
+// the branch a rebase or bisect stopped in it started from. git is asked the branch, as
+// reftable stores it differently; the folder may be written relative to the record. null when
+// they couldn't be read.
+const RECORDS = `
 for r in "$1"/worktrees/*; do
-  [ "$(git --git-dir="$r" symbolic-ref -q HEAD)" = "refs/heads/$2" ] || continue
-  echo found
-  git --git-dir="$r" diff --cached --quiet
-  case $? in 0) ;; 1) echo "staged changes" ;; *) exit 3 ;; esac
-  [ -n "$(ls -A "$r/modules" 2>/dev/null)" ] && echo "submodule repositories"
+  [ -f "$r/gitdir" ] || continue
+  b=$(cat "$r/BISECT_START" 2>/dev/null)
+  printf '%s\\t%s\\t%s\\t%s\\t%s\\n' "$r" "$(cat "$r/gitdir")" "$(git --git-dir="$r" symbolic-ref -q HEAD)" "$(cat "$r/rebase-merge/head-name" "$r/rebase-apply/head-name" 2>/dev/null)" "$b"
 done
 true
 `;
-async function held(branch, main, on) {
+function resolved(path, from) {
+  const parts = [];
+  for (const x of (path.startsWith("/") ? path : `${from}/${path}`).split("/")) {
+    if (x === "..") parts.pop();
+    else if (x && x !== ".") parts.push(x);
+  }
+  return `/${parts.join("/")}`;
+}
+const short = (ref) => ref.replace(/^refs\/heads\//, "");
+async function records(main, on) {
   const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], main, on);
-  const asked = await exec("sh", ["-c", HELD, "sh", common.out, branch], { cwd: main, on, timeout: 30000 }).catch(() => null);
-  const [found, ...only] = asked?.code === 0 ? asked.stdout.trim().split("\n") : [];
-  return found === "found" ? only.filter((x) => x !== "found").join(" and ") : null;
+  const asked = await exec("sh", ["-c", RECORDS, "sh", common.out], { cwd: main, on, timeout: 30000 }).catch(() => null);
+  if (asked?.code !== 0) return null;
+  return asked.stdout.split("\n").filter(Boolean).map((line) => {
+    const [dir, gitdir, branch, rebasing, bisecting] = line.split("\t");
+    return { dir, path: resolved(gitdir, dir).replace(/\/\.git$/, ""), branch: short(branch), rebasing: short(rebasing), bisecting: short(bisecting) };
+  });
+}
+
+// What only a worktree's record holds, which removing the record would delete: an unfinished
+// rebase, staged changes, commits no branch, tag or remote has, submodules' repositories with
+// commits perhaps pushed nowhere. Exits non-zero when it couldn't look.
+const HELD = `
+[ -d "$1/rebase-merge" ] || [ -d "$1/rebase-apply" ] && echo "an unfinished rebase"
+git --git-dir="$1" diff --cached --quiet
+case $? in 0) ;; 1) echo "staged changes" ;; *) exit 3 ;; esac
+if git --git-dir="$1" rev-parse -q --verify HEAD >/dev/null; then
+  n=$(git --git-dir="$1" rev-list -n1 HEAD --not --branches --tags --remotes) || exit 3
+  [ -n "$n" ] && echo "commits on no branch"
+fi
+[ -n "$(ls -A "$1/modules" 2>/dev/null)" ] && echo "submodule repositories"
+true
+`;
+// "" when the records hold none of those; null unless there is one and all of them were read.
+async function held(recs, main, on) {
+  const all = new Set();
+  for (const r of recs) {
+    const asked = await exec("sh", ["-c", HELD, "sh", r.dir], { cwd: main, on, timeout: 30000 }).catch(() => null);
+    if (asked?.code !== 0) return null;
+    for (const x of asked.stdout.split("\n").filter(Boolean)) all.add(x);
+  }
+  const only = [...all], last = only.pop() ?? "";
+  return recs.length ? (only.length ? `${only.join(", ")} and ${last}` : last) : null;
+}
+
+// Whether a worktree git lists has lost its folder or what was in it. git goes on listing one
+// whose folder was deleted, and never marks a locked one prunable, so its .git file is looked
+// for; the main checkout's entry is only asked for the folder (for a submodule or a separate
+// git dir it names the git folder, which holds no .git). `test` answering 1 says it is not
+// there; no answer at all doesn't.
+async function isGone(w, on, linked = true) {
+  if (w.prunable) return true;
+  const look = linked ? ["-e", `${w.path}/.git`] : ["-d", w.path];
+  return (await exec("test", look, { on, timeout: 10000 }).catch(() => null))?.code === 1;
+}
+
+// A missing worktree that is this bead's without being listed on its branch: whatever git has
+// at the folder Engage would make, or one with a detached HEAD that sits where a worktree for
+// the branch goes (`place`, under any worktrees folder) or stopped mid-rebase or mid-bisect of
+// it. `git worktree add` would refuse with no repair, or register the folder a second time.
+async function leftBehind(linked, { branch, path, place, main, on }) {
+  let recs;
+  for (const w of linked) {
+    const here = w.path === path;
+    if (!(here || w.detached) || !await isGone(w, on)) continue;
+    if (here || w.path.endsWith(place)) return w;
+    recs ??= await records(main, on) ?? [];
+    if (recs.some((r) => r.path === w.path && (r.rebasing === branch || r.bisecting === branch))) return w;
+  }
+  return null;
 }
 
 // For a command the person is asked to copy.
@@ -117,12 +181,23 @@ const lasting = (message) => Object.assign(new Error(message), { timeout: 300000
 // Why Engage stops at a worktree git still lists whose folder is missing or emptied, and what
 // to run. It is never replaced: the folder may only be moved or away (an unmounted drive), and
 // a new worktree would take over its record, so that the two shared one index and branch.
-async function missing(path, branch, main, on) {
-  const only = await held(branch, main, on);
+async function stopped(w, branch, main, on) {
+  const all = await records(main, on) ?? [];
+  // By branch where git lists one, as a record's folder may be written another way.
+  const recs = all.filter((r) => (w.branch ? r.branch === w.branch : r.path === w.path));
+  const [rebasing, bisecting] = [recs.find((r) => r.rebasing)?.rebasing, recs.find((r) => r.bisecting)?.bisecting];
+  const state = w.branch === branch ? ""
+    : w.branch ? ` It is on ${w.branch}.`
+    : rebasing?.startsWith("detached") === false ? ` It was left mid-rebase of ${rebasing}.`
+    : bisecting ? ` It was left mid-bisect of ${bisecting}.`
+    : " It is on a detached HEAD.";
+  const run = `git -C ${quoted(main)} worktree`;
+  const at = `The worktree for ${branch} at ${w.path}`;
+  if (w.locked) return lasting(`${at} is locked and its folder is missing or emptied, so nothing was started.${state} Put the folder back, or if you moved it run: ${run} repair <where it is now>. To give it up: ${run} unlock ${quoted(w.path)}, then engage again to be told how.`);
+  const only = await held(recs, main, on);
   const holds = only === null ? " What git still holds for it couldn't be checked, so look before discarding it."
     : only ? ` Git still holds ${only} for it, which discarding would delete.` : "";
-  const run = `git -C ${quoted(main)} worktree`;
-  return `The worktree for ${branch} at ${path} is missing or emptied, so nothing was started.${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back. To discard it: move anything you want out of ${quoted(path)} and remove that folder, if it is there, then ${run} remove ${quoted(path)}. Then engage again.`;
+  return lasting(`${at} is missing or emptied, so nothing was started.${state}${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back. To discard it: move anything you want out of ${quoted(w.path)} and remove that folder, if it is there, then ${run} remove ${quoted(w.path)}. Then engage again.`);
 }
 
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's
@@ -140,17 +215,15 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const main = list[0]?.path ?? top.out;
   const existing = list.find((w) => w.branch === branch);
   if (existing) {
-    // git goes on listing a worktree whose folder was deleted. `test` answering 1 is a
-    // missing folder; no answer at all is not.
-    const gone = existing.prunable
-      || (await exec("test", ["-d", existing.path], { on, timeout: 10000 }).catch(() => null))?.code === 1;
-    if (!gone) return { path: existing.path, created: false };
-    if (existing.locked) throw lasting(`The worktree for ${branch} at ${existing.path} is locked and its folder is missing. Put the folder back, or if you moved it run: git -C ${quoted(main)} worktree repair <where it is now>. To give it up: git -C ${quoted(main)} worktree unlock ${quoted(existing.path)}, then engage again to be told how.`);
-    throw lasting(await missing(existing.path, branch, main, on));
+    if (!await isGone(existing, on, existing !== list[0])) return { path: existing.path, created: false };
+    throw await stopped(existing, branch, main, on);
   }
 
   const root = await worktreeRoot(on);
-  const path = `${root}/${main.split("/").pop()}/${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
+  const place = `/${main.split("/").pop()}/${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
+  const path = `${root}${place}`;
+  const lost = await leftBehind(list.slice(1), { branch, path, place, main, on });
+  if (lost) throw await stopped(lost, branch, main, on);
   let add = ["worktree", "add", path, branch], behind = null;
   if (!await hasRef(`refs/heads/${branch}`, main, on)) {
     // So that work from another machine is seen. No origin, or no answer: what is here.

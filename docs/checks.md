@@ -410,6 +410,12 @@ With a scratch repo and remote:
   command it prints lets the next ▶ start.
 - With staged changes in that worktree, or an initialized submodule, the notice
   also says git still holds them.
+- A locked bead worktree emptied (folder kept), then ▶: the notice says it is
+  locked and missing or emptied, and no agent starts in the folder.
+- Leave a bead's worktree mid-rebase, or on a detached HEAD, then delete or move
+  its folder (or delete the whole `<repo>` worktrees folder), then ▶: the notice
+  names the folder, says which state it was left in and what to run, and `git
+  worktree list` is unchanged (never a second worktree at that path).
 - With `<id>` still on origin after a merge-commit merge and the local branch
   gone, ▶ starts it on the default branch. After a squash merge it tracks
   origin's and the task says it is behind.
