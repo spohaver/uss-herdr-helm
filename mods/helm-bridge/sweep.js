@@ -298,19 +298,22 @@ export async function remove(path, on) {
       const exclude = (await r.git(repo, "rev-parse", "--git-path", "info/exclude"))?.trim();
       if (exclude) await r.ok("sh", ["-c", 'cd "$1" && mkdir -p "$(dirname "$2")" && printf "%s\\n" "/.scratch/" >> "$2"', "sh", repo, exclude]);
     }
+    let silent = false; // the last mv got no answer
     try {
       for (const rel of park) {
         const from = `${path}/${rel}`, to = `${parked}/${rel}`;
         if (!await r.ok("mkdir", ["-p", dirname(to)])) throw new Error(`couldn't move ${rel}`);
         moves.push([from, to, rel]); // before mv: one that times out may still have moved it
         const moved = await r.exit("mv", [from, to]);
-        if (moved === null) throw new Error(`no answer while moving ${rel}, which may still finish (look in ${parked})`);
+        silent = moved === null;
         if (moved !== 0) throw new Error(`couldn't move ${rel}`);
       }
       await r.ok("sh", ["-c", 'date -u +%Y-%m-%dT%H:%M:%SZ > "$1"', "sh", `${parked}/.parked-at`]);
     } catch (e) {
-      const unsure = await unpark(r, moves, parked);
-      throw new Error(`${e.message}; ${unsure ?? "the moved files were put back, nothing else changed"}`);
+      const back = silent
+        ? `the moved files were back when checked, but that move got no answer and may still finish (look in ${parked})`
+        : "the moved files were put back, nothing else changed";
+      throw new Error(`${e.message}; ${await unpark(r, moves, parked) ?? back}`);
     }
   }
 

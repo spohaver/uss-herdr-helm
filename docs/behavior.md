@@ -657,9 +657,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   named for the bead), selects the owner's space again, runs the sweep until the
   verdict is `SAFE` (its processes take a moment to end) and only then calls the
   sweep's own remove (checks once more, parks ignored files, `git worktree
-  remove`, deletes the branch). If the verdict never gets there the worktree
-  stays, and the reply says the space is already closed and why. **Watch out:**
-  the space is closed before the sweep can see processes (with a terminal open
+  remove`, deletes the branch). A remove that fails is reported as not finished,
+  not as a worktree kept: git may still be deleting it. If the verdict never gets
+  there the worktree stays, and the reply says the space is already closed and
+  why. **Watch out:** the space is closed before the sweep can see processes (with a terminal open
   its verdict is `CLOSE`), so a process the crew left running is reported after
   the close. A repo on a machine without the mod (only Herdr core there) has no
   `closeout.check` or `closeout`: the Captain closes out by hand instead (**A
@@ -852,9 +853,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   When a move or `git worktree remove` fails, the parked files are put back,
   including one whose move timed out after moving it. The error says they were
   put back only when each is confirmed in place; else it names the ones that
-  aren't (the first five) and the parked folder. A move that got no answer is
-  also reported as one that may still finish. When `git worktree remove` gets no
-  answer, the files stay parked.
+  aren't (the first five) and the parked folder. After a move that got no
+  answer it says that move may still finish, not that nothing else changed. When
+  `git worktree remove` gets no answer, the files stay parked.
   **Watch out:** `exec` giving up on a command (a timeout, a lost machine)
   doesn't mean the command stopped. Files put back into a worktree that git is
   still deleting are deleted with it.

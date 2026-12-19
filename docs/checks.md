@@ -347,7 +347,8 @@ from the window):
 - A move that times out after moving its file has that file put back, and the
   error says the move got no answer.
 - A `git worktree remove` that times out and finishes afterwards leaves the
-  ignored files in the parked folder, and the error says where.
+  ignored files in the parked folder, and the error says where. Through a
+  close-out, the reply says removing didn't finish, not that the worktree is kept.
 
 ## Developing the helm
 
