@@ -15,8 +15,10 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -40,17 +42,21 @@ class Unavailable(Exception):
     """hc, bd or git didn't answer: look again rather than report the crew as gone."""
 
 
-def sh(args, cwd=None, timeout=30):
+def sh(args, cwd=None, timeout=30, binary=False, **kw):
+    mode = {} if binary else {"text": True, "errors": "replace"}
     try:
-        return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, errors="replace")
+        return subprocess.run(args, cwd=cwd, capture_output=True, timeout=timeout, **mode, **kw)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Unavailable(f"{args[0]}: {e}")
 
 
-def ok(args, cwd=None):
-    r = sh(args, cwd=cwd)
+def ok(args, cwd=None, **kw):
+    r = sh(args, cwd=cwd, **kw)
     if r.returncode != 0:
-        raise Unavailable(f"{' '.join(args[:3])}: {(r.stderr or r.stdout).strip()[:200]}")
+        said = r.stderr or r.stdout
+        if isinstance(said, bytes):
+            said = said.decode(errors="replace")
+        raise Unavailable(f"{' '.join(args[:3])}: {said.strip()[:200]}")
     return r.stdout
 
 
@@ -107,8 +113,37 @@ def fingerprint(lines):
     return hashlib.sha1(re.sub(r"[ \t]+", " ", text).encode()).hexdigest()
 
 
+def uncommitted(path):
+    """How many entries git status lists, counting edits it skips: to files flagged
+    assume-unchanged (a lowercase ls-files -v tag) or skip-worktree (S). With such files,
+    status runs on a temporary copy of the index with the flags cleared, as in sweep.js.
+    A skip-worktree file that isn't there stays flagged: a sparse checkout."""
+    status = ["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"]
+    assumed, skipped = [], []
+    # Bytes throughout: a name need not be valid text.
+    for entry in ok(["git", "ls-files", "-v", "-z"], cwd=path, binary=True).split(b"\0"):
+        tag, name = entry[:1], entry[2:]
+        if tag.islower():
+            assumed.append(name)
+        if tag in (b"S", b"s") and os.path.lexists(os.path.join(os.fsencode(path), name)):
+            skipped.append(name)
+    if not assumed and not skipped:
+        return len(ok(status, cwd=path).splitlines())
+    index = os.path.join(path, ok(["git", "rev-parse", "--git-path", "index"], cwd=path).rstrip("\n"))
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, "GIT_INDEX_FILE": os.path.join(tmp, "index")}
+            shutil.copy2(index, env["GIT_INDEX_FILE"])  # with its times, which git goes by
+            for flag, names in (("--no-assume-unchanged", assumed), ("--no-skip-worktree", skipped)):
+                ok(["git", "update-index", "-z", flag, "--stdin"], cwd=path, env=env,
+                   binary=True, input=b"".join(n + b"\0" for n in names))
+            return len(ok(status, cwd=path, env=env).splitlines())
+    except OSError as e:
+        raise Unavailable(f"index copy: {e}")
+
+
 def git_facts(path, main_branch):
-    dirty = len(ok(["git", "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"], cwd=path).splitlines())
+    dirty = uncommitted(path)
     merged = sh(["git", "merge-base", "--is-ancestor", "HEAD", main_branch], cwd=path).returncode == 0
     return {"dirty": dirty, "merged": merged, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
 

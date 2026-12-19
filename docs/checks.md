@@ -243,6 +243,11 @@ checks for the layout and beads. These are for the areas detailed in
   stopped at a permission prompt is named, with what it asks, at the next
   wake-up, and it is still at that prompt afterwards. One working on a silent
   command is reported `STALLED` once (try `--stall 1`).
+- A crew worktree with an edit to a file flagged `update-index
+  --assume-unchanged` or `--skip-worktree` reads `1 uncommitted` in
+  `captain-watch.py --now`, never `READY TO CLEAN`, though `git status` there
+  lists nothing. Flagged files that aren't edited, and a sparse checkout, read
+  `clean`.
 - With the watch running, launching a throwaway crew member wakes nobody while
   it works, and neither does another turn from one already reported ready to
   clean, its close-out, or having no crew left (the watch keeps running). Two
