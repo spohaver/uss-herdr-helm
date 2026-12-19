@@ -472,6 +472,8 @@ an add box. Field text and comments are drawn as Markdown (see
 
 ## Watch out
 
+- Herdr's mod shell has `setTimeout`, but calling it throws, and `herdr-app
+  check` still passes. Wait with `await cx.sleep(ms)` or use `cx.timer`.
 - The helm runs `bd` by itself in whatever repo is focused, and `bd` before
   1.3.3 runs commands that repo's committed `.beads/.env` names. Require 1.3.3
   or newer ([bd version](docs/behavior.md#bd-version)).

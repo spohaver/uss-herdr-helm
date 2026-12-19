@@ -28,7 +28,9 @@ checks for the layout and beads. These are for the areas detailed in
   have goes through, without the resolution.
 - Jira setup's project list holds every project on a site with more than 100
   (its count line says how many), and Find reaches one that was past the first
-  page; "No project matches." appears only when none does.
+  page; "No project matches." appears only when none does. On a site with more
+  than 5000 (a fake `twg` can play one), the count reads `5000+` and Find lists
+  a project past them.
 - Jira shows a bound repo's project ("· this repo") and, in an unbound
   folder, the default ("My work · default" until one is chosen), with no setup
   dialog; Every space with a project shows that project in unbound folders

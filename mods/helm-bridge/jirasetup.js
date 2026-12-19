@@ -179,7 +179,7 @@ export class JiraSetup {
     if (!this.more || !text || !c || this.check?.state !== "ok") { this.found = null; return; }
     if (this.check.cloudId) c.cloudId = this.check.cloudId;
     cx.spawn(async (cx) => {
-      await new Promise((r) => setTimeout(r, 300));
+      await cx.sleep(300);
       if (n !== this.finding) return;
       let list = null;
       try { list = (await projects(c, text)).list; } catch { /* the list on hand stays */ }
