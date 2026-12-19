@@ -467,7 +467,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   edit. GitHub only withdraws a review request (someone who has reviewed
   stays); GitLab removes any reviewer. A GitHub team (`org/slug`, added or
   removed) goes in `team_reviewers[]` by its slug alone; removing one also
-  sends an empty `reviewers[]`, which GitHub requires. Approve is hidden on your own GitHub PR
+  sends an empty `reviewers[]`, which GitHub requires. A team of another
+  organization than the repo's is refused. Approve is hidden on your own GitHub PR
   (GitHub refuses it); GitLab says whether you may approve. Who you are comes
   from `gh api user` / `glab api user`, the label chips from `gh label list` /
   `glab api labels`.

@@ -186,8 +186,14 @@ export function write(kind, repo, n, op, v, where) {
       ...fields.flatMap(([k, val]) => ["-f", val === undefined ? k : `${k}=${val}`]), `${base}/${path}`], where, { json: false });
     const people = kind === "reviews" ? `pulls/${N}/requested_reviewers` : `issues/${N}/assignees`;
     // A team is "org/slug" (a login has no "/"): GitHub takes it apart from the users, by slug.
-    const person = (x) => kind !== "reviews" ? ["assignees[]", x]
-      : x.includes("/") ? ["team_reviewers[]", x.split("/").pop()] : ["reviewers[]", x];
+    // The slug alone would pick the repo's own team of that name, so another org's is refused.
+    const person = (x) => {
+      if (kind !== "reviews") return ["assignees[]", x];
+      const [org, slug] = x.split("/"), owner = repo.path.split("/")[0];
+      if (slug === undefined) return ["reviewers[]", x];
+      if (org.toLowerCase() !== owner.toLowerCase()) throw new Error(`${x} isn't a team of ${owner}, which this repo belongs to.`);
+      return ["team_reviewers[]", slug];
+    };
     switch (op) {
       case "comment": return gh(noun, "comment", N, "--body", v);
       case "title": return api("PATCH", `issues/${N}`, [["title", v]]);
