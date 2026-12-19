@@ -847,6 +847,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch (`-D` after a merged request, else `-d`).
+  Each removal parks into a folder it makes itself (`<name>`, or
+  `<name>-<time>` when that exists); if it can't, nothing is moved or removed.
+  When a move or `git worktree remove` fails, the parked files are put back,
+  including one whose move timed out after moving it. The error says they were
+  put back only when each is confirmed in place; else it names the ones that
+  aren't (the first five) and the parked folder.
+  **Watch out:** on a remote machine any call can fail or time out, and a failed
+  `test -e` reads as "no such folder": moving then overwrites what an earlier
+  removal parked there. Make the folder with `mkdir` (no `-p`) instead.
   **Watch out:** listed by line, git quotes and escapes a name outside ASCII
   (`"caf\303\251.log"`), which then matches no file: the move fails, and a
   `.log` isn't seen as build output. List ignored files with `ls-files -z`.

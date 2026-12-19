@@ -609,5 +609,6 @@ an add box. Field text and comments are drawn as Markdown (see
   process is refused. A sparse checkout with no edits still shows SAFE.
 - The checks in [docs/checks.md](docs/checks.md) pass for the areas built:
   [Jira](docs/checks.md#jira), [GitHub and GitLab](docs/checks.md#github-and-gitlab),
-  [Captain](docs/checks.md#captain) and
+  [Captain](docs/checks.md#captain),
+  [worktree sweep](docs/checks.md#worktree-sweep) and
   [developing the helm](docs/checks.md#developing-the-helm).

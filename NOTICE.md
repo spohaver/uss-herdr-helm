@@ -74,7 +74,12 @@ parking of fleet-sweep from Coordinator by Pete Petrash:
 What changed in the port is listed at the top of `sweep.js`. Since then the
 helm also decides which host origin is on with its own `originRepo` (`common.js`:
 github.com, gitlab.com, or a host `gh` or `glab` is signed in to) instead of by
-the host's name.
+the host's name. Parking and putting back also allow for a call that fails or
+times out: each removal makes its own parked folder (`mkdir`, so an earlier
+one's files are never moved onto) instead of testing whether the folder exists; a
+move is noted before it runs; putting back looks where each item is and moves
+only what isn't already in place; and the error names anything it can't confirm
+is back, instead of always saying the files were put back.
 
 ```
 MIT License

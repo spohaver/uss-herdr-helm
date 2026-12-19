@@ -334,6 +334,19 @@ checks for the layout and beads. These are for the areas detailed in
   header, with a database or without. With 1.3.3 or newer it shows nothing, and
   after an upgrade the notice goes within a minute or so, without a restart.
 
+## Worktree sweep
+
+With a stubbed `exec` over a scratch repo (a dropped connection can't be staged
+from the window):
+
+- With an earlier removal's files in `.scratch/parked/<name>/`, a Remove whose
+  call to make the parked folder fails moves and removes nothing, and leaves
+  those files as they were; the next Remove parks into `<name>-<time>`.
+- A connection that drops after one ignored file is parked gives an error naming
+  the files it couldn't confirm are back and the parked folder, not "put back".
+- A move that times out after moving its file has that file put back, and only
+  then says so.
+
 ## Developing the helm
 
 - In a linked worktree, `scripts/install.sh` writes only that worktree's app

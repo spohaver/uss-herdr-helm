@@ -247,6 +247,13 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
   return { path, name: basename(path), branch, verdict, notes, merged: state === "MERGED" };
 }
 
+// A new folder for one removal's parked files, so nothing is moved onto an earlier
+// one's. Made, not tested for first: a failed call reads the same as "no such folder".
+const NEW_FOLDER = 'mkdir -p "$1" || exit 1; for d in "$1/$2" "$1/$2-$3"; do mkdir "$d" 2>/dev/null && printf %s "$d" && exit; done; exit 1';
+
+// Succeeds when the item is at $1, moving it there from $2 if it has to.
+const PUT_BACK = 'if [ -e "$2" ] || [ -L "$2" ]; then [ ! -e "$1" ] && [ ! -L "$1" ] && mv "$2" "$1"; else [ -e "$1" ] || [ -L "$1" ]; fi';
+
 // sweep.py remove: checks again, parks ignored files that aren't build output in
 // <main checkout>/.scratch/parked/<name>/, removes the worktree and deletes its
 // branch. Throws, changing nothing, when anything would be lost.
@@ -280,8 +287,9 @@ export async function remove(path, on) {
   const moves = [];
   if (park.length) {
     const root = `${repo}/.scratch/parked`;
-    parked = `${root}/${basename(path)}`;
-    if (await r.ok("test", ["-e", parked])) parked += `-${new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)}`;
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+    parked = await r.run("sh", ["-c", NEW_FOLDER, "sh", root, basename(path), stamp]);
+    if (!parked) throw new Error("couldn't make a folder for the parked files, so nothing was moved or removed");
     // Keep parked files out of the main checkout's git status.
     if (!await r.ok("git", ["-C", repo, "check-ignore", "-q", ".scratch/parked/x"])) {
       const exclude = (await r.git(repo, "rev-parse", "--git-path", "info/exclude"))?.trim();
@@ -290,20 +298,21 @@ export async function remove(path, on) {
     try {
       for (const rel of park) {
         const from = `${path}/${rel}`, to = `${parked}/${rel}`;
-        if (!await r.ok("mkdir", ["-p", dirname(to)]) || !await r.ok("mv", [from, to])) throw new Error(`couldn't move ${rel}`);
-        moves.push([from, to]);
+        if (!await r.ok("mkdir", ["-p", dirname(to)])) throw new Error(`couldn't move ${rel}`);
+        moves.push([from, to, rel]); // before mv: one that times out may still have moved it
+        if (!await r.ok("mv", [from, to])) throw new Error(`couldn't move ${rel}`);
       }
       await r.ok("sh", ["-c", 'date -u +%Y-%m-%dT%H:%M:%SZ > "$1"', "sh", `${parked}/.parked-at`]);
     } catch (e) {
-      await unpark(r, moves);
-      throw new Error(`${e.message}; the moved files were put back, nothing else changed`);
+      const unsure = await unpark(r, moves, parked);
+      throw new Error(`${e.message}; ${unsure ?? "the moved files were put back, nothing else changed"}`);
     }
   }
 
   // git's own check before removing runs status, so it needs the same override.
   if (!await r.ok("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", path])) {
-    await unpark(r, moves);
-    throw new Error("git worktree remove failed; parked files were put back");
+    const unsure = await unpark(r, moves, parked);
+    throw new Error(`git worktree remove failed; ${unsure ?? "parked files were put back"}`);
   }
   const result = { removed: path, parked, parkedCount: park.length, dropped: dropped.length, branch: null, kept: null };
   if (branch && !PROTECTED_BRANCHES.has(branch)) {
@@ -316,6 +325,13 @@ export async function remove(path, on) {
   return result;
 }
 
-async function unpark(r, moves) {
-  for (const [from, to] of [...moves].reverse()) await r.ok("mv", [to, from]);
+// Null when every item is confirmed back, else what to tell the person.
+async function unpark(r, moves, parked) {
+  const unsure = [];
+  for (const [from, to, rel] of [...moves].reverse()) {
+    if (!await r.ok("sh", ["-c", PUT_BACK, "sh", from, to])) unsure.unshift(rel);
+  }
+  if (!unsure.length) return null;
+  const more = unsure.length > 5 ? ` and ${unsure.length - 5} more` : "";
+  return `couldn't confirm these were put back: ${unsure.slice(0, 5).join(", ")}${more}; look in ${parked}`;
 }
