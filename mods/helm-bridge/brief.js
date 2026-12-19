@@ -31,6 +31,15 @@ async function writeField(id, flag, value, tgt) {
 // bead from different ones, and a shell's `cd` changes a tab's.
 const beadKey = (tgt) => (tgt ? `${tgt.on ?? ""}|${tgt.id}` : null);
 const changed = (edit) => edit.state.value() !== edit.original;
+// The boxes that hold typed text beside the fields. Made outside render only.
+const closeState = (value = "") => InputState.new({ placeholder: "Reason (optional): done, won't do, duplicate…", value });
+function answerState(kind, value = "") {
+  const state = kind === "respond"
+    ? TextareaState.new({ placeholder: "Your answer. It's added as a comment and the bead closes.", rows: 3, value })
+    : InputState.new({ placeholder: "Reason (optional): no longer needed, decided elsewhere…", value });
+  if (kind === "respond") state.set_auto_grow(3, 10);
+  return state;
+}
 const when = (iso) => {
   const d = iso ? new Date(iso) : null;
   return d && !isNaN(d) ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -42,6 +51,8 @@ export class Brief {
     this.key = null;
     this.token = 0;
     this.drafts = new Map();  // beadKey -> an edit with changes, set aside while the brief shows another
+    this.notes = new Map();   // beadKey -> { comment, closing, answer } typed text, set aside the same way
+    this.applied = null;      // the beadKey the comment, close and answer boxes belong to right now
     this.reset();
   }
 
@@ -59,7 +70,6 @@ export class Brief {
     this.picking = false;   // the priority picker
     this.assigning = null;  // { state } while choosing an assignee
     this.answering = null;  // { kind: "respond" | "dismiss", state } for a bead labeled "human"
-    this.clearComment = true;
     return loose;
   }
 
@@ -74,6 +84,33 @@ export class Brief {
     else if (this.drafts.get(key) === edit) { this.drafts.delete(key); edit.state.release(); }
   }
 
+  // Sets aside what was typed in the comment, close-reason and Respond/Dismiss boxes for
+  // the bead they belong to. Returns whether a comment was set aside, so its box can be
+  // blurred. Skipped while the boxes still wait to be filled for `from` (a quick double
+  // move), so that bead's saved text isn't overwritten.
+  noteAside(from) {
+    if (!from || this.applied !== from) return false;
+    const n = {};
+    const comment = this.comment?.value() ?? "", closing = this.closing?.state.value() ?? "";
+    if (comment.trim()) n.comment = comment;
+    if (closing.trim()) n.closing = closing;
+    const answer = this.answering?.state.value() ?? "";
+    if (answer.trim()) n.answer = { kind: this.answering.kind, value: answer };
+    if (Object.keys(n).length) this.notes.set(from, n); else this.notes.delete(from);
+    return Boolean(n.comment);
+  }
+
+  // Fills the boxes for the bead now shown with what was set aside for it (or empties them).
+  // Makes text states, so never from render.
+  applyNotes(to) {
+    const n = this.notes.get(to);
+    this.notes.delete(to);   // the live boxes hold it now
+    if (this.comment && (n?.comment || this.comment.value())) this.comment.set_value(n?.comment ?? "");
+    if (n?.closing != null && !this.closing) this.closing = { state: closeState(n.closing) };
+    if (n?.answer && !this.answering) this.answering = { kind: n.answer.kind, state: answerState(n.answer.kind, n.answer.value) };
+    this.applied = to;
+  }
+
   // Moves the panel from one bead to another. An edit with changes is set aside and comes
   // back with its bead; anything else open is closed. Called from render, so it only
   // returns what to free, blur and announce afterwards.
@@ -81,14 +118,15 @@ export class Brief {
     let kept = null, parked = null;
     if (this.edit && from === to) { kept = this.edit; this.edit = null; }
     else if (this.edit && changed(this.edit)) { parked = this.edit; this.edit = null; this.drafts.set(from, parked); }
+    const typed = this.noteAside(from);
     const loose = this.reset();
     this.edit = kept ?? this.drafts.get(to) ?? null;
     this.drafts.delete(to);
-    return { loose, parked };
+    return { loose, parked, typed };
   }
 
   init(cx) {
-    // The add-comment box lives as long as the panel; it is emptied when the bead changes.
+    // The add-comment box lives as long as the panel; its text moves in and out of `notes`.
     this.comment = TextareaState.new({ placeholder: "Add a comment", rows: 2 });
     if (checking()) return;
     cx.timer.every(30000, (cx) => {
@@ -161,7 +199,6 @@ export class Brief {
     if (checking() || !tgt) return;
     const token = ++this.token;
     cx.spawn(async (cx) => {
-      if (this.clearComment) { this.clearComment = false; this.comment?.set_value(""); }
       const r = await this.fetch(tgt);
       if (token !== this.token) return;
       // A picked bead whose folder is gone (its worktree swept or removed): forget the pick,
@@ -272,7 +309,11 @@ export class Brief {
       if (shared("helm.bead")?.id === id) setShared("helm.bead", null);
       const draft = this.drafts.get(beadKey(tgt));
       if (draft) this.drop(draft, beadKey(tgt));
-      if (this.key === key) for (const st of this.reset()) st?.release();   // not another bead's panel
+      this.notes.delete(beadKey(tgt));
+      if (this.key === key) {   // not another bead's panel
+        for (const st of this.reset()) st?.release();
+        this.comment?.set_value("");
+      }
       return "keep";
     });
   }
@@ -348,7 +389,7 @@ export class Brief {
       .when(claimed, (el) => el.child(this.button(t, "a-release", "Release", (_e, cx) =>
         this.act(cx, "Release", (tgt) => bd(["update", b.id, "--status", "open", "--assignee", ""], tgt, { json: false })))))
       .when(!closed && !human, (el) => el.child(this.button(t, "a-close", "Close", (_e, cx) => {
-        this.closing = { state: InputState.new({ placeholder: "Reason (optional): done, won't do, duplicate…" }) };
+        this.closing = { state: closeState() };
         this.closing.state.focus(); cx.notify();
       }, { glyph: GLYPH.check })))
       .when(closed, (el) => el.child(this.button(t, "a-reopen", "Reopen", (_e, cx) =>
@@ -379,10 +420,7 @@ export class Brief {
 
   startAnswer(kind, cx) {
     this.answering?.state.release();
-    const state = kind === "respond"
-      ? TextareaState.new({ placeholder: "Your answer. It's added as a comment and the bead closes.", rows: 3 })
-      : InputState.new({ placeholder: "Reason (optional): no longer needed, decided elsewhere…" });
-    if (kind === "respond") state.set_auto_grow(3, 10);
+    const state = answerState(kind);
     this.answering = { kind, state };
     state.focus();
     cx.notify();
@@ -436,7 +474,7 @@ export class Brief {
         .child(this.button(t, "dl-cancel", "Cancel", (_e, cx) => { this.del = null; cx.notify(); }))
         .child(this.button(t, "dl-close", "Close instead", (_e, cx) => {
           this.del = null;
-          this.closing = { state: InputState.new({ value: "won't do" }) }; this.closing.state.focus(); cx.notify();
+          this.closing = { state: closeState("won't do") }; this.closing.state.focus(); cx.notify();
         }))
         .child(this.button(t, "dl-go", this.busy === "Delete" ? "Deleting…" : "Delete permanently", (_e, cx) => this.doDelete(cx), { tone: "danger-solid" })));
   }
@@ -461,7 +499,13 @@ export class Brief {
         this.act(cx, "Comment", async (tgt) => {
           // "--": text that starts with a dash is the comment, not an option.
           await bd(["comments", "add", b.id, "--", text], tgt, { json: false });
-          this.comment.set_value("");
+          // Posted: empty the box, or the text set aside if the brief has moved on meanwhile.
+          const at = beadKey(tgt);
+          if (this.applied === at) this.comment.set_value("");
+          else if (this.notes.get(at)) {
+            const { comment, ...rest } = this.notes.get(at);
+            if (Object.keys(rest).length) this.notes.set(at, rest); else this.notes.delete(at);
+          }
         });
       }, { tone: "primary", glyph: GLYPH.comment })));
   }
@@ -491,9 +535,11 @@ export class Brief {
     if (key !== this.key) {
       const was = this.key ? JSON.parse(this.key) : null;
       this.key = key;
-      const { loose, parked } = this.moveTo(beadKey(was), beadKey(tgt));
-      cx.spawn(async () => {
+      const { loose, parked, typed } = this.moveTo(beadKey(was), beadKey(tgt));
+      cx.spawn(async (cx) => {
         for (const st of loose) st?.release();
+        if (typed) this.comment?.blur();   // so typing doesn't go into another bead's comment
+        if (this.key === key) { this.applyNotes(beadKey(tgt)); cx.notify(); }
         if (!parked) return;
         parked.state.blur();   // so typing doesn't go into a box that isn't shown
         if (!parked.saving) notify({ title: `Unsaved ${parked.name.toLowerCase()} edit kept`,
