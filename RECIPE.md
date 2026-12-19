@@ -196,9 +196,9 @@ beads, pulsing filled dot; amber if blocked), then P0 Critical … P4 Backlog
 (hollow accent dot), then EPICS (open and in-progress epics, with a square
 dot, a 36 px progress bar and `closed/total` children, green when all are
 closed; NO CHILDREN when it has none; open until its header is clicked), then
-BLOCKED (amber) and RECENTLY CLOSED (green hollow
-dot, the last 20, newest first), both folded until their header row is
-clicked. A row: dot, id
+BLOCKED (amber), DEFERRED (dim rows, hollow dot, no ▶) and RECENTLY CLOSED
+(green hollow dot, the last 20, newest first), all folded until their header row
+is clicked. A row: dot, id
 (mono, dim), title (truncated), EPIC or BUG tag, a monitor icon when a tab
 named after the bead exists in any space, and a ▶ Engage button (accent fill on
 hover; › when the bead is on screen; a spinner while its worktree is made). The
@@ -206,9 +206,11 @@ selected row has a 2 px accent left edge.
 
 **Bead brief.** Header BEAD BRIEF (or BEAD · THIS TAB when the shown tab is
 named after a bead), a pulsing "SAVING…"-style label while a write runs, and the
-id. Then a status chip (in progress accent, blocked amber, closed green), a
+id. Then a status chip (in progress accent, blocked amber, closed green,
+DEFERRED dim, with its date), a
 priority chip, the type and an assignee chip (`@ name` or `@ UNASSIGNED`); the
 title (15 px) with a pencil; an action row (CLAIM or RELEASE, CLOSE or REOPEN,
+with UNDEFER for CLAIM on a deferred one,
 and a red-outlined DELETE at the right end; for an open bead labeled `human`,
 RESPOND, DISMISS and AGENT TO RESEARCH instead of claim and close); sections for Acceptance,
 Description, Design and Notes, each with a pencil (missing ones offer
@@ -249,7 +251,8 @@ an add box. Field text and comments are drawn as Markdown (see
   alerts from the count. `bd list --status closed` runs every 30 s and gh/glab
   every 2 min (`gh pr list` merged and open with `statusCheckRollup`; `glab mr
   list` merged and open, `glab ci list`), only while the window is visible.
-  When gh or glab is missing or signed out, those alerts are left out silently.
+  When gh or glab fails, the list says why in one line ("PR alerts off: signed
+  out").
 - **Needs a person**: ready beads labeled `human` (beads' convention, as in
   `bd human list`) leave the ready rows and the READY count for the queue's
   NEEDS YOU section, and add to the top bar's NEEDS YOU and its list.
@@ -288,7 +291,8 @@ an add box. Field text and comments are drawn as Markdown (see
   says no bead is selected.
 - **Engage** (▶): goes to the bead's tab if any space has one. Else guard.js
   checks first (a bead in progress or closed, or a shared checkout, waits for
-  ENGAGE ANYWAY), then it makes or reuses a worktree on branch `<bead id>` and
+  ENGAGE ANYWAY), then it makes or reuses a worktree on branch `<bead id>` (a new
+  branch tracks origin's if there is one, else starts from the default branch) and
   opens a space there running `claude` in a tab named for the bead, with the
   task to show, claim and close it. **Watch out:** a bead with an
   `external_ref` holds a stranger's text: its title stays out of the task, which
@@ -312,7 +316,7 @@ an add box. Field text and comments are drawn as Markdown (see
 - **Priority** chip → P0–P4 buttons → `bd update -p`. **Claim** → `bd update
   --claim` (Release replaces it while the bead is in progress). **Release** →
   `bd update --status open --assignee ""`. The **assignee chip** opens a name
-  box with Me (the repo's `git config user.name`, as Claim uses), Unassign and
+  box with Me (`bd`'s actor, as Claim uses), Unassign and
   Assign → `bd update --assignee <name>` (empty clears). **Close** asks
   for an optional reason → `bd close [--reason]`. **Reopen** → `bd reopen`.
   **Comment** → `bd comments add <id> -- <text>` (`--`, so text starting with a
@@ -442,11 +446,11 @@ an add box. Field text and comments are drawn as Markdown (see
   `tab.close`, `tab.rename`, `space.new`, `space.select`, `space.close`, `agent.focus`,
   `layout.select`, `window.*`).
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
-  close, reopen, delete, epic status, human respond/dismiss), `git` (rev-parse,
-  config user.name, worktree list/add, show-ref, symbolic-ref, remote get-url,
+  close, reopen, undefer, delete, epic status, human respond/dismiss, config get),
+  `git` (rev-parse, config user.name, fetch, ls-remote, worktree list/add/prune, show-ref, symbolic-ref, remote get-url,
   status, log, reflog, rev-list, merge-base, ls-files, check-ignore, worktree
-  remove, branch -d/-D), `gh pr list` and
-  `glab mr list` (sweep, PRs/MRs, the watcher), `gh pr view|comment|ready|review|close|reopen`,
+  remove, branch -d/-D), `gh pr list` (sweep,
+  PRs/MRs, the watcher), `glab mr list` (PRs/MRs), `gh pr view|comment|ready|review|close|reopen`,
   `gh label list`, `gh repo view`, `gh pr merge|create`, `gh api` and `glab
   mr view|update|approve|revoke|merge|create` / `glab api` (the PR/MR brief
   and New PR/MR), `git push -u origin <branch>` (New PR/MR, when the branch
@@ -545,6 +549,10 @@ an add box. Field text and comments are drawn as Markdown (see
 - Links in bead, tracker and host text are other people's: give the desktop
   opener only `http://`, `https://` and `mailto:` ones (`openLink`), else it
   opens files and other apps.
+- `gh pr list --search` answers an empty list, not an error, for a repository
+  the sign-in can't see.
+- `git worktree list` names the git folder, not the checkout, first for a
+  submodule or a separate git dir.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
   Code's own `.claude/worktrees/`.
 

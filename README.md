@@ -61,7 +61,7 @@ Clicking a row shows it in the brief under the list, with OPEN for the browser.
 ## Working with beads
 
 - **Ready queue:** in-flight beads, then ready beads by priority (P0–P4), then
-  folded Blocked and Recently closed groups (click a group's header to open it).
+  folded Blocked, Deferred and Recently closed groups (click a group's header to open it).
   Rows untouched for a while show an amber clock with their age, like `21D`.
 - **Engage (▶):** starts Claude Code on a bead in a fresh git worktree on a
   branch named after it, in its own space, told to claim and close the bead.

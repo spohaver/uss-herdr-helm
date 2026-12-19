@@ -15,8 +15,8 @@ block and picks the view with `props.view`.
 | `topbar` | Across the top | Wordmark, space and branch, the Jira lanes (your issues per board column, the active sprint on a scrum board), the READY / IN FLIGHT / BLOCKED bead counts, WORKING agents, NEEDS YOU, this repo's Captain's state while any Captain runs (flashing when another repo's needs you; click lists them), date and clock, window buttons, and the comet that runs while agents work |
 | `tabs` | Above the terminals | The tab strip. A tab named after a bead shows the bead's title |
 | `sources` | Top of the right column | The strip that switches the work column: Beads, Jira, Issues, PRs or MRs, Sessions, Changes |
-| `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked and recently closed beads. ▶ Engage, new bead, filter, bead review, the Captain and worktree sweep |
-| `brief` | Beads, bottom | The selected bead, with everything to change it: fields, priority, assignee, claim, close, comments, delete, and Respond / Dismiss for beads labeled `human` |
+| `queue` | Beads, top | The ready queue: needs-a-person, in-flight, P0–P4, epics, blocked, deferred and recently closed beads. ▶ Engage, new bead, filter, bead review, the Captain and worktree sweep |
+| `brief` | Beads, bottom | The selected bead, with everything to change it: fields, priority, assignee, claim, undefer, close, comments, delete, and Respond / Dismiss for beads labeled `human` |
 | `jira` | Jira | The focused repo's Jira project, else the default every other space uses (your open issues until you choose one). ▶ makes an issue a bead and starts an agent on it. Search, chips for person (WHO), sprint or backlog (WHERE) and status, and on sites with sprints each issue says which it is in; a query limited by assignee offers to load the unassigned issues too |
 | `issues`, `reviews` | Issues, PRs/MRs (top) | The repo's issues and pull or merge requests, from `gh` or `glab`. ▶ on an issue makes it a bead and starts an agent on it; clicking one shows it in the brief under the list |
 | `reviewbrief` | PRs/MRs, bottom | The PR/MR brief: state, review, checks or pipeline jobs, merge readiness, description, comments, files, and the bead it's for, with comment, edit, ready/draft, labels, reviewers, approve, close, reopen and merge |
@@ -60,7 +60,7 @@ block and picks the view with `props.view`.
 | `review.js`, `issue.js`, `hostbrief.js` | Read one PR/MR or issue into one shape for both hosts, and the brief that draws either with its controls |
 | `hostcli.js` | Runs `gh` and `glab` for the briefs, the new PR/MR and issue dialog and the Captain: every change, who you are, the repo's labels, merge methods and default branch |
 | `sweepview.js`, `sweep.js` | The worktree sweep dialog and its rules (ported from Coordinator's fleet-sweep, see `NOTICE.md`) |
-| `worktree.js` | Makes a bead's worktree where Herdr's own New worktree would (and tells a plain, non-Git folder, where Engage works in place) |
+| `worktree.js` | Finds the main checkout, and makes a bead's worktree where Herdr's own New worktree would (and tells a plain, non-Git folder, where Engage works in place) |
 | `common.js` | Fonts, glyphs, the `bd` runner, the focused folder (and any space's), origin parsing and which host it is (github.com, gitlab.com, or one `gh`/`glab` is signed in to), opening links (web and mail only) |
 | `fonts/` | Chakra Petch and ShureTechMono Nerd Font, with their licenses |
 

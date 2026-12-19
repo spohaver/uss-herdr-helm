@@ -346,6 +346,13 @@ checks for the layout and beads. These are for the areas detailed in
 
 ## Bead brief
 
+- Open a Description editor, then claim or comment on the bead from a terminal
+  and Save: it saves. Change the description from a terminal instead: Save
+  refuses, and a click on a `- [ ]` item saves nothing and says why.
+- A deferred bead (`bd defer <id>`) is under the queue's folded Deferred group,
+  with no ▶; its brief says DEFERRED and Undefer puts it back in the queue.
+- With `BD_ACTOR` set where the space's commands run, Me in the assignee box
+  assigns that name, as Claim does.
 - Type in a bead's Description editor without saving, show another bead (its tab,
   or a click in the queue): a toast says the edit is kept and typing goes to the
   terminal. Back on the first bead, the editor holds the typed text. An editor
@@ -370,7 +377,29 @@ checks for the layout and beads. These are for the areas detailed in
   header, with a database or without. With 1.3.3 or newer it shows nothing, and
   after an upgrade the notice goes within a minute or so, without a restart.
 
+## Engage and worktrees
+
+With a scratch repo and remote:
+
+- Delete or empty a bead's worktree folder, then ▶: a new one is made.
+- With `<id>` only on origin, ▶ tracks it. With no such branch, on a main
+  checkout left on a feature branch, the new one starts from the default branch,
+  with origin's newest commits.
+- ▶ twice quickly, or ▶ while the Captain engages the same bead, opens one tab;
+  another bead's ▶ meanwhile still works.
+- In Current checkout mode, a Captain's engage with no space on the repo's
+  folder makes one there, not in the shown space.
+
+## Needs you
+
+- With `gh` signed out (a scratch `GH_CONFIG_DIR`), or `origin` naming a repo
+  it can't see, the Needs you list says the PR alerts are off and why.
+
 ## Worktree sweep
+
+- A worktree whose MR/PR merged shows SAFE when someone else opened it, or it is
+  not among the repo's newest 100. A submodule's and a separate git dir's
+  `.scratch/parked` is made in the checkout, not the git folder.
 
 With a stubbed `exec` over a scratch repo (a dropped connection can't be staged
 from the window):

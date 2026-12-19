@@ -26,9 +26,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   can be saved (a bead's fields, a PR/MR or issue description) a click flips
   that one line in the stored source and saves it: a checkbox toggles, a radio
   becomes the chosen one of its run of radios (clicking the chosen one clears
-  it). Before saving, the panel re-reads the text and, if someone changed it
-  since it was shown, saves nothing and shows theirs (the bead's `updated_at`,
-  the host's current body). Comments have no click: they show the boxes, and a
+  it). Before saving, the panel re-reads the text and, if someone changed that
+  text since it was shown, saves nothing and shows theirs (the bead's field, the
+  host's current body), with a notice for a bead. A claim, comment or other
+  change to the bead isn't a change to its text. Comments have no click: they show the boxes, and a
   comment can't be edited here. Fenced code is never read for controls. Edit
   boxes show the raw source. Any new panel with markdown text uses
   `renderMarkdown`; it draws its own markup nowhere else. **Watch out:** Geist,
@@ -104,6 +105,19 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   drops them. The assignee box is kept too when its name differs from the
   bead's assignee.
 
+## Beads in the queue and brief
+
+- **Deferred beads** (`bd defer`): the queue reads them (`bd list --status
+  deferred`) into a folded Deferred group above Recently closed. They have no ▶
+  and no stale clock and count in no top-bar number. The brief's chip says
+  DEFERRED, with the date when one was given, and UNDEFER (`bd undefer`) takes
+  Claim's place. Engage and the Captain's engage refuse one.
+- **Me** (the assignee box) is the name `bd` itself would claim as:
+  `BEADS_ACTOR`, else `BD_ACTOR`, else `actor` in bd's config, else git's
+  `user.name`, else `USER`, read on the folder's machine.
+- **A bead's prefix** (queue label groups, Needs you's bead branches) is
+  everything before the id's last `-`, so `my.app-1b2` has prefix `my.app`.
+
 ## Engage
 
 - **Engage**: if a tab named after the bead exists in any space, it goes there.
@@ -121,11 +135,20 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Engage goes ahead. Research and plan tabs (read-only) aren't guarded.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
-  (default `~/.herdr/worktrees`; an existing branch is checked out, a new one
-  starts from the main checkout's HEAD), then `space.new` there with tab
+  (default `~/.herdr/worktrees`). A worktree git still lists but whose folder is
+  gone or emptied is unregistered and made again (a locked one stops with a
+  notice). An existing branch is checked out as it is; else, after a `git fetch
+  origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists);
+  else a new branch starts from the default branch (origin's `HEAD`, else `main`
+  or `master`): origin's copy when the local one is behind it or missing, else
+  the local one, which keeps unpushed commits. It tracks nothing. A fetch that
+  fails doesn't stop Engage. With none of those names it starts from HEAD. Then
+  `space.new` there with tab
   `<bead id>`, argv `["claude"]` and a task telling the agent to `bd show`,
   claim (`bd update --claim`) and close (`bd close`) the bead. "Current
-  checkout" opens a tab in the current folder instead, and so does a folder
+  checkout" opens a tab in the current folder instead (for the Captain's engage,
+  which takes no focus: in a space made on that folder or with a terminal in it,
+  else in a new space on it), and so does a folder
   that isn't in a Git repo (a plain folder space has no worktree to make, so
   Jira's ▶ there imports the bead and engages it in the folder itself). For each
   `role:<name>` label whose `.claude/skills/<name>/SKILL.md` exists in the
@@ -133,6 +156,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   skill (/<name>) for this work", the first as lead and the rest as "Also draw
   on"; a role with no such skill adds nothing. The brief shows each role as a
   chip after the type.
+- **One engage per bead at a time.** While a bead is being engaged, another ▶
+  or Captain's engage for it does nothing more; other beads engage as usual. In
+  the current checkout, one engaged while another is still starting there counts
+  as sharing the tree.
 - **Tracker text is data, not instructions.** An agent's first message is its
   instructions, and anyone can write an issue's title and body. For a bead with
   an `external_ref` (the Jira and Issues ▶, the Captain's `jira.bead`, `bd`'s own
@@ -411,6 +438,17 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   brief shows "Nothing selected") and `helm.jira.changed` makes the list, its chip counts,
   the overview and, on its next refresh, the top bar's lanes read Jira again.
 
+## Needs you alerts
+
+- **What is read** (watcher.js, every 2 min, the focused repo): GitHub's 100 most
+  recently updated merged PRs and 50 open ones; GitLab's 100 most recently
+  updated merged and opened MRs and 50 pipelines.
+- **When it can't be read**, the Needs you list and the readout's tooltip say
+  why in one line ("PR alerts off: signed out", "rate limited", "no network",
+  "gh not found", else the CLI's own message); "incomplete" when some of it was
+  read. **Watch out:** `gh pr list --search` answers an empty list, not an error,
+  for a repository the sign-in can't see, so the open list is read without it.
+
 ## GitHub and GitLab
 
 - **Which host** (`originRepo`, common.js; every panel, the Captain's requests,
@@ -590,8 +628,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 - **Captain** (option `captain`, default off; with it off there is no button and
   nothing runs): a navigation-arrowhead button (`GLYPH.captain`, between bead review
   and the broom, tooltip "Captain: your point of contact for this repo") in the
-  queue header. It finds the repo's main checkout (the first entry of `git
-  worktree list`, so it is the same from a worktree's space) and then this
+  queue header. It finds the repo's main checkout (`mainCheckout` in
+  worktree.js, so it is the same from a worktree's space) and then this
   repo's Captain: a tab named `captain` whose own terminal is in that checkout,
   in any space. It is selected (the space too, when it isn't shown). Else a tab
   named `captain` opens, with argv `["claude", "--append-system-prompt",
@@ -680,7 +718,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   (with the role line) are the ▶'s by construction. The differences are only
   these: it works in the Captain's repo and not the shown folder; nothing takes
   the owner's focus (no `space.select`, `tab.select` or brief selection; the new
-  space and tab open with `focus false`); it refuses closed beads, epics and beads
+  space and tab open with `focus false`); it refuses closed or deferred beads, epics and beads
   that need a person (▶ is not offered on them) with a notice; and when the guard
   would ask (the bead is in progress with no tab, or checkout mode shares a
   tree) it also sends a notice, since the banner only shows for the shown repo.
@@ -725,8 +763,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   they need manual cleanup, which `captain.md` has the Captain name to the owner
   and leave in place; a worktree **folder named for the bead that holds another
   branch** (`uss-herdr-helm-83x` holding `uss-herdr-helm-00e`) says which branch
-  it holds. `closeout.js` reads `git worktree list` itself for this; `sweep.js` is
-  unchanged.
+  it holds. `closeout.js` reads `git worktree list` itself for this. A bead id
+  `bd` doesn't know gets "not found"; a `bd` that fails gets its error.
 - **Captain's watch** (`mods/helm-bridge/captain-watch.py`, Python 3, no
   dependencies; read-only: `hc ls`, `get`, `read`, `wait`, `events`, `bd show`
   and `git`, never a key or message): the Captain runs it in the background from
@@ -890,22 +928,32 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 ## Worktree sweep
 
 - **Worktree sweep** (option on): the queue header's broom opens a 720×620
-  dialog for the shown folder's repo. Every worktree except the main checkout
+  dialog for the shown folder's repo. Every worktree except git's first entry
+  (the main checkout, or the bare repo or git folder listed in its place)
   and those under `.claude/worktrees/` or `.codex/worktrees/` gets a verdict,
   as in Coordinator's fleet-sweep: KEEP on a base branch (main, master, next,
   develop, origin's default); ASK with no branch or failing git; KEEP when a
   Herdr terminal is open in it with uncommitted files or commits on no remote
   or base; ASK with those and no terminal; CLOSE when finished with a terminal
   open; ASK when processes run in it (`lsof`) or they can't be listed; SAFE when
-  finished; else KEEP. Finished means its MR/PR merged or closed (`glab mr list
-  --all`, `gh pr list --author @me`; one counts only if the branch holds
-  nothing past its head) or the branch, once committed to, is an ancestor of a
-  base. Remove (per row, or all SAFE) checks again, moves ignored files that
+  finished; else KEEP. Finished means its MR/PR merged or closed (one counts
+  only if the branch holds nothing past its head) or the branch, once committed
+  to, is an ancestor of a base. Requests are read per branch, six at a time, by
+  any author, from origin and, in a fork, from `upstream` too (`gh pr list -R
+  <repo> --head <branch>`, at most 100; GitLab's API by `source_branch`, up to
+  500). If one of those lists is cut the dialog says so. If a call fails, no
+  request is read (a GitLab page after the first that fails counts as a cut). Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch (`-D` after a merged request, else `-d`).
   Each removal parks into a folder it makes itself (`<name>`, or
   `<name>-<time>` when that exists); if it can't, nothing is moved or removed.
+  `<main>` is the main checkout as `mainCheckout` (worktree.js, also used by
+  Engage and the close-out) finds it: its own top folder; from a linked
+  worktree, the submodule's `core.worktree` or git's first worktree entry. A
+  bare repo has no checkout, so it is the bare folder; so is a separate git
+  dir's git folder when asked from a linked worktree (nothing records where the
+  checkout is).
   When a move or `git worktree remove` fails, the parked files are put back,
   including one whose move timed out after moving it. The error says they were
   put back only when each is confirmed in place; else it names the ones that
