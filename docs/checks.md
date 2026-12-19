@@ -27,7 +27,9 @@ checks for the layout and beads. These are for the areas detailed in
 - Advanced > Saved connections > REMOVE says what will happen and does nothing
   until REMOVE IT; then the connection, the bindings to it and a default that was
   its own are gone, those folders show what's left (or ask, with several left and
-  no default), and the panel and top bar reload without Save.
+  no default), and the panel and top bar reload without Save. After removing the
+  connection the dialog was filled from, Save is off until Check is pressed
+  again.
 - A project with several boards shows the same board's lanes, new-ticket sprints
   and SPRINT chips every time: a scrum board of its own before another project's.
 - A sprint or board with more than 100 of your issues counts them all in the lanes.

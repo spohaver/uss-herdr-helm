@@ -86,6 +86,7 @@ export class JiraSetup {
     this.moveTo = null;    // the new site `existing` is to move to; null, or another site, keeps both
     this.removing = null;  // the id of a connection whose Remove waits for a second click
     this.dropping = false; // a removal is being written
+    this.removals = 0;     // counts removals of the entered site, so a check from before one is dropped
     this.cloudOf = { site: null, id: "" };  // the Cloud ID field's text, and the site it's for
   }
 
@@ -203,16 +204,22 @@ export class JiraSetup {
 
   // Removes a saved connection at once, not on Save.
   remove(id, cx) {
+    const site = this.settings?.connections?.[id]?.site;
     this.removing = null; this.dropping = true; this.error = null; cx.notify();
     cx.spawn(async (cx) => {
       try {
         this.settings = await updateSettings((s) => removeConnection(s, id));
         setShared("helm.jira.changed", Date.now());
-        if (this.existing?.id === id) {
+        const edited = this.existing?.id === id;
+        if (edited) {
           this.existing = null;
           if (this.id.value().trim() === id) this.id.set_value("");
-          // A check on its way was for the removed id: its answer would be dropped.
-          if (this.check?.state === "checking") this.runCheck(cx);
+        }
+        if (site && normalizeSite(site) === normalizeSite(this.site.value())) {
+          // Save would bring it straight back: it takes another Check first.
+          this.check = null; this.list = null; this.more = false; this.found = null; this.finding++; this.removals++;
+        } else if (edited && this.check?.state === "checking") {
+          this.runCheck(cx); // the one on its way was for the removed id: its answer is dropped
         }
       } catch (e) {
         this.error = String(e?.message ?? e);
@@ -226,7 +233,7 @@ export class JiraSetup {
     if (!c) { this.check = { state: "error", message: "That doesn't look like a Jira site." }; cx.notify(); return; }
     // One typed before there was a site is for the site it's first checked against.
     if (!this.cloudOf.site) this.keepCloud(this.cloudOf.id, c.site);
-    const sent = JSON.stringify(c);
+    const sent = JSON.stringify(c), removals = this.removals;
     this.check = { state: "checking" }; this.list = null; this.more = false; this.found = null; this.finding++; cx.notify();
     cx.spawn(async (cx) => {
       let result;
@@ -238,7 +245,7 @@ export class JiraSetup {
       } catch (e) {
         result = { state: "error", message: e?.message ?? String(e), detail: e?.detail, vars: e?.vars };
       }
-      if (JSON.stringify(this.connection()) !== sent) return; // edited meanwhile
+      if (removals !== this.removals || JSON.stringify(this.connection()) !== sent) return; // removed or edited meanwhile
       this.check = result;
       this.list = result.list ?? null;
       this.more = Boolean(result.more);

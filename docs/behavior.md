@@ -331,7 +331,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   project show then, or that they ask which connection to use, or that Jira is
   no longer set up), and REMOVE IT does it at once, without Save: the
   connection, the bindings to it and, when the default was its own,
-  `preferences.jiraDefault` go. Save writes the
+  `preferences.jiraDefault` go. Removing the site now entered clears the check,
+  so Save stays off until Check is pressed again. Save writes the
   connection and this repo's binding (keyed by the main checkout's top, so
   worktrees share it; a plain folder by itself) and the panel reloads (shared
   `helm.jira.changed`).
