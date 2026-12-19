@@ -21,6 +21,7 @@ export const MY_WORK_JQL = "assignee = currentUser() AND resolution = Unresolved
 const FIELDS = "summary,status,priority,updated,issuetype,assignee";
 const PAGE = 100;
 export const MAX_ISSUES = 200;
+export const MAX_LANE_ISSUES = 1000;
 
 const settingsPath = () => `${appHome().replace(/\/+$/, "")}/integrations/jira.json`;
 const empty = () => ({ v: 1, revision: 0, connections: {}, bindings: {}, preferences: {}, usageSources: {} });
@@ -540,6 +541,19 @@ export async function issue(c, key, { markdown = false } = {}) {
 
 // --- Agile API (boards, columns, active sprint) ----------------------------------
 
+// Every page of an Agile API list, `items(r)` of each, up to `max`: { list, more }.
+async function agilePages(max, read, items) {
+  const list = [];
+  for (;;) {
+    const r = await read(list.length);
+    const page = items(r) ?? [];
+    list.push(...page);
+    const end = !page.length || r.isLast === true || (typeof r.total === "number" ? list.length >= r.total : r.isLast !== false && page.length < 50);
+    if (end) return { list, more: false };
+    if (list.length >= max) return { list, more: true };
+  }
+}
+
 // The project's boards, scrum first.
 export async function boards(c, project) {
   const list = isTwg(c)
@@ -584,22 +598,37 @@ const agileIssues = (r) => (r.issues ?? []).map((x) => {
   return { key: x.key, title: f.summary ?? "", statusId: String(f.status?.id ?? ""), status: f.status?.name ?? "" };
 });
 
-// A sprint's issues (optionally narrowed by JQL), with their status ids.
+// A sprint's issues (optionally narrowed by JQL), with their status ids: { issues, more },
+// `more` when there are over MAX_LANE_ISSUES.
 export async function sprintIssues(c, sprintId, jql) {
-  if (isTwg(c)) return agileIssues((await twg(c, ["jira", "sprint", "workitems", "query", "--id", String(sprintId), ...(jql ? ["--jql", jql] : []), "--fields", "summary,status", "--max-results", "100"])).data ?? {});
-  return agileIssues(await get(c, `/rest/agile/1.0/sprint/${sprintId}/issue`, { jql, fields: "summary,status", maxResults: 100 }));
+  const { list, more } = await agilePages(MAX_LANE_ISSUES,
+    async (startAt) => (isTwg(c)
+      ? (await twg(c, ["jira", "sprint", "workitems", "query", "--id", String(sprintId), ...(jql ? ["--jql", jql] : []), "--fields", "summary,status", "--start-at", String(startAt), "--max-results", String(PAGE)])).data
+      : await get(c, `/rest/agile/1.0/sprint/${sprintId}/issue`, { jql, fields: "summary,status", startAt, maxResults: PAGE })) ?? {},
+    (r) => r.issues);
+  return { issues: agileIssues({ issues: list }), more };
 }
 
-// A board's issues (kanban boards, which have no sprints), narrowed by JQL.
+// A board's issues (kanban boards, which have no sprints), narrowed by JQL, as sprintIssues.
 export async function boardIssues(c, boardId, jql) {
   if (isTwg(c)) {
     // The board is its saved filter: ask for the filter's issues, narrowed by the query.
     const filter = (await boardScope(c, boardId)).filter?.id;
-    if (!filter) return [];
+    if (!filter) return { issues: [], more: false };
     const q = jql ? `filter = ${filter} AND (${jql})` : `filter = ${filter}`;
-    return agileIssues((await twg(c, ["jira", "workitem", "query", "--jql", q, "--fields", "summary,status", "--limit", "100"])).data ?? {});
+    const list = [];
+    let token = null;
+    do {
+      const r = await twg(c, ["jira", "workitem", "query", "--jql", q, "--fields", "summary,status", "--limit", String(PAGE), ...(token ? ["--after", token] : [])]);
+      list.push(...(r.data?.issues ?? []));
+      token = r.pageInfo?.hasNextPage ? r.pageInfo.nextCursor ?? null : null;
+    } while (token && list.length < MAX_LANE_ISSUES);
+    return { issues: agileIssues({ issues: list }), more: Boolean(token) };
   }
-  return agileIssues(await get(c, `/rest/agile/1.0/board/${boardId}/issue`, { jql, fields: "summary,status", maxResults: 100 }));
+  const { list, more } = await agilePages(MAX_LANE_ISSUES,
+    (startAt) => get(c, `/rest/agile/1.0/board/${boardId}/issue`, { jql, fields: "summary,status", startAt, maxResults: PAGE }),
+    (r) => r.issues);
+  return { issues: agileIssues({ issues: list }), more };
 }
 
 // Bead fields for a Jira issue.

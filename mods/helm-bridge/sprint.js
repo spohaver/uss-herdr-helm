@@ -39,7 +39,8 @@ export const forget = () => cache.clear();
 //   { state: "noboard", project }
 //   { state: "nosprint", project, board }    a scrum board with no active sprint
 //   { state: "error", code, message, project }
-//   { state: "ok", project, board, kind, sprint, lanes: [{ name, count }], total }
+//   { state: "ok", project, board, kind, sprint, lanes: [{ name, count }], total, more }
+//     `more`: there are more issues than were read, so the counts are a floor
 //   a folder showing My work or a query is "ok" too, with kind "query": { what: "My work" |
 //   "Query", name, more, lanes: To do / In progress / Done } counting the query's issues
 export async function lanesFor(loc) {
@@ -62,16 +63,17 @@ export async function lanesFor(loc) {
         return b ? { id: b.id, name: b.name, type: b.type, columns: await columns(c, b.id) } : null;
       });
       if (!board) return { state: "noboard", project };
-      let sprint = null, issues;
+      let sprint = null, read;
       if (board.type === "scrum") {
         sprint = await activeSprint(c, board.id);
         if (!sprint) return { state: "nosprint", project, board: board.name };
-        issues = await sprintIssues(c, sprint.id, MINE);
+        read = await sprintIssues(c, sprint.id, MINE);
       } else {
-        issues = await boardIssues(c, board.id, MINE_ON_BOARD);
+        read = await boardIssues(c, board.id, MINE_ON_BOARD);
       }
+      const { issues, more } = read;
       const lanes = board.columns.map((col) => ({ name: col.name, count: issues.filter((x) => col.statuses.includes(x.statusId)).length }));
-      return { state: "ok", project, board: board.name, kind: board.type, sprint: sprint?.name ?? null, lanes, total: issues.length };
+      return { state: "ok", project, board: board.name, kind: board.type, sprint: sprint?.name ?? null, lanes, more, total: issues.length };
     });
   } catch (e) {
     return { state: "error", code: e.code ?? "http", message: String(e?.message ?? e), project };

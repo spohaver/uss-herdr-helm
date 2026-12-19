@@ -161,8 +161,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   ?state=active`, `/sprint/<id>/issue` with `assignee = currentUser()`); a
   kanban (simple) board, which has no sprints, counts the board's (`/board/<id>
   /issue` with `assignee = currentUser() AND (statusCategory != Done OR resolved
-  >= -14d)`, as done issues stay on a kanban board). An issue counts in the
-  column holding its status. Loaded when the folder or the Jira settings change
+  >= -14d)`, as done issues stay on a kanban board). Every page is read, up to
+  1000 issues; past that the tooltip says only the first ones are counted. An
+  issue counts in the column holding its status. Loaded when the folder or the Jira settings change
   (shared `helm.jira.changed`) and every 5 min while the window is visible;
   results are cached per connection and project for that long, so spaces on
   the same project and the overview share one request. Errors aren't cached.

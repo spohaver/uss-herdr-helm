@@ -99,7 +99,7 @@ export class Top {
     const last = (l.lanes?.length ?? 0) - 1;
     return h_flex().id("r-jira").h_full().gap(0).items_center().rounded(4).flex_none()
       .hover((s) => s.bg(t.hover)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(open)
-      .tooltip(note?.tip ?? (l.kind === "query" ? `${l.name}: ${l.more ? "at least " : ""}${l.total} issues by status. Click for every space.` : `${l.sprint ? `${l.sprint} on ${l.board}` : l.board}: your issues per column. Click for every space.`))
+      .tooltip(note?.tip ?? (l.kind === "query" ? `${l.name}: ${l.more ? "at least " : ""}${l.total} issues by status. Click for every space.` : `${l.sprint ? `${l.sprint} on ${l.board}` : l.board}: your issues per column${l.more ? `, counting only the first ${l.total}` : ""}. Click for every space.`))
       .child(head)
       .children((l.lanes ?? []).map((x, i) => v_flex().px(7).gap(0).justify_center().h_full().max_w(90)
         .child(div().truncate().child(label(x.name, t.dim, 8.5)))
