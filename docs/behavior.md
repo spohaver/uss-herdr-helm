@@ -1004,7 +1004,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   a request can be read (so does a tracked branch rebased, not committed to and
   then merged with no request). The dates compare the host's clock with this
   machine's: one slow by more than the time since the merge counts the old
-  request. A local branch that outlived its worktree dates from before the merge,
+  request, and one fast by more than the time from making a branch to its merge
+  leaves that merged one KEEP. A local branch that outlived its worktree dates from before the merge,
   so its new worktree still reads finished. With the reflog expired every request
   and Engage's entry count, and if it can't be read the verdict is ASK (KEEP with
   a terminal open). The close-out of a closed bead takes no account of dates or
