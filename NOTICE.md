@@ -93,7 +93,12 @@ repo with many requests is read right:
   the bare repo or git folder listed in its place), whatever its path.
 - `requests` asks for each candidate branch's requests (of any author, from
   origin and a fork's `upstream`, six at a time, through `hostcli.js`) instead of
-  one capped list, and the report carries `lookupCut` when one was cut.
+  one capped list, and the report carries `lookupCut` when one was cut. A failed
+  lookup on `upstream` is left out.
+- An open request is ignored beside a merged or closed one when its head is
+  unrelated to the branch (another fork's branch of the same name).
+- A branch created from origin's branch of its name counts as committed to
+  (`hasWork`, which the close-out uses too).
 
 ```
 MIT License

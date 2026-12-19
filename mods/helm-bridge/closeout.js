@@ -1,5 +1,5 @@
 import { exec, spaces, panes, run } from "herdr";
-import { report, remove, uncommitted } from "./sweep.js";
+import { report, remove, uncommitted, hasWork } from "./sweep.js";
 import { mainCheckout } from "./worktree.js";
 import { bdErrorLine } from "./common.js";
 
@@ -134,9 +134,12 @@ async function look(bead, { cwd, on }) {
   const base = head.replace(/^origin\//, "") || (await has("refs/heads/main") ? "main" : await has("refs/heads/master") ? "master" : null);
   if (!base) throw new Error("Couldn't tell the base branch (no origin/HEAD, main or master).");
 
-  const ahead = Number(await git(["rev-list", "--count", `${base}..${bead}`]));
+  // Commits the branch adds to the base, local or origin's: a new one may start from origin's,
+  // ahead of a local base that's behind.
+  const bases = await has(`refs/remotes/origin/${base}`) ? [base, `origin/${base}`] : [base];
+  const ahead = Number(await git(["rev-list", "--count", bead, "--not", ...bases]));
   // A branch nothing was committed to sits on its base like a merged one (sweep.js).
-  const committed = lines(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`])).some((e) => /^(commit|cherry-pick|revert)/.test(e));
+  const committed = hasWork(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`]), bead);
   const finished = row.verdict === "SAFE" || row.verdict === "CLOSE";
   const integrated = finished || (ahead === 0 && committed);
   const changed = await uncommitted(row.path, on);

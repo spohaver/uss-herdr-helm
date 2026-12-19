@@ -99,7 +99,11 @@ async function requests(r, repo, branches) {
   try {
     for (let i = 0; i < asked.length; i += 6) {
       await Promise.all(asked.slice(i, i + 6).map(async ([branch, at]) => {
-        const got = await branchList({ cwd: repo, on: r.on }, at, branch);
+        // An upstream that can't be read adds nothing; origin's answers still count.
+        const got = await branchList({ cwd: repo, on: r.on }, at, branch).catch((e) => {
+          if (at === repos[0]) throw e;
+          return { list: [], cut: false };
+        });
         cut ||= got.cut;
         (byBranch[branch] ??= []).push(...got.list);
       }));
@@ -111,10 +115,16 @@ async function requests(r, repo, branches) {
 // prs.py branch_prs: a closed or merged request speaks for the branch only when the
 // branch holds nothing past its head, so a reused branch name doesn't inherit it.
 async function branchRequests(r, repo, branch, byBranch) {
-  const out = [];
+  const out = [], open = [];
+  const under = (a, b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", a, b]);
   for (const p of byBranch?.[branch] ?? []) {
-    if (p.state === "OPEN" || (p.head && await r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", branch, p.head]))) out.push(p);
+    if (p.state === "OPEN") open.push(p);
+    else if (p.head && await under(branch, p.head)) out.push(p);
   }
+  // An open one counts too, except beside a finished one when it isn't of these commits:
+  // any author's are read, and a stranger's fork may use the same branch name.
+  const alone = !out.length;
+  for (const p of open) if (alone || (p.head && (await under(branch, p.head) || await under(p.head, branch)))) out.push(p);
   return out;
 }
 
@@ -173,11 +183,15 @@ async function dirtyFiles(r, path) {
 
 export const uncommitted = (path, on) => dirtyFiles(runner(on), path);
 
+// Whether a branch's reflog shows work on it: a commit made here, or its creation from
+// origin's branch of the same name (commits made elsewhere).
+export const hasWork = (log, branch) =>
+  log.split("\n").some((e) => /^(commit|cherry-pick|revert)/.test(e) || e === `branch: Created from refs/remotes/origin/${branch}`);
+
 // A branch made but never committed to sits on its base like a merged one.
 async function neverCommitted(r, repo, branch) {
   const log = await r.git(repo, "reflog", "show", "--format=%gs", `refs/heads/${branch}`);
-  if (!log) return false;
-  return !log.split("\n").some((e) => /^(commit|cherry-pick|revert)/.test(e));
+  return Boolean(log) && !hasWork(log, branch);
 }
 
 // (pid, command, path) for every process's working folder and program file.
