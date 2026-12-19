@@ -87,21 +87,23 @@ async function startPoint(main, on) {
   return "HEAD";
 }
 
-// Whether the worktree git has registered for `branch` has anything staged, read through its
-// own record in the repo, as the folder may be gone. git is asked each record's branch: how
-// a record stores it, and its path, differ (reftable, relative paths).
-const STAGED = `
+// What only the record of the worktree git has registered for `branch` holds, which
+// unregistering it would delete though its folder is gone: staged changes, or submodules'
+// repositories with commits perhaps pushed nowhere. Null when neither. git is asked each
+// record's branch: how a record stores it, and its path, differ (reftable, relative paths).
+const HELD = `
 for r in "$1"/worktrees/*; do
   [ "$(git --git-dir="$r" symbolic-ref -q HEAD)" = "refs/heads/$2" ] || continue
   git --git-dir="$r" diff --cached --quiet
-  [ $? = 1 ] && echo staged
+  [ $? = 1 ] && echo "staged changes"
+  [ -n "$(ls -A "$r/modules" 2>/dev/null)" ] && echo "submodule repositories"
 done
 true
 `;
-async function hasStaged(branch, main, on) {
+async function held(branch, main, on) {
   const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], main, on);
-  const found = await exec("sh", ["-c", STAGED, "sh", common.out, branch], { cwd: main, on, timeout: 30000 }).catch(() => null);
-  return Boolean(found?.stdout.includes("staged"));
+  const found = await exec("sh", ["-c", HELD, "sh", common.out, branch], { cwd: main, on, timeout: 30000 }).catch(() => null);
+  return found?.stdout.trim().split("\n").filter(Boolean).join(" and ") || null;
 }
 
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's
@@ -125,9 +127,9 @@ export async function ensureWorktree({ cwd, on, branch }) {
       || (await exec("test", ["-d", existing.path], { on, timeout: 10000 }).catch(() => null))?.code === 1;
     if (!gone) return { path: existing.path, created: false };
     if (existing.locked) throw new Error(`The worktree for ${branch} at ${existing.path} is locked and its folder is missing. Put the folder back, or run: git worktree unlock`);
-    // Unregistering it drops its index, and staged work may be nowhere else (a folder moved
-    // by hand keeps only the files as they were last saved).
-    if (await hasStaged(branch, main, on)) throw new Error(`The worktree for ${branch} at ${existing.path} has staged changes, and its folder is missing or emptied. Put the folder back (if you moved it, run git worktree repair on where it is now). To discard them, remove that folder if it is there and run: git worktree remove --force ${existing.path}`);
+    // A folder moved by hand, say: its record may hold the only copy of some work.
+    const only = await held(branch, main, on);
+    if (only) throw new Error(`The worktree for ${branch} at ${existing.path} is missing or emptied, and git still holds ${only} for it. Put the folder back (if you moved it, run git worktree repair on where it is now). To discard them, remove that folder if it is there and run: git worktree remove --force ${existing.path}`);
     // `remove` unregisters just this one, when its folder is missing and not when it is only
     // emptied, so take an empty folder away first. Never `prune`: it would drop every
     // worktree that is away just now.

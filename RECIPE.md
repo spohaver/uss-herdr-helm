@@ -553,6 +553,8 @@ an add box. Field text and comments are drawn as Markdown (see
   the sign-in can't see.
 - `git worktree list` names the git folder, not the checkout, first for a
   submodule or a separate git dir.
+- A missing worktree's record under `.git/worktrees/` still holds its index and
+  its submodules' repositories: unregistering it deletes them.
 - A bare repo writes no reflog for a new branch unless
   `core.logAllRefUpdates` is set, so it looks merged instead of untouched.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
