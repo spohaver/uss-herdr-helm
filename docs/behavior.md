@@ -839,7 +839,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   ops call `jira.js` (so the panel's connection, token variables or `twg`), host
   ops call `hostcli.js`, `review.js`, `issue.js` and the lists' own `gh`/`glab`
   commands. There is no second write path. A change without `"confirmed": true`
-  is refused; `jira.delete` also needs `confirmDelete` equal to the key; approving
+  is refused; so are `ready`, `draft` and `merge` on an issue (GitLab numbers
+  issues and MRs apart, so the number would name some other MR),
+  `closeNotPlanned` on anything but a GitHub issue, and a list `state` that
+  isn't one of its filters; `jira.delete` also needs `confirmDelete` equal to the key; approving
   a PR/MR isn't offered; a merge needs the head `sha` that was looked at and is
   refused with the host's own reason when the host says it can't merge.
   `jira.bead` is the Jira panel's Start without the engaging, and engage does the

@@ -2,7 +2,7 @@ import { exec, readTextFile, writeTextFile, layoutOptions } from "herdr";
 import { originRepo, requestRefresh } from "./common.js";
 import * as jira from "./jira.js";
 import { noScope, jiraBead } from "./jiraview.js";
-import { command, normalize } from "./hosted.js";
+import { command, normalize, filtersOf } from "./hosted.js";
 import { cli, write, create, whoami, mergeOptions, hostChanged } from "./hostcli.js";
 import { loadReview } from "./review.js";
 import { loadIssue } from "./issue.js";
@@ -49,10 +49,15 @@ const number = (n) => {
 // The changes the Captain may make. Approving is left to the owner.
 const HOST_CHANGES = ["comment", "title", "body", "addLabel", "removeLabel", "addPerson", "removePerson", "ready", "draft", "close", "closeNotPlanned", "reopen", "merge"];
 const LISTS = ["addLabel", "addPerson"];
+// Only a PR/MR has these. GitLab numbers issues and MRs apart, so an issue's number here
+// would change some other MR.
+const REVIEW_CHANGES = ["ready", "draft", "merge"];
 
 async function hostList(r, loc) {
   const repo = await repoOf(loc), kind = listKind(r.kind);
-  const [cmd, args] = command(kind, repo, r.state ?? "open");
+  const state = r.state ?? "open";   // glab takes it as --<state>, so only the list's own filters
+  if (!filtersOf(kind).includes(state)) throw new Error(`"state" for ${kind} is one of: ${filtersOf(kind).join(", ")}.`);
+  const [cmd, args] = command(kind, repo, state);
   const items = ((await cli(cmd, args, loc)) ?? []).map((x) => normalize(repo, x));
   if (kind === "reviews" && r.detail) await Promise.all(items.filter((x) => x.state === "open").slice(0, DETAILED).map(async (x) => {
     try {
@@ -77,6 +82,8 @@ async function hostShow(r, loc) {
 async function hostWrite(r, loc) {
   const repo = await repoOf(loc), kind = listKind(r.kind), n = number(r.n);
   if (!HOST_CHANGES.includes(r.change)) throw new Error(`"change" is one of: ${HOST_CHANGES.join(", ")}. Approving is the owner's.`);
+  if (kind === "issues" && REVIEW_CHANGES.includes(r.change)) throw new Error(`"${r.change}" is a change to a PR/MR, not to an issue.`);
+  if (r.change === "closeNotPlanned" && (kind !== "issues" || repo.kind !== "github")) throw new Error(`"closeNotPlanned" is for a GitHub issue only; "close" closes anything.`);
   let value = r.value;
   if (LISTS.includes(r.change) && !Array.isArray(value)) throw new Error(`${r.change} takes a list in "value".`);
   if (["comment", "title", "body", "removeLabel", "removePerson"].includes(r.change) && !String(value ?? "").trim()) throw new Error(`${r.change} takes text in "value".`);

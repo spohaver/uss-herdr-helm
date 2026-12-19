@@ -203,6 +203,9 @@ checks for the layout and beads. These are for the areas detailed in
 
 ## Captain
 
+- `host.write` with `kind` "issues" and `change` ready, draft or merge, or
+  `closeNotPlanned` anywhere but a GitHub issue, is refused and runs nothing;
+  so is `host.list` with a `state` that isn't one of the list's filters.
 - With another repo's Captain running in a space that was made in (or has a
   terminal in) this repo's folder, the button does not go to it: it starts this
   repo's Captain, in the shown space when that works in the main checkout.

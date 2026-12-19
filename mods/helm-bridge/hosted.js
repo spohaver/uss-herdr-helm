@@ -18,6 +18,7 @@ const KINDS = {
   issues: { title: "Issues", filters: ["open", "closed"] },
   reviews: { title: { github: "Pull requests", gitlab: "Merge requests" }, filters: ["open", "merged", "closed"] },
 };
+export const filtersOf = (kind) => KINDS[kind].filters;
 
 // A CLI's words for a request that got no answer, which says nothing about the sign-in.
 // Causes, not Go's `Get "https://…":` around them, which wraps a failed token refresh too.
