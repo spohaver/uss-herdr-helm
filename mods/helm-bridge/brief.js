@@ -40,6 +40,7 @@ function answerState(kind, value = "") {
   if (kind === "respond") state.set_auto_grow(3, 10);
   return state;
 }
+const assignState = (value = "") => InputState.new({ value, placeholder: "Name" });
 const when = (iso) => {
   const d = iso ? new Date(iso) : null;
   return d && !isNaN(d) ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
@@ -51,7 +52,7 @@ export class Brief {
     this.key = null;
     this.token = 0;
     this.drafts = new Map();  // beadKey -> an edit with changes, set aside while the brief shows another
-    this.notes = new Map();   // beadKey -> { comment, closing, answer } typed text, set aside the same way
+    this.notes = new Map();   // beadKey -> { comment, closing, answer, assign } typed text, set aside the same way
     this.applied = null;      // the beadKey the comment, close and answer boxes belong to right now
     this.reset();
   }
@@ -94,6 +95,9 @@ export class Brief {
     const comment = this.comment?.value() ?? "", closing = this.closing?.state.value() ?? "";
     if (comment.trim()) n.comment = comment;
     if (closing.trim()) n.closing = closing;
+    // Only a name that differs from the bead's own is worth keeping.
+    const name = this.assigning?.state.value() ?? "";
+    if (this.assigning && name !== (this.bead?.assignee ?? "")) n.assign = name;
     const answer = this.answering?.state.value() ?? "";
     if (answer.trim()) n.answer = { kind: this.answering.kind, value: answer };
     if (Object.keys(n).length) this.notes.set(from, n); else this.notes.delete(from);
@@ -106,6 +110,7 @@ export class Brief {
     const n = this.notes.get(to);
     this.notes.delete(to);   // the live boxes hold it now
     if (this.comment && (n?.comment || this.comment.value())) this.comment.set_value(n?.comment ?? "");
+    if (n?.assign != null && !this.assigning) this.assigning = { state: assignState(n.assign) };
     if (n?.closing != null && !this.closing) this.closing = { state: closeState(n.closing) };
     if (n?.answer && !this.answering) this.answering = { kind: n.answer.kind, state: answerState(n.answer.kind, n.answer.value) };
     this.applied = to;
@@ -160,7 +165,7 @@ export class Brief {
 
   startAssign(cx) {
     if (this.assigning) { this.endAssign(); cx.notify(); return; }
-    this.assigning = { state: InputState.new({ value: this.bead?.assignee ?? "", placeholder: "Name" }) };
+    this.assigning = { state: assignState(this.bead?.assignee ?? "") };
     this.assigning.state.focus();
     cx.notify();
     const key = this.key;
@@ -539,7 +544,11 @@ export class Brief {
       cx.spawn(async (cx) => {
         for (const st of loose) st?.release();
         if (typed) this.comment?.blur();   // so typing doesn't go into another bead's comment
-        if (this.key === key) { this.applyNotes(beadKey(tgt)); cx.notify(); }
+        if (this.key === key) {
+          this.applyNotes(beadKey(tgt));
+          cx.notify();
+          if (this.assigning) { await this.whoAmI(tgt); cx.notify(); }   // for the Me button
+        }
         if (!parked) return;
         parked.state.blur();   // so typing doesn't go into a box that isn't shown
         if (!parked.saving) notify({ title: `Unsaved ${parked.name.toLowerCase()} edit kept`,

@@ -90,14 +90,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   its bead. Kept in memory: a mod reload or an app restart loses them. **Watch
   out:** a set-aside input is still focused until `blur()`ed, and anything that
   finishes later (save, delete) must check the panel still shows its bead.
-- Typed text in the add-comment box, the Close reason and the Respond/Dismiss
-  box is kept per bead the same way (`notes` in brief.js), without a toast, and
+- Typed text in the add-comment box, the Close reason, the assignee name and the
+  Respond/Dismiss box is kept per bead the same way (`notes` in brief.js), without a toast, and
   comes back when the brief shows that bead again (the comment box is blurred on
   the way out). Boxes with nothing typed just close. The boxes are filled outside
   render (`applyNotes`), so `applied` says which bead they belong to now: a
   quick double move doesn't save one bead's text under another, and a posted
   comment clears its own bead's box or saved text, not the one now shown. Delete
-  drops them. An open assignee box is not kept.
+  drops them. The assignee box is kept too when its name differs from the
+  bead's assignee.
 
 ## Engage
 

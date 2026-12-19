@@ -314,7 +314,8 @@ checks for the layout and beads. These are for the areas detailed in
   or a click in the queue): a toast says the edit is kept and typing goes to the
   terminal. Back on the first bead, the editor holds the typed text. An editor
   with nothing changed is closed instead, with no toast.
-- Type a comment (or open Close and type a reason, or Respond and type an answer)
+- Type a comment (or open Close and type a reason, or Respond and type an answer, or click
+  the `@` chip and type a name)
   without sending, show another bead, then come back: the text is there, and
   the other bead's box did not show it. Send a comment and move away before it
   posts: the other bead's box is untouched.
