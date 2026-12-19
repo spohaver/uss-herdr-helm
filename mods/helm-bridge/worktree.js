@@ -88,17 +88,20 @@ async function startPoint(main, on) {
 }
 
 // Whether the worktree git has registered for `branch` has anything staged, read through its
-// own record in the repo, as the folder may be gone. Found by its branch: the path in a
-// record may be relative.
-const RECORD = 'grep -lxF -- "ref: refs/heads/$2" "$1"/worktrees/*/HEAD';
+// own record in the repo, as the folder may be gone. git is asked each record's branch: how
+// a record stores it, and its path, differ (reftable, relative paths).
+const STAGED = `
+for r in "$1"/worktrees/*; do
+  [ "$(git --git-dir="$r" symbolic-ref -q HEAD)" = "refs/heads/$2" ] || continue
+  git --git-dir="$r" diff --cached --quiet
+  [ $? = 1 ] && echo staged
+done
+true
+`;
 async function hasStaged(branch, main, on) {
   const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], main, on);
-  const found = await exec("sh", ["-c", RECORD, "sh", common.out, branch], { on, timeout: 10000 }).catch(() => null);
-  for (const head of found?.code === 0 ? found.stdout.split("\n").filter(Boolean) : []) {
-    const record = head.replace(/\/HEAD$/, "");
-    if ((await git([`--git-dir=${record}`, "diff", "--cached", "--quiet"], main, on)).code === 1) return true;
-  }
-  return false;
+  const found = await exec("sh", ["-c", STAGED, "sh", common.out, branch], { cwd: main, on, timeout: 30000 }).catch(() => null);
+  return Boolean(found?.stdout.includes("staged"));
 }
 
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's
