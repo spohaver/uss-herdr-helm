@@ -17,6 +17,22 @@ const MY_WORK = "@mywork";   // the list's first row: issues assigned to you, an
 
 const idFromSite = (site) => (site?.replace(/^https:\/\//, "").split(".")[0].toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^[^a-z]+/, "") || "jira").slice(0, 60);
 
+// The id to save a connection under. An id another site holds is never taken over, as that
+// site's bindings would then read this one: one typed into Profile id is refused; the id
+// being edited, or one made from the site, moves to the site's name, then -2, -3…
+function idToSave(connections, site, typed, editing) {
+  const taken = (id) => Boolean(connections[id]?.site) && normalizeSite(connections[id].site) !== site;
+  if (typed && typed !== editing) {
+    if (taken(typed)) throw new Error(`Profile id "${typed}" is already ${connections[typed].site}. Use another, or leave it empty.`);
+    return typed;
+  }
+  if (editing && !taken(editing)) return editing;
+  const base = idFromSite(site);
+  let id = base;
+  for (let n = 2; taken(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
 export class JiraSetup {
   constructor(view) {
     this.view = view;
@@ -175,6 +191,7 @@ export class JiraSetup {
         const root = await bindingRoot(loc);
         const pick = jql ? { jql } : project === MY_WORK ? {} : { project };
         await updateSettings((s) => {
+          c.id = idToSave(s.connections, c.site, this.id.value().trim(), this.existing?.id);
           s.connections[c.id] = c;
           const key = bindingKey(loc.on, root);
           if (this.every) {

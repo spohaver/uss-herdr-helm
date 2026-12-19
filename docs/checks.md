@@ -10,6 +10,10 @@ checks for the layout and beads. These are for the areas detailed in
   defaulted variables and a project pick with no other field touched; a
   variable Herdr can't see is named beside its field and in the check; a
   scoped token works without typing a cloud ID.
+- With one connection saved for `acme.atlassian.net`, setting up
+  `acme.example.com` in another repo saves it as `acme-2` and the first repo
+  still reads `acme.atlassian.net`; typing an id that another site holds into
+  Advanced > Profile id is refused and nothing is saved.
 - Jira setup's project list holds every project on a site with more than 100
   (its count line says how many), and Find reaches one that was past the first
   page; "No project matches." appears only when none does.
