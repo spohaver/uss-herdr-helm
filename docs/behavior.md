@@ -144,7 +144,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   when it has commits the default branch lacks, and the agent's task says so if
   it also lacks some of the default branch's (merged by a squash, perhaps); one
   with none (empty, or merged and engaged again) is made from the default
-  branch, which it pushes onto;
+  branch, which it pushes onto (from origin's, when a diverged local one lacks
+  the merge);
   else a new branch starts from the default branch (origin's `HEAD`, else `main`
   or `master`): origin's copy when the local one is behind it or missing, else
   the local one, which keeps unpushed commits. It tracks nothing. A fetch that

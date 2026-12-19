@@ -122,12 +122,15 @@ export async function ensureWorktree({ cwd, on, branch }) {
     const remote = `refs/remotes/origin/${branch}`;
     const holds = async (a, b) => (await git(["merge-base", "--is-ancestor", a, b], main, on)).ok;
     // Origin's branch with nothing the default branch lacks (empty, or merged and engaged
-    // again) would start the agent behind. A new branch from the default one still descends
-    // from it, so it pushes there.
-    if (tracked && !await holds(remote, start)) {
+    // again) would start the agent behind. A new branch from the default one that has it
+    // still descends from it, so it pushes there. Where the local default branch and origin's
+    // have diverged, only origin's may have it.
+    let merged = null;
+    if (tracked) for (const b of [start, start.replace(/^refs\/heads\//, "refs/remotes/origin/")]) if (await holds(remote, b)) { merged = b; break; }
+    if (tracked && !merged) {
       add = ["worktree", "add", "--track", "-b", branch, path, remote];
       if (!await holds(start, remote)) behind = start.replace(/^refs\/(remotes|heads)\//, "");
-    } else add = ["worktree", "add", "--no-track", "-b", branch, path, start];
+    } else add = ["worktree", "add", "--no-track", "-b", branch, path, merged ?? start];
   }
   const r = await git(add, main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
