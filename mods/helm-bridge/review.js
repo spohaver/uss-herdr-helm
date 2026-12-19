@@ -72,7 +72,14 @@ const GL_MERGE = {
   ci_must_pass: [false, "Blocked: the pipeline must pass"], ci_still_running: [false, "Waiting for the pipeline"],
   discussions_not_resolved: [false, "Blocked: unresolved discussions"], draft_status: [false, "Draft: mark it ready first"],
   not_approved: [false, "Blocked: needs approval"], requested_changes: [false, "Blocked: changes requested"],
-  blocked_status: [false, "Blocked by another merge request"], checking: [null, "Checking mergeability"], unchecked: [null, "Checking mergeability"],
+  blocked_status: [false, "Blocked by another merge request"], merge_request_blocked: [false, "Blocked by another merge request"],
+  status_checks_must_pass: [false, "Blocked: status checks must pass"], security_policy_violations: [false, "Blocked: security policy violations"],
+  security_policy_pipeline_check: [false, "Blocked: security policy pipelines must pass"],
+  locked_paths: [false, "Blocked: paths locked by someone else"], locked_lfs_files: [false, "Blocked: LFS files locked by someone else"],
+  jira_association_missing: [false, "Blocked: the title or description must name a Jira issue"],
+  title_regex: [false, "Blocked: the title doesn't match the project's pattern"],
+  commits_status: [false, "Blocked: no source branch or no commits"], merge_time: [false, "Blocked until its merge time"],
+  checking: [null, "Checking mergeability"], unchecked: [null, "Checking mergeability"],
   preparing: [null, "Checking mergeability"], approvals_syncing: [null, "Checking approvals"], broken_status: [false, "Can't be merged"],
 };
 
@@ -103,7 +110,10 @@ async function gitlab(repo, n, where) {
   const reviewers = new Map();
   for (const r of x.reviewers ?? []) reviewers.set(r.username, "requested");
   for (const u of approvedBy) reviewers.set(u, "approved");
-  const [mergeOk, mergeText] = x.has_conflicts ? [false, "Conflicts with the target branch"] : GL_MERGE[x.detailed_merge_status] ?? [null, x.detailed_merge_status ?? ""];
+  // A status not listed (GitLab adds them) isn't "mergeable", so it blocks, by its name.
+  const status = x.detailed_merge_status;
+  const [mergeOk, mergeText] = x.has_conflicts ? [false, "Conflicts with the target branch"]
+    : GL_MERGE[status] ?? (status ? [false, `Blocked: ${status.replaceAll("_", " ")}`] : [null, ""]);
   return {
     kind: "gitlab", n: x.iid, ref: refOf(repo, x.iid), title: x.title, url: x.web_url, state, draft: x.draft === true, sha: x.sha ?? null,
     // GitLab says whether you have approved and may approve; GitHub's is worked out in the brief.

@@ -193,6 +193,8 @@ checks for the layout and beads. These are for the areas detailed in
 - A GitLab MR whose diff adds a line starting `++` and deletes one starting
   `--` counts both; a collapsed or too-large file reads `+? −?` and the brief
   says line counts are partial.
+- A GitLab MR blocked by a status check, a locked path or a status the helm
+  doesn't know shows BLOCKED with that reason, never "not known yet".
 
 ## Captain
 

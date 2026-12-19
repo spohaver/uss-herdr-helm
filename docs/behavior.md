@@ -517,6 +517,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   the host refuse; `--auto-merge=false` merges now or fails rather than
   queueing. Conflicts, a draft or a closed one are refused in the brief, with
   no way past; anything else the host would block on asks for Merge anyway.
+  GitLab says why in `detailed_merge_status`: only `mergeable` is ready, the
+  checking and syncing ones are "not known yet", and any other blocks, one the
+  helm doesn't know by its own name ("Blocked: …").
   **Watch out:** `glab`'s subcommands print `ERROR` and then the message wrapped
   over several lines, and a refused merge opens with `All attempts fail:` and a
   `#n:` line per try, so the reason shown is the last try's answer (for
