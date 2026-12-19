@@ -21,7 +21,7 @@
 import { exec, panes } from "herdr";
 import { originRepo } from "./common.js";
 import { cli, ghRepo, glPages } from "./hostcli.js";
-import { mainCheckout } from "./worktree.js";
+import { mainCheckout, TRACKED } from "./worktree.js";
 
 export const VERDICTS = ["SAFE", "CLOSE", "ASK", "KEEP"];
 
@@ -192,15 +192,15 @@ async function dirtyFiles(r, path) {
 
 export const uncommitted = (path, on) => dirtyFiles(runner(on), path);
 
-// Whether a branch's reflog shows work on it: a commit made here, or its creation from
-// origin's branch of the same name (commits made elsewhere).
+// Whether a branch's reflog shows work on it: a commit made here, or Engage's entry for one
+// it tracked from origin (commits made elsewhere).
 const madeHere = (log) => log.split("\n").some((e) => /^(commit|cherry-pick|revert)/.test(e));
-export const hasWork = (log, branch) => madeHere(log) || log.split("\n").includes(`branch: Created from refs/remotes/origin/${branch}`);
+export const hasWork = (log) => madeHere(log) || log.split("\n").includes(TRACKED);
 
 // A branch made but never committed to sits on its base like a merged one.
 async function neverCommitted(r, repo, branch) {
   const log = await r.git(repo, "reflog", "show", "--format=%gs", `refs/heads/${branch}`);
-  return Boolean(log) && !hasWork(log, branch);
+  return Boolean(log) && !hasWork(log);
 }
 
 // (pid, command, path) for every process's working folder and program file.

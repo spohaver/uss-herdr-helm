@@ -405,6 +405,8 @@ With a scratch repo and remote:
 
 ## Worktree sweep
 
+- A worktree made by hand (`git worktree add <path> <branch on origin>`) and not
+  committed to shows KEEP, though the branch is already merged.
 - A branch ▶ tracked from origin and merged without a request shows SAFE. One
   with nothing committed, started from an origin ahead of local main, is not
   offered a merge by `closeout.check`.

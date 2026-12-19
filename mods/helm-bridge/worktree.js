@@ -87,6 +87,10 @@ async function startPoint(main, on) {
   return "HEAD";
 }
 
+// The reflog entry of a branch Engage tracked from origin for the work already on it. git's
+// own "Created from" entry doesn't say so: a worktree made by hand has it too.
+export const TRACKED = "helm: tracked from origin, with work of its own";
+
 // The checkout for `branch`: an existing worktree on it, else a new one. A branch that
 // exists is checked out; one that is only on origin (worked on from another machine) is
 // tracked; a new one starts from the default branch. `behind` names the default branch
@@ -128,7 +132,9 @@ export async function ensureWorktree({ cwd, on, branch }) {
     let merged = null;
     if (tracked) for (const b of [start, start.replace(/^refs\/heads\//, "refs/remotes/origin/")]) if (await holds(remote, b)) { merged = b; break; }
     if (tracked && !merged) {
-      add = ["worktree", "add", "--track", "-b", branch, path, remote];
+      // Made by hand rather than `worktree add --track -b`, to give its reflog that entry.
+      await git(["-c", "core.logAllRefUpdates=true", "update-ref", "-m", TRACKED, `refs/heads/${branch}`, remote, ""], main, on);
+      await git(["branch", `--set-upstream-to=origin/${branch}`, branch], main, on);
       if (!await holds(start, remote)) behind = start.replace(/^refs\/(remotes|heads)\//, "");
     } else add = ["worktree", "add", "--no-track", "-b", branch, path, merged ?? start];
   }

@@ -98,8 +98,8 @@ repo with many requests is read right:
 - An open request is ignored beside a merged or closed one when it is surely from
   someone else's fork and its head is unrelated to the branch.
 - `report` can keep to one branch, which the close-out does.
-- A branch created from origin's branch of its name counts as committed to
-  (`hasWork`, which the close-out uses too).
+- A branch Engage tracked from origin with work on it counts as committed to,
+  by its reflog entry (`hasWork`, which the close-out uses too).
 - With no `origin/HEAD`, origin's `main` or `master` is a base beside the local
   one.
 - A request only speaks for a never-committed branch with nothing a base lacks

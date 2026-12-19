@@ -140,7 +140,7 @@ async function look(bead, { cwd, on }) {
   for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`]) if (await has(ref)) bases.push(ref);
   const ahead = Number(await git(["rev-list", "--count", bead, "--not", ...bases]));
   // A branch nothing was committed to sits on its base like a merged one (sweep.js).
-  const committed = hasWork(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`]), bead);
+  const committed = hasWork(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`]));
   const finished = row.verdict === "SAFE" || row.verdict === "CLOSE";
   const integrated = finished || (ahead === 0 && committed);
   const changed = await uncommitted(row.path, on);

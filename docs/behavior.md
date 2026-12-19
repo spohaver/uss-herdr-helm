@@ -958,7 +958,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   (another owner on GitHub; another project's MR into origin on GitLab) and its
   head isn't of the branch's commits; the close-out reads its own branch alone. A branch counts
   as committed to after a commit, cherry-pick or revert here, or when it was
-  created from origin's branch of the same name. A branch without that work and
+  Engage tracked it from origin with work of its own (it writes that in the
+  branch's reflog; a worktree made by hand doesn't count). A branch without that work and
   with nothing a base lacks stays KEEP unless it is the very head of a request.
   A request closed unmerged finishes only a branch with a commit made here.
   With no `origin/HEAD`, the
