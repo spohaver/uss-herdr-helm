@@ -113,7 +113,10 @@ repo with many requests is read right:
   (one tracked from origin again).
 - A merged or closed request counts only if it ended after the branch was made
   here, by the reflog's first entry (`madeAt`), so a reopened bead's untouched
-  worktree isn't finished by its earlier request. `gh`'s `mergedAt` and
+  worktree isn't finished by its earlier request. Where one left out held the
+  commit the branch was made at, only commits made here count as work
+  (`neverCommitted` takes that test), so rebasing onto the base doesn't finish it.
+  `gh`'s `mergedAt` and
   `closedAt` (GitLab's `merged_at` and `closed_at`) are read for that. A request
   with no date is then left out, and a reflog that can't be read is treated as a
   failed git call. `report` takes `over` to count them all, which the close-out

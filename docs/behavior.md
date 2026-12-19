@@ -998,7 +998,12 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   A merged or closed request counts only if it ended after the branch was made
   here (the date of the reflog's first entry, when that is the branch's making:
   git's, or Engage's); the row says when one is left out. One the host gives no
-  date for is left out too. With the reflog expired every request counts, and if
+  date for is left out too. When one left out held the commit the branch was made
+  at, Engage's reflog entry no longer counts as work: only a commit, cherry-pick
+  or revert made here does, so rebasing or resetting onto the default branch, as
+  a branch that is behind calls for, leaves it KEEP. The dates compare the
+  host's clock with this machine's: one slow by more than the time since the
+  merge counts the old request. With the reflog expired every request counts, and if
   it can't be read the verdict is ASK (KEEP with a terminal open). The close-out
   of a closed bead counts them all.
   **Watch out:** a squash-merged branch can stay on origin, so a bead reopened

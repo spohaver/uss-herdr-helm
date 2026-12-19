@@ -444,7 +444,8 @@ With a scratch repo and remote:
   committed to shows KEEP, though the branch is already merged.
 - With `<id>` left on origin after its squash merge and the worktree swept,
   reopen the bead and ▶: the sweep shows KEEP, naming the request merged before
-  the branch was made, with the terminal open and after closing it. A new commit,
+  the branch was made, with the terminal open and after closing it, and still
+  KEEP after `git rebase origin/<default branch>` in it. A new commit,
   pushed and merged through a new request, shows SAFE. With the bead closed and
   nothing committed, `closeout.check` says `close`.
 - A branch ▶ tracked from origin and merged without a request shows SAFE. One

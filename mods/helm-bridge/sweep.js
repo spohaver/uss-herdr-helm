@@ -198,21 +198,21 @@ const madeHere = (log) => log.split("\n").some((e) => /^(commit|cherry-pick|reve
 export const hasWork = (log) => madeHere(log) || log.split("\n").includes(TRACKED);
 
 // A branch made but never committed to sits on its base like a merged one.
-async function neverCommitted(r, repo, branch) {
+async function neverCommitted(r, repo, branch, worked = hasWork) {
   const log = await r.git(repo, "reflog", "show", "--format=%gs", `refs/heads/${branch}`);
-  return Boolean(log) && !hasWork(log);
+  return Boolean(log) && !worked(log);
 }
 
 // The reflog subjects git, or Engage, writes on making a branch.
 const MADE = /^(branch: Created from |helm: tracked from origin|fetch .*: storing head$)/;
 
-// When the branch was made here (ms), from its reflog's oldest entry: null when that isn't
-// its making (expired, or no reflog), undefined when the reflog couldn't be read.
+// When the branch was made here (ms) and at which commit, from its reflog's oldest entry: null
+// when that isn't its making (expired, or no reflog), undefined when it couldn't be read.
 async function madeAt(r, repo, branch) {
-  const log = await r.git(repo, "reflog", "show", "--date=unix", "--format=%gd%x09%gs", `refs/heads/${branch}`);
+  const log = await r.git(repo, "reflog", "show", "--date=unix", "--format=%H%x09%gd%x09%gs", `refs/heads/${branch}`);
   if (log === null) return undefined;
-  const [, at, subject] = /@\{(\d+)\}\t([^\n]*)$/.exec(log.trim()) ?? [];
-  return MADE.test(subject ?? "") ? at * 1000 : null;
+  const [, sha, at, subject] = /([0-9a-f]+)\t[^\t\n]*@\{(\d+)\}\t([^\n]*)$/.exec(log.trim()) ?? [];
+  return MADE.test(subject ?? "") ? { at: at * 1000, sha } : null;
 }
 
 // (pid, command, path) for every process's working folder and program file.
@@ -279,10 +279,11 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms, over
   // bead reopened and engaged again sits at its squash-merged request's head, not yet worked on.
   const made = branch && !over ? await madeAt(r, repo, branch) : null;
   const theirs = byBranch?.[branch] ?? [];
-  const counted = made ? theirs.filter((p) => p.state === "OPEN" || p.ended > made) : theirs;
+  const counted = made ? theirs.filter((p) => p.state === "OPEN" || p.ended > made.at) : theirs;
   const earlier = theirs.filter((p) => !counted.includes(p));
   const [state, label] = summary(branch ? await branchRequests(r, repo, branch, { [branch]: counted }) : []);
-  const [, before] = summary(earlier.length ? await branchRequests(r, repo, branch, { [branch]: earlier }) : []);
+  // Those that held all the branch was made with (it may have been rebased or reset since).
+  const [, before] = summary(earlier.length ? await branchRequests(r, repo, made.sha, { [made.sha]: earlier }) : []);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, byBranch));
   const gitFailed = dirty === null || unsaved === null || made === undefined;
@@ -295,7 +296,8 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms, over
   // any author's are read, and a stranger's of the same name may well contain the base commit.
   const tip = state && merged ? (await r.git(repo, "rev-parse", `refs/heads/${branch}`))?.trim() : null;
   const spoken = Boolean(state) && (!merged || counted.some((p) => p.head === tip));
-  const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch);
+  // What such a request delivered isn't work done here, Engage's reflog entry or not.
+  const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch, before ? madeHere : hasWork);
   const landed = Boolean(branch) && !notStarted && (state === "MERGED" || merged);
   // A request closed unmerged ends work done here, not a branch just tracked from origin
   // again (to carry it on), which sits at that request's head.
