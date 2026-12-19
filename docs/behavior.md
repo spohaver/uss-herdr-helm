@@ -198,8 +198,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   watcher query`, `user search`, `space issue-types` and `workitem field
   create-metadata` / `update-metadata`; a kanban board's issues are `filter = <board
   filter> AND (…)`. No credit-costing command (`rovo search`, `workitem
-  similar`) is used. Typed text goes as `--flag=<text>`, never as its own
-  argument: `-s`, `-o`, `--output` or `--site=…` typed there would be read as
+  similar`) is used. Typed text (a search, a JQL query) goes as
+  `--flag=<text>`, never as its own argument: `-s`, `-o`, `--output` or `--site=…` typed there would be read as
   twg's flags. Not signed in, or twg missing, show as "twg isn't signed
   in" / "Herdr can't find the twg program" with Open setup.
   The sprint of each issue comes from the site's Sprint custom field, found in

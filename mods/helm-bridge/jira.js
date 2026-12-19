@@ -430,7 +430,7 @@ export async function search(c, jql) {
   // One page, and the cursor for the next (null at the end), for either kind.
   const page = async (token) => {
     if (isTwg(c)) {
-      const r = await twg(c, ["jira", "workitem", "query", "--jql", jql, "--fields", fields, "--limit", String(PAGE), ...(token ? ["--after", token] : [])]);
+      const r = await twg(c, ["jira", "workitem", "query", `--jql=${jql}`, "--fields", fields, "--limit", String(PAGE), ...(token ? ["--after", token] : [])]);
       return { list: r.data?.issues, next: r.pageInfo?.hasNextPage ? r.pageInfo.nextCursor ?? null : null };
     }
     const r = await get(c, "/rest/api/3/search/jql", { jql, maxResults: PAGE, fields, nextPageToken: token });
@@ -648,7 +648,7 @@ const agileIssues = (r) => (r.issues ?? []).map((x) => {
 export async function sprintIssues(c, sprintId, jql) {
   const { list, more } = await agilePages(MAX_LANE_ISSUES,
     async (startAt) => (isTwg(c)
-      ? (await twg(c, ["jira", "sprint", "workitems", "query", "--id", String(sprintId), ...(jql ? ["--jql", jql] : []), "--fields", "summary,status", "--start-at", String(startAt), "--max-results", String(PAGE)])).data
+      ? (await twg(c, ["jira", "sprint", "workitems", "query", "--id", String(sprintId), ...(jql ? [`--jql=${jql}`] : []), "--fields", "summary,status", "--start-at", String(startAt), "--max-results", String(PAGE)])).data
       : await get(c, `/rest/agile/1.0/sprint/${sprintId}/issue`, { jql, fields: "summary,status", startAt, maxResults: PAGE })) ?? {},
     (r) => r.issues);
   return { issues: agileIssues({ issues: list }), more };
@@ -664,7 +664,7 @@ export async function boardIssues(c, boardId, jql) {
     const list = [];
     let token = null;
     do {
-      const r = await twg(c, ["jira", "workitem", "query", "--jql", q, "--fields", "summary,status", "--limit", String(PAGE), ...(token ? ["--after", token] : [])]);
+      const r = await twg(c, ["jira", "workitem", "query", `--jql=${q}`, "--fields", "summary,status", "--limit", String(PAGE), ...(token ? ["--after", token] : [])]);
       list.push(...(r.data?.issues ?? []));
       token = r.pageInfo?.hasNextPage ? r.pageInfo.nextCursor ?? null : null;
     } while (token && list.length < MAX_LANE_ISSUES);
