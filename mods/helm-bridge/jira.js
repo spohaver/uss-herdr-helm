@@ -330,25 +330,46 @@ async function request(c, method, path, { params = {}, body } = {}) {
 
 const get = (c, path, params = {}) => request(c, "GET", path, { params });
 
-// The site's Sprint field (a custom field, its id differs per site), asked once per
-// connection: the id, or null when the site has none (no Jira Software). Not cached on
-// failure, so a blip doesn't hide sprints until Herdr restarts.
-const sprintFields = new Map();
+// What a site's fields say, read once per connection and shared by every caller. A value
+// that `has` what is asked is kept; "the site has none" is asked again after 10 min, and a
+// failed read after 1 min, so a blip doesn't hide sprints or points until Herdr restarts.
+const fieldReads = new Map();   // key -> { found?, at?, failedAt?, pending? }
+const NONE_MS = 600000, FAILED_MS = 60000;
+async function siteFields(c, has, read) {
+  const key = `${c.kind}|${c.id}|${base(c)}`;
+  const hit = fieldReads.get(key) ?? {};
+  fieldReads.set(key, hit);
+  if (hit.found && (has(hit.found) || Date.now() - hit.at < NONE_MS)) return hit.found;
+  if (hit.failedAt && Date.now() - hit.failedAt < FAILED_MS) return hit.found ?? null;
+  hit.pending ??= read().then(
+    (found) => Object.assign(hit, { found, at: Date.now(), failedAt: null }),
+    () => { hit.failedAt = Date.now(); },
+  ).then(() => { hit.pending = null; return hit.found ?? null; });
+  return hit.pending;
+}
+
+// REST's list of every field on the site (large on big ones), reduced to what the helm uses:
+// the Sprint field's id and every field named like story points, Jira Software's first.
+const restFields = (c, has) => siteFields(c, has, async () => {
+  const all = await get(c, "/rest/api/3/field");
+  const points = all.filter((f) => f.custom && POINTS_NAME.test(f.name ?? ""));
+  return {
+    sprint: all.find((f) => /gh-sprint$/.test(f.schema?.custom ?? ""))?.id ?? null,
+    points: [...points.filter((f) => /estimate/i.test(f.name)), ...points.filter((f) => !/estimate/i.test(f.name))].map((f) => f.id),
+  };
+});
+
+// The site's Sprint field (a custom field, its id differs per site): the id, or null when
+// the site has none (no Jira Software) or it couldn't be read.
 // twg has no field list: the field is found by what it holds, the sprints of an issue that
 // is or was in one.
 const sprintKey = (x) => Object.keys(x).find((k) => Array.isArray(x[k]) && x[k][0] && typeof x[k][0] === "object" && "state" in x[k][0] && "name" in x[k][0] && "id" in x[k][0]) ?? null;
-const findSprintField = async (c) => isTwg(c)
-  ? ((await twg(c, ["jira", "workitem", "query", "--jql", "sprint is not EMPTY ORDER BY updated DESC", "--fields", "*all", "--limit", "5"])).data?.issues ?? []).map(sprintKey).find(Boolean) ?? null
-  : (await get(c, "/rest/api/3/field")).find((f) => /gh-sprint$/.test(f.schema?.custom ?? ""))?.id ?? null;
 async function sprintField(c) {
-  const key = `${c.kind}|${base(c)}`, hit = sprintFields.get(key);
-  // None found is asked again after 10 min (a site may get sprints); a failure isn't remembered.
-  if (hit && (hit.id || Date.now() - hit.at < 600000)) return hit.id;
-  try {
-    const id = await findSprintField(c);
-    sprintFields.set(key, { id, at: Date.now() });
-    return id;
-  } catch { return null; }
+  const has = (f) => Boolean(f.sprint);
+  const found = isTwg(c)
+    ? await siteFields(c, has, async () => ({ sprint: ((await twg(c, ["jira", "workitem", "query", "--jql", "sprint is not EMPTY ORDER BY updated DESC", "--fields", "*all", "--limit", "5"])).data?.issues ?? []).map(sprintKey).find(Boolean) ?? null }))
+    : await restFields(c, has);
+  return found?.sprint ?? null;
 }
 
 // The sprint an unfinished issue is in: its active one, else the next one planned; null
@@ -751,21 +772,7 @@ export async function addComment(c, key, text) {
 // one of them on a given issue's edit screen. Found by name, never by a fixed id, and
 // remembered so the brief doesn't ask on every read.
 const POINTS_NAME = /^story point(s| estimate)?$/i;
-const pointsCache = new Map();   // `${kind}|${site}` -> { ids: [custom field id], at } (REST) / { id, at } (twg)
-const POINTS_NONE_MS = 600000;   // "this site has none" is asked again after 10 min
-
-// REST: every field on the site named like story points, Jira Software's first. A failure
-// isn't remembered (so a blip never hides the control for good) and counts as none now.
-async function restPointsFields(c) {
-  const k = `${c.kind}|${base(c)}`, hit = pointsCache.get(k);
-  if (hit && (hit.ids.length || Date.now() - hit.at < POINTS_NONE_MS)) return hit.ids;
-  try {
-    const hits = (await get(c, "/rest/api/3/field")).filter((f) => f.custom && POINTS_NAME.test(f.name ?? ""));
-    const ids = [...hits.filter((f) => /estimate/i.test(f.name)), ...hits.filter((f) => !/estimate/i.test(f.name))].map((f) => f.id);
-    pointsCache.set(k, { ids, at: Date.now() });
-    return ids;
-  } catch { return []; }
-}
+const pointsCache = new Map();   // twg: `${kind}|${site}` -> { id }
 
 // The field to read and set for an issue, or null when the site has none (the control is
 // then hidden, never an error). REST: of the site's candidates, the one on this issue's
@@ -776,7 +783,7 @@ async function restPointsFields(c) {
 // from "not on this screen", so the control is hidden.
 export async function storyPointsField(c, key) {
   if (!isTwg(c)) {
-    const ids = await restPointsFields(c);
+    const ids = (await restFields(c, (f) => f.points?.length > 0))?.points ?? [];
     if (ids.length < 2) return ids[0] ?? null;
     try {
       const screen = (await get(c, `${issuePath(key)}/editmeta`))?.fields ?? {};
@@ -789,7 +796,7 @@ export async function storyPointsField(c, key) {
     const fields = (await twg(c, ["jira", "workitem", "field", "update-metadata", `--id=${needKey(key)}`])).data?.fields ?? [];
     const hits = fields.filter((f) => POINTS_NAME.test(f.name ?? ""));
     const id = (hits.find((f) => /estimate/i.test(f.name)) ?? hits[0])?.id ?? null;
-    if (id) pointsCache.set(k, { id, at: Date.now() });
+    if (id) pointsCache.set(k, { id });
     return id;
   } catch { return null; }
 }

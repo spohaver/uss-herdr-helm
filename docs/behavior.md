@@ -200,10 +200,12 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   filter> AND (…)`. No credit-costing command (`rovo search`, `workitem
   similar`) is used. Not signed in, or twg missing, show as "twg isn't signed
   in" / "Herdr can't find the twg program" with Open setup.
-  The sprint of each issue comes from the site's Sprint custom field, found once
-  per connection in `/rest/api/3/field` (the one whose `schema.custom` ends in
-  `gh-sprint`) and asked for with the search; a site without it shows no tag
-  and no sprint chips.
+  The sprint of each issue comes from the site's Sprint custom field, found in
+  `/rest/api/3/field` (the one whose `schema.custom` ends in `gh-sprint`) and
+  asked for with the search; a site without it shows no tag and no sprint chips.
+  That list is large on big sites, so it is read once per connection and shared
+  with the story points lookup: what was found is kept, "the site has none" is
+  asked again after 10 min and a failed read after 1 min.
   What a folder shows: a binding on its checkout's top, its main repo's top
   (so a bead's worktree shows its repo's project) or the folder itself (plain
   folders); else the default, `preferences.jiraDefault` (`{connectionId,
