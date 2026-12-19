@@ -282,7 +282,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   most recently active first; Jira pages it 100 at a time, so every page is
   read, up to 5000, and a line under the list counts them) with a find box
   (on a site with more than 5000, the count reads `5000+` and Find also asks
-  Jira for matches to the text, so a project past the list is still found), MY WORK (issues assigned to
+  Jira for matches to the text, so a project past the list is still found;
+  text already there when a check ends is asked too, a check drops any search
+  still on its way, and where nothing on hand matches it says Searching Jira…
+  until the answer comes, or why the search failed), MY WORK (issues assigned to
   you, any project) first, or a JQL query instead; above them THIS REPO or
   EVERY SPACE. This repo writes a binding; Every space writes
   `preferences.jiraDefault` and drops this repo's own binding so it follows

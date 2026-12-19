@@ -41,8 +41,8 @@ export class JiraSetup {
     this.check = null;     // { state: "checking" | "ok" | "error", who?, cloudId?, message?, detail? }
     this.list = null;      // the site's projects once checked
     this.more = false;     // the site has more projects than were read: Find asks Jira
-    this.found = null;     // { text, list }: Jira's answer to Find, when `more`
-    this.finding = 0;      // counts Find searches, so a late answer to old text is dropped
+    this.found = null;     // { text, list?, error? }: Jira's answer to Find, when `more`
+    this.finding = 0;      // counts searches and checks, so a late answer to an old one is dropped
     this.project = null;   // picked key, or MY_WORK
     this.every = false;    // true: the default for every space without its own; false: this repo
     this.advanced = false;
@@ -152,7 +152,7 @@ export class JiraSetup {
     // One typed before there was a site is for the site it's first checked against.
     if (!this.cloudOf.site) this.keepCloud(this.cloudOf.id, c.site);
     const sent = JSON.stringify(c);
-    this.check = { state: "checking" }; this.list = null; this.more = false; this.found = null; cx.notify();
+    this.check = { state: "checking" }; this.list = null; this.more = false; this.found = null; this.finding++; cx.notify();
     cx.spawn(async (cx) => {
       let result;
       try {
@@ -168,6 +168,7 @@ export class JiraSetup {
       this.list = result.list ?? null;
       this.more = Boolean(result.more);
       if (result.cloudId && !this.cloud.value().trim()) { this.cloud.set_value(result.cloudId); this.keepCloud(result.cloudId, c.site); }
+      this.search(cx);
       cx.notify();
     });
   }
@@ -181,10 +182,12 @@ export class JiraSetup {
     cx.spawn(async (cx) => {
       await cx.sleep(300);
       if (n !== this.finding) return;
-      let list = null;
-      try { list = (await projects(c, text)).list; } catch { /* the list on hand stays */ }
+      let found;
+      // On a failure the list on hand stays.
+      try { found = { text, list: (await projects(c, text)).list }; }
+      catch (e) { found = { text, error: e?.message ?? String(e) }; }
       if (n !== this.finding) return;
-      this.found = list ? { text, list } : null;
+      this.found = found;
       cx.notify();
     });
   }
@@ -279,8 +282,11 @@ export class JiraSetup {
     const mine = { key: MY_WORK, name: "Issues assigned to you, in any project" };
     const match = (x) => !find || x.key.toLowerCase().includes(find) || x.name.toLowerCase().includes(find);
     // Jira's answer to the text, once it has come; the list read so far meanwhile.
-    const asked = this.found && this.found.text.toLowerCase() === find ? this.found.list : null;
-    const list = this.list ? [mine, ...(asked ?? this.list)].filter(match) : [];
+    const answer = this.found && this.found.text.toLowerCase() === find ? this.found : null;
+    const list = this.list ? [mine, ...(answer?.list ?? this.list)].filter(match) : [];
+    const none = !this.list ? "Projects appear after the check."
+      : this.more && find && !answer ? "Searching Jira…"
+      : answer?.error ? `Couldn't search Jira: ${answer.error}` : "No project matches.";
     const jql = this.jql.value().trim();
     const ready = ck?.state === "ok" && (this.project || jql);
 
@@ -308,8 +314,7 @@ export class JiraSetup {
             .child(div().w(84).flex_none().font_family(MONO).text_size(11.5).text_color(t.accent).child(x.key === MY_WORK ? "MY WORK" : x.key))
             .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(x.name));
         }))
-        .when(!list.length, (el) => el.child(div().p(9).text_size(11.5).text_color(t.dim)
-          .child(this.list ? "No project matches." : "Projects appear after the check."))))
+        .when(!list.length, (el) => el.child(div().p(9).text_size(11.5).text_color(t.dim).child(none))))
       .when(Boolean(this.list) && !find, (el) => el.child(div().text_size(10.5).text_color(t.dim)
         .child(`${this.list.length}${this.more ? "+" : ""} projects${this.more ? "; type to search the rest" : ""}`)))
       .child(this.field(t, this.jql, true));
