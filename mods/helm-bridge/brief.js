@@ -51,7 +51,7 @@ export class Brief {
     this.view = view;
     this.key = null;
     this.token = 0;
-    this.drafts = new Map();  // beadKey -> an edit with changes, set aside while the brief shows another
+    this.drafts = new Map();  // beadKey -> Map(field key -> an edit with changes), set aside: the brief moved, or another field's pencil was picked
     this.notes = new Map();   // beadKey -> { comment, closing, answer, assign } typed text, set aside the same way
     this.applied = null;      // the beadKey the comment, close and answer boxes belong to right now
     this.reset();
@@ -82,7 +82,35 @@ export class Brief {
   // Ends one particular edit, wherever it is now: a save finishes after the brief has moved.
   drop(edit, key) {
     if (this.edit === edit) this.endEdit();
-    else if (this.drafts.get(key) === edit) { this.drafts.delete(key); edit.state.release(); }
+    else {
+      const m = this.drafts.get(key);
+      for (const [k, e] of m ?? []) if (e === edit) { this.takeDraft(key, k); edit.state.release(); }
+    }
+  }
+
+  parkDraft(key, edit) {
+    const m = this.drafts.get(key) ?? new Map();
+    const old = m.get(edit.key);
+    if (old && old !== edit) old.state.release();
+    m.delete(edit.key);   // newest last
+    m.set(edit.key, edit);
+    this.drafts.set(key, m);
+  }
+
+  // Takes a bead's set-aside edit out of the pile: the one for `field`, else the newest.
+  takeDraft(key, field) {
+    const m = this.drafts.get(key);
+    if (!m?.size) return null;
+    const k = field ?? [...m.keys()].pop();
+    const e = m.get(k) ?? null;
+    m.delete(k);
+    if (!m.size) this.drafts.delete(key);
+    return e;
+  }
+
+  // Whether the shown bead has unsaved text set aside for this field.
+  hasDraft(field) {
+    return Boolean(this.key && this.drafts.get(beadKey(JSON.parse(this.key)))?.has(field));
   }
 
   // Sets aside what was typed in the comment, close-reason and Respond/Dismiss boxes for
@@ -122,11 +150,10 @@ export class Brief {
   moveTo(from, to) {
     let kept = null, parked = null;
     if (this.edit && from === to) { kept = this.edit; this.edit = null; }
-    else if (this.edit && changed(this.edit)) { parked = this.edit; this.edit = null; this.drafts.set(from, parked); }
+    else if (this.edit && changed(this.edit)) { parked = this.edit; this.edit = null; this.parkDraft(from, parked); }
     const typed = this.noteAside(from);
     const loose = this.reset();
-    this.edit = kept ?? this.drafts.get(to) ?? null;
-    this.drafts.delete(to);
+    this.edit = kept ?? this.takeDraft(to) ?? null;
     return { loose, parked, typed };
   }
 
@@ -244,7 +271,19 @@ export class Brief {
   // --- editing a field --------------------------------------------------------
 
   startEdit(field, cx) {
-    this.endEdit();
+    const bk = this.key ? beadKey(JSON.parse(this.key)) : null;
+    if (this.edit?.key === field.key) return;
+    // Another field's editor with changes is set aside, not thrown away.
+    if (this.edit && bk && changed(this.edit)) {
+      const old = this.edit;
+      old.state.blur();
+      this.parkDraft(bk, old);
+      this.edit = null;
+      if (!old.saving) notify({ title: `Unsaved ${old.name.toLowerCase()} edit kept`,
+        body: "Click its pencil to reopen it.", level: "warning", timeout: 4000 });
+    } else this.endEdit();
+    const back = bk ? this.takeDraft(bk, field.key) : null;
+    if (back) { this.edit = back; back.state.focus(); cx.notify(); return; }
     const value = this.bead?.[field.key] ?? "";
     const multiline = field.key !== "title";
     const state = multiline ? TextareaState.new({ value, rows: 6 }) : InputState.new({ value });
@@ -312,8 +351,8 @@ export class Brief {
       await bd(["delete", id, "--force"], tgt, { json: false });
       notify({ title: `Deleted ${id}`, level: "success", timeout: 4000 });
       if (shared("helm.bead")?.id === id) setShared("helm.bead", null);
-      const draft = this.drafts.get(beadKey(tgt));
-      if (draft) this.drop(draft, beadKey(tgt));
+      for (const e of this.drafts.get(beadKey(tgt))?.values() ?? []) e.state.release();
+      this.drafts.delete(beadKey(tgt));
       this.notes.delete(beadKey(tgt));
       if (this.key === key) {   // not another bead's panel
         for (const st of this.reset()) st?.release();
@@ -338,9 +377,9 @@ export class Brief {
         .text_color(fill ? t.accent_foreground : color).child(text.toUpperCase())));
   }
 
-  pencil(t, id, action) {
+  pencil(t, id, action, lit = false) {
     return div().id(id).size(18).rounded(3).flex().items_center().justify_center().flex_none()
-      .font_family(MONO).text_size(11.5).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.accent))
+      .font_family(MONO).text_size(11.5).text_color(lit ? t.accent : t.dim).hover((s) => s.bg(t.hover).text_color(t.accent))
       .on_click(action).child(GLYPH.pencil);
   }
 
@@ -370,7 +409,7 @@ export class Brief {
       .child(h_flex().gap(8).items_center()
         .child(label(field.name, t.dim, 9.5))
         .child(div().flex_1().h(1).bg(t.border))
-        .when(!editing, (el) => el.child(this.pencil(t, `ed-${field.key}`, (_e, cx) => this.startEdit(field, cx)))))
+        .when(!editing, (el) => el.child(this.pencil(t, `ed-${field.key}`, (_e, cx) => this.startEdit(field, cx), this.hasDraft(field.key)))))
       .child(editing ? this.editor(t)
         : renderMarkdown(`md-${field.key}`, text, t, { onToggle: (line, cx) => this.toggle(cx, field, line) }));
   }
@@ -603,11 +642,11 @@ export class Brief {
         .child(titleEditing ? this.editor(t)
           : h_flex().gap(6).items_start()
             .child(div().flex_1().min_w(0).text_size(15).line_height("21px").font_weight(500).text_color(t.foreground).child(b.title))
-            .child(this.pencil(t, "ed-title", (_e, cx) => this.startEdit({ key: "title", name: "Title", flag: "--title" }, cx))))
+            .child(this.pencil(t, "ed-title", (_e, cx) => this.startEdit({ key: "title", name: "Title", flag: "--title" }, cx), this.hasDraft("title"))))
         .child(this.actions(t, b))
         .children(FIELDS.map((f) => this.section(t, f)).filter(Boolean))
         .when(missing.length > 0, (el) => el.child(h_flex().gap(6).flex_wrap().children(missing.map((f) =>
-          this.button(t, `add-${f.key}`, `+ ${f.name}`, (_e, cx) => this.startEdit(f, cx))))))
+          this.button(t, `add-${f.key}`, `+ ${f.name}`, (_e, cx) => this.startEdit(f, cx), { tone: this.hasDraft(f.key) ? "primary" : "plain" })))))
         .when(deps.length > 0, (el) => el.child(v_flex().gap(5)
           .child(h_flex().gap(8).items_center().child(label("Depends on", t.dim, 9.5)).child(div().flex_1().h(1).bg(t.border)))
           .children(deps.map((x) => {

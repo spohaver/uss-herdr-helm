@@ -83,10 +83,14 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   edited (brief.js). An editor with changes is set aside, not closed: a toast
   names the field and bead, the keyboard goes back to Herdr, and the editor
   reopens with its text when the brief shows that bead again, with the same
-  "changed by someone else" check on Save. One per bead, told apart by id and
+  "changed by someone else" check on Save. Told apart by bead id and
   machine, not folder, so the tab, the queue and a shell's `cd` all mean the same
-  bead. An editor with nothing typed just closes. A save that finishes after the
-  brief has moved closes only its own editor, and its conflict warning stays with
+  bead. Picking another field's pencil (or a `+ Field` button) sets the open
+  editor aside the same way, with the same toast; its pencil or button is lit
+  until it is reopened with its text. A bead can have several set aside (`drafts`
+  holds a map of field to editor); only one editor is open at a time, and moving
+  back to a bead reopens the newest. An editor with nothing typed just closes.
+  A save that finishes after the brief has moved closes only its own editor, and its conflict warning stays with
   its bead. Kept in memory: a mod reload or an app restart loses them. **Watch
   out:** a set-aside input is still focused until `blur()`ed, and anything that
   finishes later (save, delete) must check the panel still shows its bead.

@@ -319,6 +319,9 @@ checks for the layout and beads. These are for the areas detailed in
   without sending, show another bead, then come back: the text is there, and
   the other bead's box did not show it. Send a comment and move away before it
   posts: the other bead's box is untouched.
+- Type in Description without saving, then click the Notes pencil: a toast says
+  the Description edit is kept, Notes opens, and the Description pencil is lit.
+  Click it: the typed text is back. Cancel on an editor still discards it.
 - Save a field and, before `bd` finishes, move to another bead and start an edit
   there: the save lands and the second editor stays open with its text.
 - On a bead with notes, on `bd` 1.3.x and on 1.4.0: change them and Save, tick a
