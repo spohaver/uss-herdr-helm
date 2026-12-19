@@ -505,7 +505,9 @@ export async function description(c, key) {
 // active or next one, else the latest it was in (closed), else null (the backlog).
 // Comments are best effort: a failure leaves `comments` null and the reason in
 // `commentsError`, not a blank brief. REST reads the newest COMMENTS, with `commentsCut`
-// true when there are older ones; twg reads every page itself.
+// true when there are older ones; twg reads every page itself, and when one fails it
+// still answers, with the reason in `warnings` and the comments empty or short of the
+// newest, so those are dropped and it counts as a failure.
 const DETAIL = "summary,status,priority,issuetype,assignee,reporter,labels,description,created,updated,subtasks";
 const COMMENTS = 100;
 
@@ -532,8 +534,11 @@ export async function issue(c, key, { markdown = false } = {}) {
   const fields = [DETAIL, sprintId, pointsId].filter(Boolean).join(",");
   let x, raw = null, commentsError = null, commentsCut = false;
   if (isTwg(c)) {
-    x = (await twg(c, ["jira", "workitem", "get", k, "--comments", "--fields", fields])).data?.[0];
-    raw = x?.comments ?? x?.comment?.comments ?? [];
+    const r = await twg(c, ["jira", "workitem", "get", k, "--comments", "--fields", fields]);
+    x = r.data?.[0];
+    const failed = r.warnings?.map(String).find((w) => w.startsWith("Could not fetch Jira comments:"));
+    if (failed) commentsError = failed.replace(/^[^:]*:\s*/, "").replace(/\.? Issue data returned without full comments\.$/, "");
+    else raw = x?.comments ?? x?.comment?.comments ?? [];
   } else {
     x = await get(c, issuePath(k), { fields });
     try {

@@ -113,6 +113,13 @@ checks for the layout and beads. These are for the areas detailed in
   "You do not have permission to delete issues in this project." on both, so a real delete
   succeeding is **not tried** (those tickets stay for someone with permission to delete). The
   dialog drawn on screen needs a person to look: DELETE in the brief, then CANCEL / Esc.
+- A twg connection's Jira brief whose comment read fails, on the first page or a
+  later one, says "Couldn't read the comments: <Jira's reason>" with no count and
+  draws the rest of the issue; an issue with no comments still says "No
+  comments". **Tried** offline (jira.js `issue()` running twg 1.6.1 against a
+  made-up Jira, with no network and a made-up sign-in): first page refused, second
+  page refused, no comments, and 150 comments read over two pages. **Not tried**:
+  against a real site.
 - In the Jira brief, ADD is dim and does nothing while the comment box is
   empty (or only spaces); typing lights it. ADD posts the text as one comment,
   the box empties and the comment is last in COMMENTS without the panel

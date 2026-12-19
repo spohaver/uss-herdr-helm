@@ -243,6 +243,12 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   `--flag=<text>`, never as its own argument: `-s`, `-o`, `--output` or `--site=…` typed there would be read as
   twg's flags. Not signed in, or twg missing, show as "twg isn't signed
   in" / "Herdr can't find the twg program" with Open setup.
+  **Watch out:** when `workitem get --comments` can't read the comments, twg
+  still exits 0 with the issue: `comments` is empty, or holds only the oldest
+  pages when a later one failed, and the reason is in the answer's top-level
+  `warnings` (`Could not fetch Jira comments: …`, seen on twg 1.6.1). The brief
+  takes that as a failed comment read, as an API-token connection's, never as "No
+  comments".
   The sprint of each issue comes from the site's Sprint custom field, found in
   `/rest/api/3/field` (the one whose `schema.custom` ends in `gh-sprint`) and
   asked for with the search; a site without it shows no tag and no sprint chips.
