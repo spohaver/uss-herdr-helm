@@ -406,6 +406,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   which says nothing about the web's). `glab` signs in to such a host as
   `host:8443` and takes it in `-R`, but `glab api --hostname` refuses a port
   (glab 1.99), so those calls run as `env GITLAB_HOST=host:8443 glab api …`.
+  Native Windows has no `env`: there, sign `glab` in by the name alone, with
+  `api_host: host:8443` (the calls say so when `env` can't start).
   When neither CLI knows `host:8443`, a sign-in for the name alone serves if it
   gets there: `glab`'s when its `api_host` is that host and port (`glab config
   get api_host --host <name>`), and `gh`'s anyway, as `gh` has no ports.

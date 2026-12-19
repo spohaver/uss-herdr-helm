@@ -39,8 +39,11 @@ function withPort(cmd, args) {
 
 export async function cli(cmd, args, where, { json = true, timeout = 30000, both = false } = {}) {
   let r, thrown = null;
-  try { r = await exec(...withPort(cmd, args), { cwd: where.cwd, on: where.on, timeout }); } catch (e) { thrown = e; }
+  const [bin, argv] = withPort(cmd, args);
+  try { r = await exec(bin, argv, { cwd: where.cwd, on: where.on, timeout }); } catch (e) { thrown = e; }
   if (thrown && timedOut(thrown)) throw new Error(`${cmd} didn't answer in ${timeout / 1000} s and was stopped`);
+  // Native Windows has no env to start glab through.
+  if (thrown && bin !== cmd) throw new Error(`Couldn't run env, which a GitLab on a port needs: sign ${cmd} in by the host's name alone, with api_host set to host:port.`);
   if (!r || r.code === 127) throw new Error(`${cmd} not found`);
   if (r.code !== 0) throw new Error(errorLine(r, cmd));
   const out = r.stdout.trim();
