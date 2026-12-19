@@ -103,9 +103,12 @@ export async function ensureWorktree({ cwd, on, branch }) {
       || (await exec("test", ["-d", existing.path], { on, timeout: 10000 }).catch(() => null))?.code === 1;
     if (!gone) return { path: existing.path, created: false };
     if (existing.locked) throw new Error(`The worktree for ${branch} at ${existing.path} is locked and its folder is missing. Put the folder back, or run: git worktree unlock`);
-    // `remove` unregisters just this one. It refuses a folder that is there without its
-    // .git, which only `prune` clears.
-    if (!(await git(["worktree", "remove", existing.path], main, on)).ok) await git(["worktree", "prune"], main, on);
+    // `remove` unregisters just this one, when its folder is missing and not when it is only
+    // emptied, so take an empty folder away first. Never `prune`: it would drop every
+    // worktree that is away just now.
+    await exec("rmdir", [existing.path], { on, timeout: 10000 }).catch(() => {});
+    const removed = await git(["worktree", "remove", existing.path], main, on);
+    if (!removed.ok) throw new Error(`The folder ${existing.path} is no longer a worktree but still holds files. Move them away, then engage again. (${removed.err})`);
   }
 
   const root = await worktreeRoot(on);
