@@ -144,7 +144,7 @@ export class Queue {
     this.showFilter = false;
     this.confirmClose = null; // epic id while its Close asks to confirm
     this.guard = null;        // { bead, key, notes } while Engage asks to confirm
-    this.engaging = new Map(); // bead id -> its folder's key, while Engage looks and starts it
+    this.engaging = new Map(); // bead id -> { key, going, settle }, while Engage looks and starts it
     this.oldBd = null;        // { on, version } while that machine's bd needs an upgrade
     this.captainSeq = Math.max(0, ...(shared("helm.captain")?.reqs ?? []).map((r) => r.seq));
     this.draining = false;
@@ -221,7 +221,7 @@ export class Queue {
       return { status: "refused", text: `The helm does not engage ${b.id}: ${why}.` };
     }
     if (this.engaging.has(b.id)) return { status: "open", text: `${b.id} is already being engaged; nothing more was started.` };
-    this.engaging.set(b.id, JSON.stringify(loc));
+    this.hold(b.id, loc);
     if (this.guard?.bead.id === b.id) this.guard = null;
     cx.notify();
     return this.vet(b, cx, loc, { quiet: true });
@@ -418,10 +418,18 @@ export class Queue {
   engage(b, cx) {
     if (this.goTo(b)) return;
     if (this.engaging.has(b.id)) return;
-    this.engaging.set(b.id, JSON.stringify(location()));
+    this.hold(b.id, location());
     this.guard = null;
     cx.notify();
     cx.spawn(async (cx) => this.vet(b, cx));
+  }
+
+  // Marks a bead as being engaged in `loc`. `going` answers, once `settle` is called, whether
+  // it starts (false: its guard asks first).
+  hold(id, loc) {
+    let settle;
+    const going = new Promise((r) => { settle = r; });
+    this.engaging.set(id, { key: JSON.stringify(loc), going, settle });
   }
 
   // A bead that needs a person gets a research agent in the current checkout: nothing to
@@ -451,16 +459,20 @@ export class Queue {
   async vet(b, cx, loc = location(), opts = {}) {
     const { cwd, on } = loc;
     // Beads engaged just before this one in the same folder may have no tab to be seen by yet.
-    const ahead = [];
-    for (const [id, key] of this.engaging) {
+    const earlier = [];
+    for (const [id, e] of this.engaging) {
       if (id === b.id) break;
-      if (key === JSON.stringify(loc)) ahead.push(id);
+      if (e.key === JSON.stringify(loc)) earlier.push([id, e.going]);
     }
-    let notes;
+    const mine = this.engaging.get(b.id);
+    let notes, now;
     try {
       const [shown, active] = await Promise.all([runBd(["show", b.id], loc), runBd(["list", "--status", "in_progress", "--limit", "0"], loc)]);
-      const now = (Array.isArray(shown) ? shown[0] : shown) ?? b;
+      now = (Array.isArray(shown) ? shown[0] : shown) ?? b;
       const inCheckout = layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on));
+      // One of those that only asked has no agent, so wait for their answers.
+      const ahead = [];
+      if (inCheckout) for (const [id, going] of earlier) if (await going) ahead.push(id);
       const mates = inCheckout ? [...new Set([...await beadTabs(b.id, loc), ...ahead])] : null;
       notes = engageNotes({
         bead: { id: b.id, status: now.status, assignee: now.assignee },
@@ -469,10 +481,12 @@ export class Queue {
       });
     } catch {
       // Couldn't look (bd slow or down): the guard is advice, so engage as before.
+      mine?.settle(true);
       return this.start(b, cx, loc, opts);
     }
     if (notes.stop.length) {
-      this.guard = { bead: b, key: JSON.stringify(loc), notes: notes.stop };
+      mine?.settle(false);
+      this.guard = { bead: { ...b, status: now.status }, key: JSON.stringify(loc), notes: notes.stop };
       this.engaging.delete(b.id);
       // The Captain's repo may not be the one shown, where the banner would never be seen.
       if (opts.quiet) notify({ title: `Engage ${b.id}? Not started`, body: `${notes.stop.join(" ")} Open the queue for that repo to confirm.`, level: "warning" });
@@ -480,6 +494,7 @@ export class Queue {
       return { status: "asked", text: `Not started: ${notes.stop.join(" ")} The owner is asked in the helm's queue panel for that repo; nothing starts until they confirm there.` };
     }
     if (notes.heads.length) notify({ title: `Engaging ${b.id}`, body: notes.heads.join(" "), level: "warning" });
+    mine?.settle(true);
     return this.start(b, cx, loc, opts);
   }
 
@@ -488,7 +503,8 @@ export class Queue {
     const b = this.guard?.bead;
     this.guard = null;
     if (!b || this.engaging.has(b.id)) return;
-    this.engaging.set(b.id, JSON.stringify(location()));
+    this.hold(b.id, location());
+    this.engaging.get(b.id).settle(true);
     cx.notify();
     cx.spawn(async (cx) => this.start(b, cx));
   }
@@ -516,7 +532,7 @@ export class Queue {
     const focus = quiet ? { focus: false } : {};
     try {
       const { title, note } = await taskText(b, loc);
-      const task = `Work on beads issue ${b.id}${title ? `: "${title}"` : ""}. Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.${note}${await roleLine(b, cwd, on)}`;
+      const task = `Work on beads issue ${b.id}${title ? `: "${title}"` : ""}. Start with \`bd show ${b.id}\`, claim it with \`bd update ${b.id} --claim\`, and close it with \`bd close ${b.id}\` once its acceptance criteria are met.${b.status === "deferred" ? ` It is deferred, so run \`bd undefer ${b.id}\` before claiming it.` : ""}${note}${await roleLine(b, cwd, on)}`;
       // A plain folder (no Git) has no worktree to make: the agent works in the folder itself.
       if (layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on))) {
         if (!quiet) this.select(b);
@@ -754,7 +770,7 @@ export class Queue {
         await Promise.resolve();
         if (ask.research === true) { await this.research(ask); return; }
         if (!ask.id || this.goTo(ask) || this.engaging.has(ask.id)) return;
-        this.engaging.set(ask.id, JSON.stringify(location()));
+        this.hold(ask.id, location());
         this.guard = null;
         cx.notify();
         await this.vet(ask, cx);

@@ -18,7 +18,7 @@ export function engageNotes({ bead, others = [], shared = null }) {
   } else if (bead?.status === "closed") {
     stop.push(`${bead.id} is closed.`);
   } else if (bead?.status === "deferred") {
-    stop.push(`${bead.id} is deferred: it was set aside for later.`);
+    stop.push(`${bead.id} is deferred: it was set aside for later, and the agent would undefer it.`);
   }
   if (shared?.length) {
     stop.push(`This engages in the current checkout, where ${list(shared)} already ${shared.length === 1 ? "has an agent" : "have agents"}. They share one working tree, so edits and commits can collide.`);
