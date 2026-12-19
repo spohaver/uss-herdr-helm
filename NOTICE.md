@@ -103,6 +103,8 @@ repo with many requests is read right:
   one.
 - A request only speaks for a never-committed branch with nothing a base lacks
   when the branch is its head, so a stranger's of the same name can't finish it.
+- A request closed unmerged doesn't finish a branch with no commit made here
+  (one tracked from origin again).
 
 ```
 MIT License

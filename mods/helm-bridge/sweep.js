@@ -188,8 +188,8 @@ export const uncommitted = (path, on) => dirtyFiles(runner(on), path);
 
 // Whether a branch's reflog shows work on it: a commit made here, or its creation from
 // origin's branch of the same name (commits made elsewhere).
-export const hasWork = (log, branch) =>
-  log.split("\n").some((e) => /^(commit|cherry-pick|revert)/.test(e) || e === `branch: Created from refs/remotes/origin/${branch}`);
+const madeHere = (log) => log.split("\n").some((e) => /^(commit|cherry-pick|revert)/.test(e));
+export const hasWork = (log, branch) => madeHere(log) || log.split("\n").includes(`branch: Created from refs/remotes/origin/${branch}`);
 
 // A branch made but never committed to sits on its base like a merged one.
 async function neverCommitted(r, repo, branch) {
@@ -267,7 +267,11 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
   const spoken = Boolean(state) && (!merged || byBranch[branch].some((p) => p.head === tip));
   const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch);
   const landed = Boolean(branch) && !notStarted && (state === "MERGED" || merged);
-  const finished = !onBase && !notStarted && (landed || state === "CLOSED");
+  // A request closed unmerged ends work done here, not a branch just tracked from origin
+  // again (to carry it on), which sits at that request's head.
+  const log = state === "CLOSED" ? await r.git(repo, "reflog", "show", "--format=%gs", `refs/heads/${branch}`) : null;
+  const dropped = state === "CLOSED" && !(log && !madeHere(log));
+  const finished = !onBase && !notStarted && (landed || dropped);
 
   let verdict;
   if (onBase) verdict = "KEEP";

@@ -136,7 +136,8 @@ async function look(bead, { cwd, on }) {
 
   // Commits the branch adds to the base, local or origin's: a new one may start from origin's,
   // ahead of a local base that's behind.
-  const bases = await has(`refs/remotes/origin/${base}`) ? [base, `origin/${base}`] : [base];
+  const bases = [];
+  for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`]) if (await has(ref)) bases.push(ref);
   const ahead = Number(await git(["rev-list", "--count", bead, "--not", ...bases]));
   // A branch nothing was committed to sits on its base like a merged one (sweep.js).
   const committed = hasWork(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`]), bead);

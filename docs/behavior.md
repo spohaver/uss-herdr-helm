@@ -955,6 +955,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   as committed to after a commit, cherry-pick or revert here, or when it was
   created from origin's branch of the same name. A branch without that work and
   with nothing a base lacks stays KEEP unless it is the very head of a request.
+  A request closed unmerged finishes only a branch with a commit made here.
   With no `origin/HEAD`, the
   bases are `main` or `master` and origin's copy of it. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
