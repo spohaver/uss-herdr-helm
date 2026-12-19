@@ -285,7 +285,7 @@ export async function projects(c, query = "") {
   let more = false;
   for (;;) {
     const r = isTwg(c)
-      ? (await twg(c, ["jira", "space", "query", "--sort-by", "-lastIssueUpdatedTime", "--limit", String(PAGE), "--start-at", String(out.length), ...(query ? ["--query", query] : [])])).data
+      ? (await twg(c, ["jira", "space", "query", "--sort-by", "-lastIssueUpdatedTime", "--limit", String(PAGE), "--start-at", String(out.length), ...(query ? [`--query=${query}`] : [])])).data
       : await get(c, "/rest/api/3/project/search", { maxResults: PAGE, startAt: out.length, orderBy: "-lastIssueUpdatedTime", query: query || undefined });
     const page = (isTwg(c) ? r?.projects : r?.values) ?? [];
     out.push(...page.map((p) => ({ key: p.key, name: p.name })));
@@ -1033,7 +1033,7 @@ export async function findUsers(c, text) {
   const q = String(text ?? "").trim();
   if (!q) throw new JiraError("invalid", "Type a name or an email first.");
   if (isTwg(c)) {
-    const r = (await twg(c, ["user", "search", "--name", q, "--limit", "20"])).data;
+    const r = (await twg(c, ["user", "search", `--name=${q}`, "--limit", "20"])).data;
     return (Array.isArray(r) ? r : []).map((u) => ({ accountId: u.accountId, name: u.name ?? u.accountId, email: u.email ?? null })).filter((u) => u.accountId);
   }
   const r = await get(c, "/rest/api/3/user/search", { query: q, maxResults: 20 });
