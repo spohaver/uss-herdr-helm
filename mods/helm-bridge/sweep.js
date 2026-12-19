@@ -310,10 +310,10 @@ export async function remove(path, on) {
       }
       await r.ok("sh", ["-c", 'date -u +%Y-%m-%dT%H:%M:%SZ > "$1"', "sh", `${parked}/.parked-at`]);
     } catch (e) {
-      const back = silent
-        ? `the moved files were back when checked, but that move got no answer and may still finish (look in ${parked})`
-        : "the moved files were put back, nothing else changed";
-      throw new Error(`${e.message}; ${await unpark(r, moves, parked) ?? back}`);
+      const back = await unpark(r, moves, parked)
+        ?? (silent ? "the moved files were back when checked" : "the moved files were put back, nothing else changed");
+      const late = silent ? `; that move got no answer and may still finish, into ${parked}` : "";
+      throw new Error(`${e.message}; ${back}${late}`);
     }
   }
 
@@ -321,7 +321,10 @@ export async function remove(path, on) {
   const removed = await r.exit("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", path]);
   if (removed !== 0) {
     // With no answer git may still be deleting the folder, and would take what's put back.
-    if (removed === null) throw new Error(`git worktree remove got no answer and may still be running${moves.length ? `; the parked files stay in ${parked}` : ""}`);
+    if (removed === null) {
+      const stay = moves.length ? `; the parked files stay in ${parked}` : "";
+      throw Object.assign(new Error(`git worktree remove got no answer and may still be running${stay}`), { unanswered: true });
+    }
     const unsure = await unpark(r, moves, parked);
     throw new Error(`git worktree remove failed; ${unsure ?? "parked files were put back"}`);
   }

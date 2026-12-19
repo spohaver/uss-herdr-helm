@@ -349,6 +349,7 @@ from the window):
 - A `git worktree remove` that times out and finishes afterwards leaves the
   ignored files in the parked folder, and the error says where. Through a
   close-out, the reply says removing didn't finish, not that the worktree is kept.
+  A close-out refused before anything changed still says the worktree is kept.
 
 ## Developing the helm
 

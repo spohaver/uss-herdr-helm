@@ -657,8 +657,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   named for the bead), selects the owner's space again, runs the sweep until the
   verdict is `SAFE` (its processes take a moment to end) and only then calls the
   sweep's own remove (checks once more, parks ignored files, `git worktree
-  remove`, deletes the branch). A remove that fails is reported as not finished,
-  not as a worktree kept: git may still be deleting it. If the verdict never gets
+  remove`, deletes the branch). When `git worktree remove` gets no answer the
+  reply says removing didn't finish, not that the worktree is kept: git may
+  still be deleting it. If the verdict never gets
   there the worktree stays, and the reply says the space is already closed and
   why. **Watch out:** the space is closed before the sweep can see processes (with a terminal open
   its verdict is `CLOSE`), so a process the crew left running is reported after
