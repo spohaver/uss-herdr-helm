@@ -276,7 +276,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   `transitions()` returns each move with `resolution` (null, or `{ required,
   values }` from the move's screen) and `fields` (the other required screen fields);
   `transition()` takes `{ to, resolution, comment, fields }` and refuses, with the
-  reason, a move missing what its screen needs.
+  reason, a move missing what its screen needs. A resolution given for a move whose
+  screen has none is left out.
   **Watch out:** a move's resolution is refused when its screen has none ("Field
   'resolution' cannot be set"; on the HERDRHELM site Done has no screen, so Jira sets
   it itself): REST reports whether it does, twg's discovery can't, so there a move to a

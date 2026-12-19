@@ -884,8 +884,9 @@ export async function resolutions(c, move) {
 // Moves the issue to a status: `to` is a move's id, the status it lands in, or the move's
 // name. resolution (a name), comment (plain text) and fields ({ id: value }, for the
 // screen's other required fields: a choice's name, text, or a number) go with it when
-// given. Nothing is filled in for the caller: a move whose screen needs a resolution or a
-// field that isn't given, or a field the helm can't ask for, is refused with the reason.
+// given, a resolution only when the move's screen has one. Nothing is filled in for the
+// caller: a move whose screen needs a resolution or a field that isn't given, or a field the
+// helm can't ask for, is refused with the reason.
 export async function transition(c, key, { to, resolution, comment, fields = {} } = {}) {
   const moves = await movesFrom(c, key, true);
   const move = moves.find((t) => t.id === String(to)) ?? moves.find((t) => same(t.to, to)) ?? moves.find((t) => same(t.name, to));
@@ -905,7 +906,8 @@ export async function transition(c, key, { to, resolution, comment, fields = {} 
       extra[f.id] = Number(v);
     } else extra[f.id] = String(v).trim();
   }
-  const set = { ...extra, ...(resolution ? { resolution: { name: resolution } } : {}) };
+  // Jira refuses a resolution on a move whose screen has none.
+  const set = { ...extra, ...(resolution && move.resolution ? { resolution: { name: resolution } } : {}) };
   const note = String(comment ?? "").trim();
   if (isTwg(c))
     await twg(c, ["jira", "workitem", "transition", `--id=${needKey(key)}`, `--transition-id=${move.id}`,
