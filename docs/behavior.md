@@ -149,7 +149,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   else a new branch starts from the default branch (origin's `HEAD`, else `main`
   or `master`): origin's copy when the local one is behind it or missing, else
   the local one, which keeps unpushed commits. It tracks nothing. A fetch that
-  fails doesn't stop Engage. With none of those names it starts from HEAD. Then
+  fails doesn't stop Engage. With none of those names it starts from HEAD. The
+  branch gets a reflog even in a bare repo, which the sweep needs. Then
   `space.new` there with tab
   `<bead id>`, argv `["claude"]` and a task telling the agent to `bd show`,
   claim (`bd update --claim`) and close (`bd close`) the bead. "Current

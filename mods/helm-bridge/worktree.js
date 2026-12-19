@@ -132,7 +132,9 @@ export async function ensureWorktree({ cwd, on, branch }) {
       if (!await holds(start, remote)) behind = start.replace(/^refs\/(remotes|heads)\//, "");
     } else add = ["worktree", "add", "--no-track", "-b", branch, path, merged ?? start];
   }
-  const r = await git(add, main, on);
+  // A bare repo keeps no reflog unless told to, and the sweep reads a new branch's to tell
+  // one never committed to.
+  const r = await git(["-c", "core.logAllRefUpdates=true", ...add], main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
   return { path, created: true, behind };
 }
