@@ -130,7 +130,7 @@ Reads: `jira.list` (the Jira panel's issues), `jira.show` {key}, `jira.moves` {k
 
 Changes, each with `"confirmed": true`, sent only after the owner's yes: `jira.comment` {key, text}; `jira.assign` {key, who: "me", "none" or an account id}; `jira.move` {key, to, resolution?, comment?, fields?}; `jira.sprint` {key, sprint: id or "backlog"}; `jira.points` {key, points}; `jira.create` {project, type, summary, description?}; `jira.delete` {key, confirmDelete: the same key, subtasks?}; `host.write` {kind, n, change, value}, change being comment, title, body, addLabel, removeLabel, addPerson, removePerson (a GitHub reviewing team is "org/slug"), ready, draft, close, closeNotPlanned, reopen or merge (value {method, sha, deleteBranch}, the sha from `host.show`, by the repo's merge policy); ready, draft and merge are for reviews only, closeNotPlanned for a GitHub issue only; `host.create` {kind, title, body, branch and base for a PR/MR, labels, draft}. A branch for a new PR/MR must be a local branch already pushed; push it by the repo's policy first and say so when you ask.
 
-A `jira.move` whose screen takes no resolution is made without the one you sent, and answers `dropped: ["resolution"]`: tell the owner Jira set its own.
+A move takes a resolution only when `jira.moves` shows one for it: with `resolution: null` (and no `unlisted`, an older twg that can't say), say so when you ask for the yes. A `jira.move` given one anyway is made without it and answers `dropped: ["resolution"]`: tell the owner the resolution they asked for wasn't set.
 
 **Engaging a Jira issue:** send `jira.bead` {key} (with `"confirmed": true`), which makes or reuses its bead as the panel's Start button does, then engage that bead (Launching the crew).
 
