@@ -857,9 +857,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   aren't (the first five) and the parked folder. After a move that got no
   answer it says that move may still finish, not that nothing else changed. When
   `git worktree remove` gets no answer, the files stay parked.
-  **Watch out:** `exec` giving up on a command (a timeout, a lost machine)
-  doesn't mean the command stopped. Files put back into a worktree that git is
-  still deleting are deleted with it.
+  **Watch out:** `exec` rejects, with no exit code, when it gives up on a
+  command (a timeout, a lost machine). A local program is stopped then, but
+  don't count on that for a remote one (not tried). Files put back into a
+  worktree that git is still deleting are deleted with it.
   **Watch out:** on a remote machine any call can fail or time out, and a failed
   `test -e` reads as "no such folder": moving then overwrites what an earlier
   removal parked there. Make the folder with `mkdir` (no `-p`) instead.
