@@ -5,7 +5,7 @@ import { ensureWorktree, inGitRepo, mainCheckout } from "./worktree.js";
 import { engageNotes } from "./guard.js";
 import { reply as replyTo, putScript } from "./remote.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
-import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, requestRefresh, noteClosed, oldBd } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, bdErrorLine, requestRefresh, noteClosed, oldBd } from "./common.js";
 
 const POLL_MS = 20000;
 const FOLLOW_MS = 1000; // how often a hidden queue looks for a moved folder or a refresh request
@@ -121,11 +121,10 @@ const planTask = (b, { title, note }) => `Beads epic ${b.id}${title ? ` ("${titl
 // For a bead that needs a person: the agent researches and recommends, and decides nothing.
 const researchTask = (b, { title, note }) => `Beads issue ${b.id} needs a person's decision${title ? `: "${title}"` : ""}. Help me make it; don't make it yourself. Read it with \`bd show ${b.id}\`, research what bears on it (this repo, its docs, prior beads), then give me the options with their tradeoffs and your recommendation. Don't claim, close or change the bead: I'll answer it with \`bd human respond\`.${note}`;
 
-// First line of bd's stderr that isn't one of its routine warnings.
+// Why bd failed (see bdErrorLine), or "nodb" when there is no database here.
 function bdError(r) {
-  const lines = `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (lines.some((l) => /no beads database/i.test(l))) return "nodb";
-  return lines.find((l) => /^error/i.test(l)) ?? lines.find((l) => !/^warning|^fix:|^or:|^hint/i.test(l)) ?? "bd failed";
+  if (/no beads database/i.test(`${r.stderr}\n${r.stdout}`)) return "nodb";
+  return bdErrorLine(r);
 }
 
 export class Queue {

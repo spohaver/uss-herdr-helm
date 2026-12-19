@@ -40,8 +40,21 @@ export const GLYPH = {
   merge: "\u{f062c}",
 };
 
+// The error string of a JSON refusal, which bd prints under --json as an object (over many
+// lines, so the line search below would stop at its opening brace). Warnings may come before it.
+function jsonError(text) {
+  const at = text.search(/^\{/m);
+  if (at < 0) return null;
+  try {
+    const e = JSON.parse(text.slice(at))?.error;
+    return typeof e === "string" && e.trim() ? e.trim() : null;
+  } catch { return null; }
+}
+
 // The line of bd's output that explains a failure, skipping its routine warnings.
 export function bdErrorLine(r) {
+  const json = jsonError(String(r.stderr ?? "")) ?? jsonError(String(r.stdout ?? ""));
+  if (json) return json.split("\n")[0].replace(/^error:\s*/i, "");
   const lines = `${r.stderr}\n${r.stdout}`.split("\n").map((l) => l.trim()).filter(Boolean);
   return lines.find((l) => /^error/i.test(l))?.replace(/^error:\s*/i, "")
     ?? lines.find((l) => !/^(warning|fix:|or:|hint|  )/i.test(l)) ?? "bd failed";

@@ -497,6 +497,8 @@ an add box. Field text and comments are drawn as Markdown (see
   `corners` instead of `radius` are ignored under the rounded center column.
 - `bd delete --force` both confirms and orphans dependents: only send it after
   a dry run that succeeds with `would_orphan` 0.
+- With `--json`, bd prints a refusal as a multi-line JSON object (`{"error": …}`), on stderr
+  and stdout: read its `error`, not the first line (`bdErrorLine` in `common.js`).
 - `on_size_change` sizes are window pixels: divide by `settings().zoom` before
   using them as animation distances.
 - Nerd Fonts names Share Tech Mono "ShureTechMono".
@@ -563,7 +565,7 @@ an add box. Field text and comments are drawn as Markdown (see
 - Editing a field, changing priority, claiming, releasing, commenting, closing
   and reopening each change the bead as `bd show` reports it. A comment that
   starts with a dash (a bullet list, `--help`) posts as written.
-- Delete is refused for a bead with dependents and works for a leaf.
+- Delete is refused for a bead with dependents, saying why in words (not just `{`), and works for a leaf. Same on bd 1.3.4 and 1.4.0.
 - Engaging a bead labeled `role:<name>` in a repo with that project skill
   gives the agent the skill line; without the skill, the plain task.
 - The filter narrows the queue and the top bar's counts: on adventurers-guild
