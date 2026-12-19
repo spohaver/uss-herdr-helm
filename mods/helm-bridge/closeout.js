@@ -1,5 +1,7 @@
 import { exec, spaces, panes, run } from "herdr";
-import { report, remove, mainCheckout, uncommitted } from "./sweep.js";
+import { report, remove, uncommitted } from "./sweep.js";
+import { mainCheckout } from "./worktree.js";
+import { bdErrorLine } from "./common.js";
 
 // The Captain's close-out of one crew member: its bead's worktree, the space ▶ Engage opened
 // for it, and the branch. Two requests (liaison.js, sent by ask.sh):
@@ -99,6 +101,18 @@ async function noRowMessage(repo, bead, on) {
   return plain;
 }
 
+// The bead's status, or null when bd knows no bead by exactly that id (it matches parts of
+// ids too). Asked from the Captain's folder: a bare repository holds no database of its own.
+async function statusOf(bead, cwd, on) {
+  const r = await exec("bd", ["show", bead, "--json"], { cwd, on, timeout: 30000 });
+  if (r.code !== 0) {
+    if (/no issues? found/i.test(`${r.stdout}\n${r.stderr}`)) return null;
+    throw new Error(`bd show ${bead} failed: ${bdErrorLine(r)}`);
+  }
+  const shown = JSON.parse(r.stdout.trim() || "null");
+  return (Array.isArray(shown) ? shown : [shown]).find((b) => b?.id === bead)?.status ?? null;
+}
+
 async function sweepRow(repo, bead, on) {
   const row = (await report(repo, on)).rows.find((r) => r.branch === bead);
   if (!row) throw new Error(await noRowMessage(repo, bead, on));
@@ -114,8 +128,7 @@ async function look(bead, { cwd, on }) {
   const has = async (ref) => (await exec("git", ["-C", repo, "rev-parse", "--verify", "-q", ref], { on })).code === 0;
 
   const row = await sweepRow(repo, bead, on);
-  const shown = JSON.parse(await out("bd", ["show", bead, "--json"], { cwd: repo, on }) || "null");
-  const status = (Array.isArray(shown) ? shown[0] : shown)?.status ?? null;
+  const status = await statusOf(bead, cwd, on);
 
   const head = await git(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).catch(() => "");
   const base = head.replace(/^origin\//, "") || (await has("refs/heads/main") ? "main" : await has("refs/heads/master") ? "master" : null);
@@ -172,7 +185,7 @@ async function closeOut(bead, loc) {
   for (let i = 0; i < TRIES && row.verdict !== "SAFE"; i++) { await pause(); row = await sweepRow(c.repo, bead, loc.on); }
   const kept = (why) => new Error(`${closed ? `Space "${closed}" is closed, but the` : "The"} worktree ${c.worktree} is kept: ${why}.`);
   if (row.verdict !== "SAFE") throw kept(`the worktree sweep says ${row.verdict} (${row.notes.join("; ")})`);
-  const done = await remove(row.path, loc.on).catch((e) => {
+  const done = await remove(row.path, loc.on, c.repo).catch((e) => {
     if (!e.unanswered) throw kept(e.message);
     // git got no answer to `worktree remove`: the folder may be going, so not "kept".
     throw new Error(`${closed ? `Space "${closed}" is closed. ` : ""}Removing the worktree ${c.worktree} didn't finish: ${e.message}.`);

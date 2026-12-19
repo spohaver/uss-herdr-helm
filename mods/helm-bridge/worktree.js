@@ -3,9 +3,9 @@ import { exec, readTextFile, appHome, home } from "herdr";
 // Git worktrees for beads, in the same place Herdr's own New worktree puts them:
 // <worktrees.directory>/<repo>/<branch>, default ~/.herdr/worktrees (settings.json).
 
-async function git(args, cwd, on) {
-  const r = await exec("git", args, { cwd, on, timeout: 60000 });
-  return { ok: r.code === 0, out: r.stdout.trim(), err: r.stderr.trim().split("\n").filter(Boolean).pop() ?? "" };
+async function git(args, cwd, on, timeout = 60000) {
+  const r = await exec("git", args, { cwd, on, timeout });
+  return { ok: r.code === 0, code: r.code, out: r.stdout.trim(), err: r.stderr.trim().split("\n").filter(Boolean).pop() ?? "" };
 }
 
 async function worktreeRoot(on) {
@@ -31,35 +31,93 @@ function parseList(text) {
   const out = [];
   let cur = null;
   for (const line of text.split("\n")) {
-    if (line.startsWith("worktree ")) out.push(cur = { path: line.slice(9), branch: null });
+    if (line.startsWith("worktree ")) out.push(cur = { path: line.slice(9), branch: null, prunable: false, locked: false });
     else if (line.startsWith("branch ") && cur) cur.branch = line.slice(7).replace(/^refs\/heads\//, "");
+    else if (/^prunable\b/.test(line) && cur) cur.prunable = true;
+    else if (/^locked\b/.test(line) && cur) cur.locked = true;
   }
   return out;
 }
 
-// The repo's main checkout (the first entry of `git worktree list`), from any of its worktrees.
-// Null when `cwd` is not in a Git repository.
+// The repo's main checkout, from any of its worktrees; null when `cwd` is not in a Git
+// repository. git's list starts with it in an ordinary clone, but names the git folder
+// instead for a submodule or a separate git dir, so those are asked first. A bare repository
+// has no checkout: it is the repository itself. From a linked worktree of a separate git dir
+// nothing records where the checkout is, so the git folder is the answer there too.
 export async function mainCheckout(cwd, on) {
-  const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
-  if (!top.ok) return null;
-  const list = parseList((await git(["worktree", "list", "--porcelain"], top.out, on)).out);
-  return list[0]?.path ?? top.out;
+  const at = await git(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], cwd, on);
+  if (!at.ok) return null;
+  const [dir, common] = at.out.split("\n");
+  // Asked from the main checkout itself: the folder at its top.
+  if (dir === common) {
+    const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
+    if (top.ok) return top.out;
+  }
+  // A submodule's git folder says where its checkout is.
+  const set = await git(["config", "--file", `${common}/config`, "--get", "core.worktree"], cwd, on);
+  if (set.ok && set.out) {
+    const real = await exec("realpath", [set.out.startsWith("/") ? set.out : `${common}/${set.out}`], { on, timeout: 10000 });
+    if (real.code === 0) return real.stdout.trim();
+  }
+  return parseList((await git(["worktree", "list", "--porcelain"], cwd, on)).out)[0]?.path ?? common;
+}
+
+const hasRef = async (ref, main, on) => (await git(["show-ref", "--verify", "--quiet", ref], main, on)).ok;
+
+// Whether origin has the branch, after a fetch. A tracking ref may outlive a branch deleted
+// there, so origin is asked; only its "no such branch" (exit 2) overrules the ref, so an
+// origin that can't be reached leaves what was fetched before.
+async function onOrigin(branch, main, on) {
+  if (!await hasRef(`refs/remotes/origin/${branch}`, main, on)) return false;
+  const asked = await git(["ls-remote", "--exit-code", "--heads", "origin", `refs/heads/${branch}`], main, on, 30000).catch(() => null);
+  return asked?.code !== 2;
+}
+
+// Where a new branch starts: the default branch (origin/HEAD, else main or master), never
+// whatever happens to be checked out. Origin's copy of it when that holds everything the
+// local one does, else the local one, so commits not pushed yet are kept.
+async function startPoint(main, on) {
+  const head = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], main, on);
+  for (const name of head.ok ? [head.out.replace(/^origin\//, "")] : ["main", "master"]) {
+    const local = `refs/heads/${name}`, remote = `refs/remotes/origin/${name}`;
+    const [here, there] = await Promise.all([hasRef(local, main, on), hasRef(remote, main, on)]);
+    if (there && (!here || (await git(["merge-base", "--is-ancestor", local, remote], main, on)).ok)) return remote;
+    if (here) return local;
+  }
+  return "HEAD";
 }
 
 // The checkout for `branch`: an existing worktree on it, else a new one. A branch that
-// exists is checked out; a new one starts from the main checkout's HEAD.
+// exists is checked out; one that is only on origin (worked on from another machine) is
+// tracked; a new one starts from the default branch.
 export async function ensureWorktree({ cwd, on, branch }) {
   const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
   if (!top.ok) throw new Error(`${cwd} is not in a git repository.`);
   const list = parseList((await git(["worktree", "list", "--porcelain"], top.out, on)).out);
   const main = list[0]?.path ?? top.out;
   const existing = list.find((w) => w.branch === branch);
-  if (existing) return { path: existing.path, created: false };
+  if (existing) {
+    // git goes on listing a worktree whose folder was deleted. `test` answering 1 is a
+    // missing folder; no answer at all is not.
+    const gone = existing.prunable
+      || (await exec("test", ["-d", existing.path], { on, timeout: 10000 }).catch(() => null))?.code === 1;
+    if (!gone) return { path: existing.path, created: false };
+    if (existing.locked) throw new Error(`The worktree for ${branch} at ${existing.path} is locked and its folder is missing. Put the folder back, or run: git worktree unlock`);
+    // `remove` unregisters just this one. It refuses a folder that is there without its
+    // .git, which only `prune` clears.
+    if (!(await git(["worktree", "remove", existing.path], main, on)).ok) await git(["worktree", "prune"], main, on);
+  }
 
   const root = await worktreeRoot(on);
   const path = `${root}/${main.split("/").pop()}/${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
-  const has = (await git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], main, on)).ok;
-  const add = has ? ["worktree", "add", path, branch] : ["worktree", "add", "-b", branch, path, "HEAD"];
+  let add = ["worktree", "add", path, branch];
+  if (!await hasRef(`refs/heads/${branch}`, main, on)) {
+    // So that work from another machine is seen. No origin, or no answer: what is here.
+    await git(["fetch", "--quiet", "origin"], main, on, 30000).catch(() => {});
+    add = await onOrigin(branch, main, on)
+      ? ["worktree", "add", "--track", "-b", branch, path, `refs/remotes/origin/${branch}`]
+      : ["worktree", "add", "--no-track", "-b", branch, path, await startPoint(main, on)];
+  }
   const r = await git(add, main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
   return { path, created: true };

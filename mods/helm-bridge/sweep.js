@@ -13,10 +13,15 @@
 // status.showUntrackedFiles says, when checking and when removing; edits to files
 // flagged assume-unchanged or skip-worktree count as uncommitted; ignored files are
 // listed NUL-separated, so a name git would quote is still parked; which host origin
-// is on is decided as everywhere else in the helm (common.js), not by name.
+// is on is decided as everywhere else in the helm (common.js), not by name; requests
+// are read per branch, of any author, from origin and a fork's upstream, through the
+// helm's own gh/glab runner (hostcli.js); the main checkout is found by worktree.js,
+// and git's first worktree entry is never a candidate.
 
 import { exec, panes } from "herdr";
 import { originRepo } from "./common.js";
+import { cli, ghRepo, glPages } from "./hostcli.js";
+import { mainCheckout } from "./worktree.js";
 
 export const VERDICTS = ["SAFE", "CLOSE", "ASK", "KEEP"];
 
@@ -57,28 +62,50 @@ function runner(on) {
   return { on, run, exit, ok, git: (dir, ...args) => run("git", ["-C", dir, ...args]) };
 }
 
-// prs.py pull_requests: by branch, as [{ state: OPEN|MERGED|CLOSED, head, label }].
-// null when the lookup failed, so a failure isn't mistaken for "no requests".
-async function requests(r, repo) {
-  const url = (await r.git(repo, "remote", "get-url", "origin"))?.trim();
-  const host = url ? (await originRepo(url, r.on)).kind : null;
-  let list;
-  if (host === "github") {
-    const out = await r.run("gh", ["pr", "list", "--author", "@me", "--state", "all", "--limit", "500",
-      "--json", "headRefName,headRefOid,state,number"], { cwd: repo });
-    if (out === null) return { host, byBranch: null };
-    list = JSON.parse(out).map((p) => ({ branch: p.headRefName, head: p.headRefOid, state: p.state, label: `#${p.number}` }));
-  } else if (host === "gitlab") {
-    const out = await r.run("glab", ["mr", "list", "--all", "-F", "json", "--per-page", "100"], { cwd: repo });
-    if (out === null) return { host, byBranch: null };
-    const STATE = { opened: "OPEN", locked: "OPEN", merged: "MERGED", closed: "CLOSED" };
-    list = JSON.parse(out).map((m) => ({ branch: m.source_branch, head: m.sha, state: STATE[m.state] ?? "OPEN", label: `!${m.iid}` }));
-  } else {
-    return { host, byBranch: {} };
+// The remotes whose requests count: origin, and in a fork also upstream.
+async function hosts(r, repo) {
+  const found = [];
+  for (const name of ["origin", "upstream"]) {
+    const url = (await r.git(repo, "remote", "get-url", name))?.trim();
+    found.push(url ? await originRepo(url, r.on) : null);
   }
+  const [origin, upstream] = found;
+  const fork = upstream && upstream.kind === origin?.kind && `${upstream.host}/${upstream.path}` !== `${origin.host}/${origin.path}`;
+  return { host: origin?.kind ?? null, repos: fork ? [origin, upstream] : [origin] };
+}
+
+// One branch's requests on one host, any author's: { list, cut }, `cut` when there are more.
+async function branchList(where, repo, branch) {
+  if (repo.kind === "github") {
+    const got = (await cli("gh", ["pr", "list", "-R", ghRepo(repo), "--head", branch, "--state", "all", "--limit", "100",
+      "--json", "headRefName,headRefOid,state,number"], where)) ?? [];
+    return { cut: got.length >= 100, list: got.map((p) => ({ branch: p.headRefName, head: p.headRefOid, state: p.state, label: `#${p.number}` })) };
+  }
+  const { items, cut } = await glPages(repo, `merge_requests?state=all&source_branch=${encodeURIComponent(branch)}`, where);
+  const STATE = { opened: "OPEN", locked: "OPEN", merged: "MERGED", closed: "CLOSED" };
+  return { cut, list: items.map((m) => ({ branch: m.source_branch, head: m.sha, state: STATE[m.state] ?? "OPEN", label: `!${m.iid}` })) };
+}
+
+// prs.py pull_requests: by branch, as [{ state: OPEN|MERGED|CLOSED, head, label }], asked
+// for each of `branches` so that no amount of other requests hides one. byBranch is null
+// when a lookup failed, so a failure isn't mistaken for "no requests".
+async function requests(r, repo, branches) {
+  const { host, repos } = await hosts(r, repo);
   const byBranch = {};
-  for (const p of list) (byBranch[p.branch] ??= []).push(p);
-  return { host, byBranch };
+  let cut = false;
+  if (host !== "github" && host !== "gitlab") return { host, byBranch, cut };
+  const asked = [...new Set(branches)].filter((b) => b && !PROTECTED_BRANCHES.has(b))
+    .flatMap((b) => repos.map((on) => [b, on]));
+  try {
+    for (let i = 0; i < asked.length; i += 6) {
+      await Promise.all(asked.slice(i, i + 6).map(async ([branch, at]) => {
+        const got = await branchList({ cwd: repo, on: r.on }, at, branch);
+        cut ||= got.cut;
+        (byBranch[branch] ??= []).push(...got.list);
+      }));
+    }
+  } catch { return { host, byBranch: null, cut }; }
+  return { host, byBranch, cut };
 }
 
 // prs.py branch_prs: a closed or merged request speaks for the branch only when the
@@ -186,31 +213,24 @@ function worktreeList(out) {
   }).filter((w) => w.path);
 }
 
-// The main checkout of the repo `cwd` is in (from inside any of its worktrees too).
-export async function mainCheckout(cwd, on) {
-  const r = runner(on);
-  const common = (await r.git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"))?.trim();
-  if (!common) return null;
-  // git lists worktrees by real path, so compare in real paths.
-  return (await r.run("realpath", [dirname(common)]))?.trim() || dirname(common);
-}
-
 // sweep.py report, for one repo: a row per worktree with its verdict and why.
 export async function report(repo, on) {
   const r = runner(on);
-  const [listOut, baseList, reqs, procs, terms] = await Promise.all([
-    r.git(repo, "worktree", "list", "--porcelain"), bases(r, repo), requests(r, repo), processes(r), terminals(r),
-  ]);
+  const listOut = await r.git(repo, "worktree", "list", "--porcelain");
   if (listOut === null) throw new Error(`git worktree list failed in ${repo}`);
-  const all = worktreeList(listOut).filter((w) => w.path !== repo);
+  // git lists the main worktree first, by its git folder for a submodule or a separate git dir.
+  const all = worktreeList(listOut).slice(1).filter((w) => w.path !== repo);
   const skipped = all.filter((w) => APP_WORKTREE_ROOTS.some((root) => w.path.includes(root)));
   const candidates = all.filter((w) => !skipped.includes(w));
+  const [baseList, reqs, procs, terms] = await Promise.all([
+    bases(r, repo), requests(r, repo, candidates.map((w) => w.branch)), processes(r), terminals(r),
+  ]);
   const rows = [];
   // A few at a time: each runs several git commands.
   for (let i = 0; i < candidates.length; i += 6) {
     rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, reqs, procs, terms))));
   }
-  return { repo, host: reqs.host, lookupFailed: reqs.byBranch === null, rows, skipped: skipped.length };
+  return { repo, host: reqs.host, lookupFailed: reqs.byBranch === null, lookupCut: reqs.cut, rows, skipped: skipped.length };
 }
 
 async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
@@ -260,14 +280,14 @@ const PUT_BACK = 'if [ -e "$2" ] || [ -L "$2" ]; then [ ! -e "$1" ] && [ ! -L "$
 // sweep.py remove: checks again, parks ignored files that aren't build output in
 // <main checkout>/.scratch/parked/<name>/, removes the worktree and deletes its
 // branch. Throws, changing nothing, when anything would be lost.
-export async function remove(path, on) {
+export async function remove(path, on, from = path) {
   const r = runner(on);
   path = (await r.run("realpath", [path]))?.trim() || path;
-  const repo = await mainCheckout(path, on);
+  const repo = await mainCheckout(from, on);
   if (!repo) throw new Error(`${path} is not a git worktree`);
   if (repo === path) throw new Error(`${path} is the main checkout`);
   const branch = (await r.git(path, "symbolic-ref", "--short", "-q", "HEAD"))?.trim() ?? "";
-  const [baseList, reqs, procs, terms] = await Promise.all([bases(r, repo), requests(r, repo), processes(r), terminals(r)]);
+  const [baseList, reqs, procs, terms] = await Promise.all([bases(r, repo), requests(r, repo, [branch]), processes(r), terminals(r)]);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, reqs.byBranch));
   if (dirty === null || unsaved === null) throw new Error("git status or git log failed in this worktree");

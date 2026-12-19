@@ -83,6 +83,18 @@ is back, instead of always saying the files were put back. A command that got no
 answer may still be running: a move then says so, and after `git worktree remove`
 the files are left parked.
 
+Later changes, for a bare repo, a submodule or a separate git dir, and so that a
+repo with many requests is read right:
+
+- The port's own `mainCheckout` is gone: `remove` and `requests` use the one in
+  `worktree.js`. `remove` takes the folder to find it from, which the close-out
+  runs from the main checkout.
+- The report also leaves out git's first worktree entry (the main checkout, or
+  the bare repo or git folder listed in its place), whatever its path.
+- `requests` asks for each candidate branch's requests (of any author, from
+  origin and a fork's `upstream`, six at a time, through `hostcli.js`) instead of
+  one capped list, and the report carries `lookupCut` when one was cut.
+
 ```
 MIT License
 

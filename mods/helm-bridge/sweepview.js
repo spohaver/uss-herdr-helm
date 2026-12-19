@@ -2,7 +2,8 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, checking, notify } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label } from "./common.js";
-import { report, remove, mainCheckout, VERDICTS } from "./sweep.js";
+import { report, remove, VERDICTS } from "./sweep.js";
+import { mainCheckout } from "./worktree.js";
 
 // A dialog: the worktree sweep for the repo the queue shows.
 // props: { view: "sweep", cwd, on, overlay }. Rules ported from Coordinator's fleet-sweep (see sweep.js).
@@ -41,7 +42,7 @@ export class Sweep {
 
   async removeRow(row) {
     try {
-      const r = await remove(row.path, props().on ?? null);
+      const r = await remove(row.path, props().on ?? null, this.data.repo);
       row.verdict = "DONE";
       row.result = [
         "Removed",
@@ -109,6 +110,7 @@ export class Sweep {
     const d = this.data;
     const foot = [
       d?.skipped ? `${d.skipped} worktree(s) made by Claude Code or Codex are left to those apps.` : null,
+      d?.lookupCut ? `A branch has more ${d.host === "gitlab" ? "merge requests" : "pull requests"} than were read, so a squash-merged one may show as unfinished.` : null,
       d?.lookupFailed ? `Couldn't read ${d.host === "gitlab" ? "merge requests (glab)" : "pull requests (gh)"}, so squash-merged work shows as unfinished.` : null,
       "Removing parks ignored files (like .env) in the main checkout's .scratch/parked/. Rules from Coordinator's fleet-sweep.",
     ].filter(Boolean);
