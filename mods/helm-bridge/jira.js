@@ -842,7 +842,7 @@ export function parsePoints(text) {
 export async function setStoryPoints(c, key, points) {
   const n = parsePoints(points);
   const field = await storyPointsField(c, needKey(key));
-  if (!field) throw new JiraError("invalid", "This Jira site has no story points field for that issue.");
+  if (!field) throw new JiraError("invalid", "No story points field for that issue: the site has none, or its fields couldn't be read.");
   if (isTwg(c) && n !== null) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--story-points=${n}`], true);
   else if (isTwg(c)) await twg(c, ["jira", "workitem", "update", `--id=${needKey(key)}`, `--fields-json=${JSON.stringify({ [field]: null })}`], true);
   else await request(c, "PUT", issuePath(key), { body: { fields: { [field]: n } } });

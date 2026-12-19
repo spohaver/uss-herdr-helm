@@ -153,7 +153,7 @@ function closeSprint(state) { Object.assign(state, { open: false, choices: null,
 function openSprint(cx, ctx) {
   const { state, issue, connection } = ctx;
   Object.assign(state, { open: true, choices: null, error: null, note: null });
-  if (issue.sprints === false) { state.note = "This Jira site has no sprints."; state.choices = []; return; }
+  if (issue.sprints === false) { state.note = "No sprints here: this Jira site has none, or its fields couldn't be read."; state.choices = []; return; }
   cx.spawn(async (cx) => {
     try {
       const r = await sprintChoices(connection, issue.project);
