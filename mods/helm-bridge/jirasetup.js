@@ -110,6 +110,7 @@ export class JiraSetup {
     this.cloud.on("change", (e, cx) => { this.keepCloud(this.cloud.value()); changed("cloud")(e, cx); });
     this.find.on("change", changed("find"));
     this.jql.on("change", changed("jql"));
+    this.id.on("change", (_e, cx) => cx.notify()); // the note under Site depends on it
     this.site.on("submit", (_e, cx) => this.runCheck(cx));
     if (checking()) return;
     cx.spawn(async (cx) => this.prefill(cx));

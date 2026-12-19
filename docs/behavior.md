@@ -315,6 +315,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   read by other repos (those bound to it) and by spaces without their own
   project (when it is the default or the only one). KEEP BOTH, the start, saves
   a new connection as above, and the line says who keeps reading the old site.
+  (When a connection with the new site is already saved under the id made from
+  it, that one is used instead, and takes the dialog's sign-in.)
   MOVE IT, for a renamed site, gives the connection the new site: it keeps its
   id, so its bindings and the default follow, with the same projects and
   queries. When another saved connection already has the new site, the two
