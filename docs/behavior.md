@@ -109,7 +109,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 
 - **Deferred beads** (`bd defer`): the queue reads them (`bd list --status
   deferred`) into a folded Deferred group above Recently closed. They have no ▶
-  and no stale clock and count in no top-bar number. The brief's chip says
+  and no stale clock and count in no top-bar or overview number. The brief's chip says
   DEFERRED, with the date when one was given, and UNDEFER (`bd undefer`) takes
   Claim's place. The Captain's engage refuses one; the Jira and Issues ▶ ask
   first, and ENGAGE ANYWAY tells the agent to `bd undefer` it.

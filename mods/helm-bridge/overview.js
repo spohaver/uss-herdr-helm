@@ -13,16 +13,18 @@ const isEpic = (b) => b.issue_type === "epic";
 const pad = (n) => String(n).padStart(2, "0");
 
 async function beadCounts(loc) {
-  const [ready, active, blocked] = await Promise.all([
+  const [ready, active, blocked, deferred] = await Promise.all([
     bd(["ready", "--brief", "--limit", "0"], loc),
     bd(["list", "--status", "in_progress", "--brief", "--limit", "0"], loc),
     bd(["blocked"], loc),
+    bd(["list", "--status", "deferred", "--brief", "--limit", "0"], loc).catch(() => []),
   ]);
   const activeIds = new Set((active ?? []).map((b) => b.id));
+  const asideIds = new Set((deferred ?? []).map((b) => b.id));
   return {
     ready: (ready ?? []).filter((b) => !activeIds.has(b.id) && !isEpic(b) && !isHuman(b)).length,
     active: (active ?? []).filter((b) => !isEpic(b)).length,
-    blocked: (blocked ?? []).filter((b) => !activeIds.has(b.id)).length,
+    blocked: (blocked ?? []).filter((b) => !activeIds.has(b.id) && !asideIds.has(b.id)).length,
   };
 }
 
