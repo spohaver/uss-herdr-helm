@@ -205,13 +205,16 @@ async function stopped(w, branch, main, on) {
     : rebasing?.startsWith("detached") === false ? ` It was left mid-rebase of ${rebasing}.`
     : bisecting ? ` It was left mid-bisect${/^[0-9a-f]{40,64}$/.test(bisecting) ? "" : ` of ${bisecting}`}.`
     : " It is on a detached HEAD.";
+  // git counts the branch as in use by it, so keeping the worktree alone doesn't let ▶ start.
+  const busy = w.branch ? null : rebasing === branch ? "rebase" : bisecting === branch ? "bisect" : null;
+  const finish = busy ? ` If you keep it, finish or abort the ${busy} in it before engaging again.` : "";
   const run = `git -C ${quoted(main)} worktree`;
   const at = `The worktree for ${branch} at ${w.path}`;
-  if (w.locked) return lasting(`${at} is locked and its folder is missing or emptied, so nothing was started.${state} Put the folder back, or if you moved it run: ${run} repair <where it is now>. To give it up: ${run} unlock ${quoted(w.path)}, then engage again to be told how.`);
+  if (w.locked) return lasting(`${at} is locked and its folder is missing or emptied, so nothing was started.${state} Put the folder back, or if you moved it run: ${run} repair <where it is now>.${finish} To give it up: ${run} unlock ${quoted(w.path)}, then engage again to be told how.`);
   const only = await held(recs, main, on);
   const holds = only === null ? " What git still holds for it couldn't be checked, so look before discarding it."
     : only ? ` Git still holds ${only} for it, which discarding would delete.` : "";
-  return lasting(`${at} is missing or emptied, so nothing was started.${state}${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back. To discard it: move anything you want out of ${quoted(w.path)} and remove that folder, if it is there, then ${run} remove ${quoted(w.path)}. Then engage again.`);
+  return lasting(`${at} is missing or emptied, so nothing was started.${state}${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back.${finish} To discard it: move anything you want out of ${quoted(w.path)} and remove that folder, if it is there, then ${run} remove ${quoted(w.path)}. Then engage again.`);
 }
 
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's

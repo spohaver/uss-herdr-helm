@@ -149,7 +149,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   one counts as the bead's when it is at the folder Engage would make (whatever
   it has checked out there), is detached at `<repo>/<bead id>` under any
   worktrees folder, or stopped mid-rebase or mid-bisect of the branch anywhere;
-  the notice says which. An existing branch is checked out as it is; else, after a `git fetch
+  the notice says which, and for one stopped in the branch's rebase or bisect,
+  to finish or abort it if the worktree is kept. An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
   when it has commits the default branch lacks, and the agent's task says so if
   it also lacks some of the default branch's (merged by a squash, perhaps); one
