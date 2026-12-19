@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { theme, props, closeOverlay, setShared, notify, run, exec, checking } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, bd, queue } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, label, bd, queue, parseOrigin } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { beadCandidates } from "./review.js";
 import { repoLabels, defaultBranch, hostChanged, pushBranch, create } from "./hostcli.js";
@@ -14,16 +14,19 @@ import { repoLabels, defaultBranch, hostChanged, pushBranch, create } from "./ho
 
 const BODY_MAX = 60000;
 
-// The issue number a bead's external ref points at in this repo, if any.
-export function closesRef(repo, ref) {
+// The issue number a bead's external ref points at in this repo, if any. `web` is origin's
+// own host: a sign-in by name alone leaves its port out of repo.host (originRepo), while the
+// issue's URL has it.
+export function closesRef(repo, ref, web) {
   if (!ref) return null;
   let m = /^gh-(\d+)$/.exec(ref);
   if (m && repo.host === "github.com" && repo.kind === "github") return m[1];
   m = /^gl-(\d+)$/.exec(ref);
   if (m && repo.host === "gitlab.com" && repo.kind === "gitlab") return m[1];
   const url = String(ref).replace(/\/+$/, "");
-  const base = `https://${repo.host}/${repo.path}`;
-  m = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:-/)?(?:issues|work_items)/(\\d+)$`).exec(url);
+  const hosts = web?.replace(/:\d+$/, "") === repo.host ? [repo.host, web] : [repo.host];
+  const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  m = new RegExp(`^https://(?:${hosts.map(literal).join("|")})/${literal(repo.path)}/(?:-/)?(?:issues|work_items)/(\\d+)$`).exec(url);
   return m ? m[1] : null;
 }
 
@@ -76,7 +79,8 @@ export class HostCreate {
       bead = (Array.isArray(b) ? b[0] : b) ?? null;
       if (bead?.id) break;
     }
-    const closes = bead ? closesRef(this.repo, bead.external_ref) : null;
+    const web = parseOrigin(out(await git(["remote", "get-url", "origin"], w))).host;
+    const closes = bead ? closesRef(this.repo, bead.external_ref, web) : null;
     this.info = { branch, upstream, unpushed, ahead: Number.isFinite(ahead) ? ahead : null, bead, closes };
     if (bead?.id) {
       this.title.set_value(`${bead.title} (${bead.id})`);

@@ -563,9 +563,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   commits ahead of `origin/<base>`. The branch's bead (as the brief finds it)
   fills the title as `<title> (<id>)` and the description, plus `Closes #n`
   when the bead's external ref is one of this repo's issues (`gh-<n>` on
-  github.com, `gl-<n>` on gitlab.com, or the issue's URL). With no bead, the
-  title is the last commit's subject. Notes say what will be pushed ("isn't
-  on origin yet: opening pushes it first", "N commits not pushed yet") and
+  github.com, `gl-<n>` on gitlab.com, or the issue's URL, which may carry the
+  port of a web `origin` that a sign-in by name alone leaves out). With no
+  bead, the title is the last commit's subject. Notes say what will be pushed
+  ("isn't on origin yet: opening pushes it first", "N commits not pushed yet") and
   warn when nothing is ahead of the base; the button reads PUSH AND OPEN then.
   Open runs `git push -u origin <branch>` if needed, then `gh pr create -R …
   --head --base --title --body [--draft]` or `glab mr create -R …

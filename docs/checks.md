@@ -220,6 +220,9 @@ checks for the layout and beads. These are for the areas detailed in
 - An origin `https://<host>:<port>/…` with `glab` signed in as `<host>:<port>`
   lists, briefs and merges on that port; the same with `glab` signed in as
   `<host>` and `api_host: <host>:<port>`. An ssh origin's port is left off.
+  With either sign-in the worktree sweep reads the merge requests (a
+  squash-merged worktree shows SAFE), and New MR on the branch of a bead made
+  from one of the repo's issues prefills `Closes #n`.
 
 ## Captain
 
