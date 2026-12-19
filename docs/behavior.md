@@ -439,7 +439,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   The API's diffs are bare hunks with no `---`/`+++` file lines, so every line
   starting `+` or `-` counts. A collapsed or too-large file comes with no diff:
   it reads `+? −?` under FILES, the totals leave it out, and the brief says line
-  counts are partial. A GitHub team asked to review shows as `@org/slug`.
+  counts are partial. GitLab flags those from 18.4; before that, any changed
+  file (not new, deleted, renamed or mode-only) with no diff reads so, binaries
+  included. A GitHub team asked to review shows as `@org/slug`.
   **Watch out:** GitLab answers 100 items a page at most, oldest notes first
   unless asked, so one request drops the newest comments of a long thread.
   Notes are asked newest first (`sort=desc`, shown oldest first), and notes,

@@ -100,9 +100,12 @@ async function gitlab(repo, n, where) {
   ]);
   // The API's diffs are bare hunks with no ---/+++ file lines, so every + and - line counts
   // (an added "++i;" reads "+++i;"). A collapsed or too-large file comes with no diff: null.
+  // GitLab before 18.4 doesn't flag those, so there a changed file with no diff is one too.
   const files = diffs.items.map((f) => {
     const path = f.new_path ?? f.old_path;
-    if (!f.diff && (f.collapsed || f.too_large)) return { path, additions: null, deletions: null };
+    const withheld = f.collapsed ?? f.too_large;
+    const changed = !f.new_file && !f.deleted_file && !f.renamed_file && f.a_mode === f.b_mode;
+    if (!f.diff && (withheld === undefined ? changed : f.collapsed || f.too_large)) return { path, additions: null, deletions: null };
     const lines = String(f.diff ?? "").split("\n");
     return { path, additions: lines.filter((l) => l.startsWith("+")).length, deletions: lines.filter((l) => l.startsWith("-")).length };
   });
