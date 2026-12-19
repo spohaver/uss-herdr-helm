@@ -282,7 +282,7 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms, over
   const counted = made ? theirs.filter((p) => p.state === "OPEN" || p.ended > made.at) : theirs;
   const earlier = theirs.filter((p) => !counted.includes(p));
   const [state, label] = summary(branch ? await branchRequests(r, repo, branch, { [branch]: counted }) : []);
-  // Those that held all the branch was made with (it may have been rebased or reset since).
+  // Noted on the row: those that held all the branch was made with, rebased since or not.
   const [, before] = summary(earlier.length ? await branchRequests(r, repo, made.sha, { [made.sha]: earlier }) : []);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, byBranch));
@@ -296,8 +296,10 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms, over
   // any author's are read, and a stranger's of the same name may well contain the base commit.
   const tip = state && merged ? (await r.git(repo, "rev-parse", `refs/heads/${branch}`))?.trim() : null;
   const spoken = Boolean(state) && (!merged || counted.some((p) => p.head === tip));
-  // What such a request delivered isn't work done here, Engage's reflog entry or not.
-  const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch, before ? madeHere : hasWork);
+  // Engage's reflog entry is work done only while the commit it tracked is in a base: a branch
+  // since rebased or reset onto one (a squash-merged bead reopened) is in it with none of that.
+  const stays = !made || (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", made.sha, b])))).some(Boolean);
+  const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch, stays ? hasWork : madeHere);
   const landed = Boolean(branch) && !notStarted && (state === "MERGED" || merged);
   // A request closed unmerged ends work done here, not a branch just tracked from origin
   // again (to carry it on), which sits at that request's head.

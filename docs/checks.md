@@ -445,7 +445,8 @@ With a scratch repo and remote:
 - With `<id>` left on origin after its squash merge and the worktree swept,
   reopen the bead and ▶: the sweep shows KEEP, naming the request merged before
   the branch was made, with the terminal open and after closing it, and still
-  KEEP after `git rebase origin/<default branch>` in it. A new commit,
+  KEEP after `git rebase origin/<default branch>` in it, with `gh` signed out
+  too. A new commit,
   pushed and merged through a new request, shows SAFE. With the bead closed and
   nothing committed, `closeout.check` says `close`.
 - A branch ▶ tracked from origin and merged without a request shows SAFE. One
