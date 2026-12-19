@@ -14,6 +14,8 @@ checks for the layout and beads. These are for the areas detailed in
   `acme.example.com` in another repo saves it as `acme-2` and the first repo
   still reads `acme.atlassian.net`; typing an id that another site holds into
   Advanced > Profile id is refused and nothing is saved.
+- A project with several boards shows the same board's lanes, new-ticket sprints
+  and SPRINT chips every time: a scrum board of its own before another project's.
 - A sprint or board with more than 100 of your issues counts them all in the lanes.
 - Jira setup's project list holds every project on a site with more than 100
   (its count line says how many), and Find reaches one that was past the first

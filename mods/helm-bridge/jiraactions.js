@@ -77,7 +77,7 @@ export const ACTIONS = [
     }),
     panel: (ctx) => (ctx.state.open ? statusPanel(ctx) : null),
   },
-  // Sprint: move the issue into the active or a planned sprint of its project's scrum boards,
+  // Sprint: move the issue into the active or a planned sprint of its project's board,
   // or back to the backlog. The sprints are read when the panel opens; a project with no
   // board or no sprint says so in one line instead of offering moves.
   {

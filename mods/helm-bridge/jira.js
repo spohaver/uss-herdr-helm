@@ -554,12 +554,20 @@ async function agilePages(max, read, items) {
   }
 }
 
-// The project's boards, scrum first.
+// The project's boards, the one the helm uses first: scrum before the rest, then a board
+// that lives in the project (not another's that only takes in its issues), then the oldest
+// (lowest id). The top bar's lanes and the sprints offered all come from boards()[0].
 export async function boards(c, project) {
-  const list = isTwg(c)
-    ? (await twg(c, ["jira", "board", "query", "--project", project])).data?.boards
-    : (await get(c, "/rest/agile/1.0/board", { projectKeyOrId: project, maxResults: 50 })).values;
-  return (list ?? []).sort((a, b) => (a.type === "scrum" ? 0 : 1) - (b.type === "scrum" ? 0 : 1));
+  const { list } = await agilePages(500,
+    async (startAt) => (isTwg(c)
+      ? (await twg(c, ["jira", "board", "query", `--project=${project}`, "--start-at", String(startAt), "--max-results", "50"])).data
+      : await get(c, "/rest/agile/1.0/board", { projectKeyOrId: project, startAt, maxResults: 50 })) ?? {},
+    (r) => r.boards ?? r.values);
+  const rank = (b) => [b.type === "scrum" ? 0 : 1, same(b.location?.projectKey, project) ? 0 : 1, Number(b.id)];
+  return list.sort((a, b) => {
+    const x = rank(a), y = rank(b);
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  });
 }
 
 // twg's board scope: the board's configuration (columnConfig, as the REST API's) and its
@@ -903,23 +911,17 @@ export async function transition(c, key, { to, resolution, comment, fields = {} 
 }
 
 // The sprints an issue of `project` can be moved into: the active and planned sprints of
-// the project's scrum boards (at most 3 boards), active first, as { boards (how many boards
-// the project has), scrum (how many of them are scrum), sprints: [{ id, name, state,
-// board }] }. A sprint that two boards share is listed once. Reads only; no change is made.
+// the project's board (boards()[0], the one the top bar shows), active first, as { boards
+// (how many boards the project has), scrum (how many of them are scrum), sprints: [{ id,
+// name, state, board }] }. Reads only; no change is made.
 export async function sprintChoices(c, project) {
   const all = await boards(c, project);
-  const scrum = all.filter((b) => b.type === "scrum");
-  const per = await Promise.all(scrum.slice(0, 3).map(async (b) => {
-    const states = ["active", "future"];
-    const lists = await Promise.all(states.map(async (state) => (isTwg(c)
-      ? (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(b.id), "--state", state, "--max-results", "50"])).data?.sprints
-      : (await get(c, `/rest/agile/1.0/board/${b.id}/sprint`, { state, maxResults: 50 })).values) ?? []));
-    return lists.flat().map((x) => ({ id: String(x.id), name: x.name ?? `Sprint ${x.id}`, state: x.state, board: b.name }));
-  }));
-  const seen = new Set(), sprints = [];
-  for (const x of per.flat()) if (!seen.has(x.id)) { seen.add(x.id); sprints.push(x); }
-  sprints.sort((a, b) => (a.state === "active" ? 0 : 1) - (b.state === "active" ? 0 : 1));
-  return { boards: all.length, scrum: scrum.length, sprints };
+  const board = all[0]?.type === "scrum" ? all[0] : null;
+  const lists = !board ? [] : await Promise.all(["active", "future"].map(async (state) => (isTwg(c)
+    ? (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(board.id), "--state", state, "--max-results", "50"])).data?.sprints
+    : (await get(c, `/rest/agile/1.0/board/${board.id}/sprint`, { state, maxResults: 50 })).values) ?? []));
+  const sprints = lists.flat().map((x) => ({ id: String(x.id), name: x.name ?? `Sprint ${x.id}`, state: x.state, board: board.name }));
+  return { boards: all.length, scrum: all.filter((b) => b.type === "scrum").length, sprints };
 }
 
 // Puts the issue in a sprint (the sprint's id), taking it out of the one it was in.
@@ -1056,16 +1058,10 @@ export async function createFields(c, project, type) {
     }));
 }
 
-// The sprints an issue can be put in at creation: the project's scrum board's active and
-// future ones, [{ id, name, state }]; [] when the project has no scrum board.
+// The sprints an issue can be put in at creation: as sprintChoices; [] when the project
+// has no scrum board.
 export async function openSprints(c, project) {
-  const board = (await boards(c, needProject(project)))[0];
-  if (board?.type !== "scrum") return [];
-  const list = isTwg(c)
-    ? (await twg(c, ["jira", "board", "sprints", "query", "--board-id", String(board.id), "--state", "active,future", "--max-results", "50"])).data?.sprints
-    : (await get(c, `/rest/agile/1.0/board/${board.id}/sprint`, { state: "active,future", maxResults: 50 })).values;
-  return (list ?? []).map((x) => ({ id: String(x.id), name: x.name ?? "", state: x.state }))
-    .sort((a, b) => (a.state === "active" ? 0 : 1) - (b.state === "active" ? 0 : 1));
+  return (await sprintChoices(c, needProject(project))).sprints;
 }
 
 // A field's value from what was typed or picked ({ text } or { picked: [option] }), in the

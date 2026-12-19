@@ -154,9 +154,12 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   project, as the Jira panel picks it (the repo's binding, else the default);
   a folder showing My work or a query has no single project, so no board: its
   lanes count the Jira panel's search (the same JQL, at most 200 issues) by status
-  category, To do / In progress / Done, cached like the others. The
-  project's first board (scrum first, `/rest/agile/1.0/board?projectKeyOrId=`)
-  and its columns (`/board/<id>/configuration`, kept 30 min). A scrum board
+  category, To do / In progress / Done, cached like the others. Otherwise
+  the project's board (`/rest/agile/1.0/board?projectKeyOrId=`, every page):
+  scrum before the rest, then a board that lives in the project (not another
+  project's that only takes in its issues), then the oldest (lowest id); the
+  sprints the brief and the new-ticket dialog offer are that same board's.
+  Its columns (`/board/<id>/configuration`, kept 30 min). A scrum board
   counts its active sprint's issues assigned to the person (`/board/<id>/sprint
   ?state=active`, `/sprint/<id>/issue` with `assignee = currentUser()`); a
   kanban (simple) board, which has no sprints, counts the board's (`/board/<id>
@@ -283,8 +286,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   has none, and Enter takes any project key typed), TYPE (the project's issue types
   but sub-tasks, Task chosen first), SUMMARY, DESCRIPTION, then each field Jira
   *requires* for that project and type, ASSIGNEE (Unassigned or Me) and SPRINT (None,
-  the scrum board's active and future sprints; the row is absent without a scrum
-  board). `issueTypes` reads `createmeta/<project>/issuetypes` (REST) or `jira space
+  the board's active and future sprints, the board the top bar shows; the row is
+  absent when that isn't a scrum board). `issueTypes` reads `createmeta/<project>/issuetypes` (REST) or `jira space
   issue-types` (twg); `createFields` reads `createmeta/<project>/issuetypes/<id>` or
   `jira workitem field create-metadata`, keeps the fields that are required, have no
   default (REST says) and aren't ones the dialog fills itself (summary, description,
@@ -352,9 +355,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   in. A failure shows Jira's own words in the red box and keeps the panel and
   what was typed; success closes it and the brief and list read again (status,
   sprint tag, Done filtering). SPRINT follows it: it opens a panel that
-  reads the active and planned sprints of the issue's project's scrum boards
-  (`sprintChoices()`, at most 3 boards, a sprint two boards share listed once,
-  active first), as chips with ACTIVE or PLANNED, plus BACKLOG; the one the issue
+  reads the active and planned sprints of the issue's project's board, the one
+  the top bar shows (`sprintChoices()`, active first), as chips with ACTIVE or PLANNED, plus BACKLOG; the one the issue
   is in is highlighted (an issue only in closed sprints counts as Backlog, as the
   list tags it). A chip calls `addToSprint` (which takes it out of the sprint it
   was in) or `removeFromSprint`; the brief and list read again, so the SPRINT
