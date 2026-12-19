@@ -381,7 +381,8 @@ checks for the layout and beads. These are for the areas detailed in
 
 With a scratch repo and remote:
 
-- Delete or empty a bead's worktree folder, then ▶: a new one is made.
+- Delete or empty a bead's worktree folder, then ▶: a new one is made, and
+  another worktree whose folder is away stays in `git worktree list`.
 - With `<id>` only on origin, ▶ tracks it. With no such branch, on a main
   checkout left on a feature branch, the new one starts from the default branch,
   with origin's newest commits.
@@ -397,6 +398,9 @@ With a scratch repo and remote:
 
 ## Worktree sweep
 
+- A branch ▶ tracked from origin and merged without a request shows SAFE. One
+  with nothing committed, started from an origin ahead of local main, is not
+  offered a merge by `closeout.check`.
 - A worktree whose MR/PR merged shows SAFE when someone else opened it, or it is
   not among the repo's newest 100. A submodule's and a separate git dir's
   `.scratch/parked` is made in the checkout, not the git folder.

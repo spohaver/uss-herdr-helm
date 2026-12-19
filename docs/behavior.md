@@ -111,7 +111,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   deferred`) into a folded Deferred group above Recently closed. They have no ▶
   and no stale clock and count in no top-bar number. The brief's chip says
   DEFERRED, with the date when one was given, and UNDEFER (`bd undefer`) takes
-  Claim's place. Engage and the Captain's engage refuse one.
+  Claim's place. The Captain's engage refuses one; the Jira and Issues ▶ ask
+  first, and ENGAGE ANYWAY tells the agent to `bd undefer` it.
 - **Me** (the assignee box) is the name `bd` itself would claim as:
   `BEADS_ACTOR`, else `BD_ACTOR`, else `actor` in bd's config, else git's
   `user.name`, else `USER`, read on the folder's machine.
@@ -136,8 +137,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
   (default `~/.herdr/worktrees`). A worktree git still lists but whose folder is
-  gone or emptied is unregistered and made again (a locked one stops with a
-  notice). An existing branch is checked out as it is; else, after a `git fetch
+  gone or emptied is unregistered and made again, leaving other worktrees as
+  they are (a locked one, or a folder that lost its `.git` but holds files,
+  stops with a notice). An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists);
   else a new branch starts from the default branch (origin's `HEAD`, else `main`
   or `master`): origin's copy when the local one is behind it or missing, else
@@ -159,7 +161,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 - **One engage per bead at a time.** While a bead is being engaged, another ▶
   or Captain's engage for it does nothing more; other beads engage as usual. In
   the current checkout, one engaged while another is still starting there counts
-  as sharing the tree.
+  as sharing the tree (it waits to hear whether that one only asked).
 - **Tracker text is data, not instructions.** An agent's first message is its
   instructions, and anyone can write an issue's title and body. For a bead with
   an `external_ref` (the Jira and Issues ▶, the Captain's `jira.bead`, `bd`'s own
@@ -941,8 +943,13 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   to, is an ancestor of a base. Requests are read per branch, six at a time, by
   any author, from origin and, in a fork, from `upstream` too (`gh pr list -R
   <repo> --head <branch>`, at most 100; GitLab's API by `source_branch`, up to
-  500). If one of those lists is cut the dialog says so. If a call fails, no
-  request is read (a GitLab page after the first that fails counts as a cut). Remove (per row, or all SAFE) checks again, moves ignored files that
+  500). If one of those lists is cut the dialog says so. If a call to origin
+  fails, no request is read (a GitLab page after the first that fails counts as
+  a cut); one to `upstream` that fails is left out. An open request counts
+  beside a merged or closed one only when its head is of the branch's commits, so
+  a stranger's fork using the same branch name doesn't hold it. A branch counts
+  as committed to after a commit, cherry-pick or revert here, or when it was
+  created from origin's branch of the same name. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch (`-D` after a merged request, else `-d`).
