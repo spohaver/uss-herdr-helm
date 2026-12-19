@@ -87,11 +87,10 @@ async function startPoint(main, on) {
   return "HEAD";
 }
 
-// What only the record of the worktree git has registered for `branch` holds, which
-// unregistering it would delete though its folder is gone: staged changes, or submodules'
-// repositories with commits perhaps pushed nowhere. Null when neither, and throws unless the
-// record was found and read. git is asked each record's branch: how a record stores it, and
-// its path, differ (reftable, relative paths).
+// What only the record of the worktree git has registered for `branch` holds, which removing
+// the record would delete: staged changes, or submodules' repositories with commits perhaps
+// pushed nowhere. "" when neither, null unless the record was found and read. git is asked
+// each record's branch: how a record stores it, and its path, differ (reftable, relative paths).
 const HELD = `
 for r in "$1"/worktrees/*; do
   [ "$(git --git-dir="$r" symbolic-ref -q HEAD)" = "refs/heads/$2" ] || continue
@@ -106,8 +105,24 @@ async function held(branch, main, on) {
   const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], main, on);
   const asked = await exec("sh", ["-c", HELD, "sh", common.out, branch], { cwd: main, on, timeout: 30000 }).catch(() => null);
   const [found, ...only] = asked?.code === 0 ? asked.stdout.trim().split("\n") : [];
-  if (found !== "found") throw new Error(`Couldn't check what git still holds for the missing worktree of ${branch}, so it is left as it is. If nothing there is wanted, run: git worktree remove --force <its folder> (git worktree list shows it), then engage again.`);
-  return only.filter((x) => x !== "found").join(" and ") || null;
+  return found === "found" ? only.filter((x) => x !== "found").join(" and ") : null;
+}
+
+// For a command the person is asked to copy.
+const quoted = (p) => (/^[\w./~-]+$/.test(p) ? p : `'${p.replaceAll("'", "'\\''")}'`);
+
+// An error with commands to run: its notice has to outlast the few seconds others do.
+const lasting = (message) => Object.assign(new Error(message), { timeout: 300000 });
+
+// Why Engage stops at a worktree git still lists whose folder is missing or emptied, and what
+// to run. It is never replaced: the folder may only be moved or away (an unmounted drive), and
+// a new worktree would take over its record, so that the two shared one index and branch.
+async function missing(path, branch, main, on) {
+  const only = await held(branch, main, on);
+  const holds = only === null ? " What git still holds for it couldn't be checked, so look before discarding it."
+    : only ? ` Git still holds ${only} for it, which discarding would delete.` : "";
+  const run = `git -C ${quoted(main)} worktree`;
+  return `The worktree for ${branch} at ${path} is missing or emptied, so nothing was started.${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back. To discard it: move anything you want out of ${quoted(path)} and remove that folder, if it is there, then ${run} remove ${quoted(path)}. Then engage again.`;
 }
 
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's
@@ -124,24 +139,14 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const list = parseList((await git(["worktree", "list", "--porcelain"], top.out, on)).out);
   const main = list[0]?.path ?? top.out;
   const existing = list.find((w) => w.branch === branch);
-  let replaced = null;
   if (existing) {
     // git goes on listing a worktree whose folder was deleted. `test` answering 1 is a
     // missing folder; no answer at all is not.
     const gone = existing.prunable
       || (await exec("test", ["-d", existing.path], { on, timeout: 10000 }).catch(() => null))?.code === 1;
     if (!gone) return { path: existing.path, created: false };
-    if (existing.locked) throw new Error(`The worktree for ${branch} at ${existing.path} is locked and its folder is missing. Put the folder back, or run: git worktree unlock`);
-    // A folder moved by hand, say: its record may hold the only copy of some work.
-    const only = await held(branch, main, on);
-    if (only) throw new Error(`The worktree for ${branch} at ${existing.path} is missing or emptied, and git still holds ${only} for it. Put the folder back (if you moved it, run git worktree repair on where it is now). To discard them, remove that folder if it is there and run: git worktree remove --force ${existing.path}`);
-    // `remove` unregisters just this one, when its folder is missing and not when it is only
-    // emptied, so take an empty folder away first. Never `prune`: it would drop every
-    // worktree that is away just now.
-    await exec("rmdir", [existing.path], { on, timeout: 10000 }).catch(() => {});
-    const removed = await git(["worktree", "remove", existing.path], main, on);
-    if (!removed.ok) throw new Error(`The folder ${existing.path} is no longer a worktree but still holds files. Move them away, then engage again. (${removed.err})`);
-    replaced = existing.path;
+    if (existing.locked) throw lasting(`The worktree for ${branch} at ${existing.path} is locked and its folder is missing. Put the folder back, or if you moved it run: git -C ${quoted(main)} worktree repair <where it is now>. To give it up: git -C ${quoted(main)} worktree unlock ${quoted(existing.path)}, then engage again to be told how.`);
+    throw lasting(await missing(existing.path, branch, main, on));
   }
 
   const root = await worktreeRoot(on);
@@ -170,5 +175,5 @@ export async function ensureWorktree({ cwd, on, branch }) {
   // one never committed to.
   const r = await git(["-c", "core.logAllRefUpdates=true", ...add], main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
-  return { path, created: true, behind, replaced };
+  return { path, created: true, behind };
 }

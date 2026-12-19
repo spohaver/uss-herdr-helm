@@ -137,11 +137,13 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
   (default `~/.herdr/worktrees`). A worktree git still lists but whose folder is
-  gone or emptied is unregistered and made again, leaving other worktrees as
-  they are, and a notice names the old folder: one that was moved now shares
-  the new worktree's index and branch. It stops with a notice instead for a
-  locked one, one whose record holds staged changes or submodule repositories
-  or can't be read, or a folder that lost its `.git` but holds files. An existing branch is checked out as it is; else, after a `git fetch
+  gone, moved or emptied is never replaced, as it may only be away (an unmounted
+  drive) and a new one would take over its record: nothing is started, and a
+  notice that stays five minutes names the old folder and what to run
+  (`git worktree repair` if it moved; to discard it, `git worktree remove`
+  after removing what is left of the folder; `unlock` first if locked). It says
+  when the record still holds staged changes or submodule repositories, or
+  couldn't be checked. An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
   when it has commits the default branch lacks, and the agent's task says so if
   it also lacks some of the default branch's (merged by a squash, perhaps); one

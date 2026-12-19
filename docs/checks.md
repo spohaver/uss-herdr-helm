@@ -383,12 +383,12 @@ With a scratch repo and remote:
 
 - In a plain bare repo, the sweep shows KEEP for a bead just engaged and not
   committed to.
-- Stage a change in a bead's worktree and move its folder away: ▶ stops and
-  says so, and nothing is unregistered. The same for one with an initialized
-  submodule whose folder was deleted.
-- Delete or empty a bead's worktree folder, then ▶: a new one is made, a
-  notice names the old folder, and another worktree whose folder is away stays
-  in `git worktree list`.
+- Move, delete or empty a bead's worktree folder, then ▶: nothing is started or
+  unregistered, and a notice naming the folder and the commands stays up (it is
+  gone only after five minutes or a click). Running the `repair` or `remove`
+  command it prints lets the next ▶ start.
+- With staged changes in that worktree, or an initialized submodule, the notice
+  also says git still holds them.
 - With `<id>` still on origin after a merge-commit merge and the local branch
   gone, ▶ starts it on the default branch. After a squash merge it tracks
   origin's and the task says it is behind.
