@@ -193,7 +193,8 @@ export class JiraSetup {
       let found;
       // On a failure the list on hand stays.
       try { found = { text, list: (await projects(c, text)).list }; }
-      catch (e) { found = { text, error: e?.message ?? String(e) }; }
+      // Nothing asks a search again by itself, as the rate-limit message says of a panel.
+      catch (e) { found = { text, error: e?.code === "ratelimit" ? "Jira is limiting requests. Edit the text to try again." : e?.message ?? String(e) }; }
       if (n !== this.finding) return;
       this.found = found;
       cx.notify();
@@ -322,7 +323,8 @@ export class JiraSetup {
             .child(div().w(84).flex_none().font_family(MONO).text_size(11.5).text_color(t.accent).child(x.key === MY_WORK ? "MY WORK" : x.key))
             .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(x.name));
         }))
-        .when(!list.length, (el) => el.child(div().p(9).text_size(11.5).text_color(t.dim).child(none))))
+        // MY WORK's description matches words like "you": it isn't a project that was found.
+        .when(!this.list || Boolean(find) && list.every((x) => x === mine), (el) => el.child(div().p(9).text_size(11.5).text_color(t.dim).child(none))))
       .when(Boolean(this.list) && !find, (el) => el.child(div().text_size(10.5).text_color(t.dim)
         .child(`${this.list.length}${this.more ? "+" : ""} projects${this.more ? "; type to search the rest" : ""}`)))
       .child(this.field(t, this.jql, true));
