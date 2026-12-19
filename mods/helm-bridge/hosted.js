@@ -185,7 +185,7 @@ export class Hosted {
     }
     const repo = await originRepo(git.stdout, on);
     if (!repo.kind) return repo.host
-      ? { error: "Unknown host", hint: `origin is on ${repo.host}, which isn't github.com, gitlab.com or a host gh or glab is signed in to. If it's a GitHub or GitLab you trust, sign in once in a terminal:`,
+      ? { error: "Unknown host", hint: `origin is on ${repo.host}, which isn't github.com, gitlab.com or a host gh or glab is signed in to. If it's a GitHub or GitLab you trust, sign in once in a terminal${repo.host.includes(":") ? " (to glab's, add --api-host <host:port> if a GitLab's API isn't where its git is)" : ""}:`,
         // gh takes no port, so its sign-in is by the name alone.
         command: [`gh auth login --hostname ${repo.host.replace(/:\d+$/, "")}`, `glab auth login --hostname ${repo.host}`] }
       : { error: "Unknown host", hint: "origin isn't a URL on a host, so there's nothing to ask." };
