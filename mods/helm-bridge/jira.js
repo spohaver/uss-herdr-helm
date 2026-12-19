@@ -127,12 +127,19 @@ function resolve(settings, { on }, roots) {
     }
   }
   if (!connections.length) return { none: "noconnection" };
-  const marked = settings.preferences?.jiraDefault?.connectionId;
-  const c = connections.find((x) => x.id === marked) ?? (connections.length === 1 ? connections[0] : null);
+  const c = defaultConnection(settings);
   if (!c) return { none: "ambiguous" };
   const d = settings.preferences?.jiraDefault ?? {};
   const jql = d.jql?.trim() || (d.project ? projectJql(d.project) : MY_WORK_JQL);
   return { connection: c, binding: null, source: "default", jql, label: d.jql?.trim() ? "JQL" : d.project || "My work", project: d.jql?.trim() ? null : d.project ?? null };
+}
+
+// The connection folders with no binding read: the one marked as the default, else the
+// only one; null when there are none, or several and none marked.
+export function defaultConnection(settings) {
+  const connections = Object.values(settings.connections ?? {}).filter(usable);
+  const marked = settings.preferences?.jiraDefault?.connectionId;
+  return connections.find((x) => x.id === marked) ?? (connections.length === 1 ? connections[0] : null);
 }
 
 // A connection the reader can use: an API-token one or a twg one, with a site.

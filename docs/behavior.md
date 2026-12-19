@@ -297,7 +297,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   EVERY SPACE. This repo writes a binding; Every space writes
   `preferences.jiraDefault` and drops this repo's own binding so it follows
   the default too. The dialog opens on whichever applies here.
-  Advanced: profile id, cloud ID override, bearer sign-in. A cloud ID names one
+  Advanced: profile id, cloud ID override, bearer sign-in, the saved
+  connections. A cloud ID names one
   site, so the field belongs to the site it was read or typed for (one typed
   before any site, to the site first checked): entering another site empties it,
   so the check finds that site's own; entering the first site again brings it
@@ -308,7 +309,25 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   another site holds it, and an id typed into Profile id that another site
   holds is refused. When a second connection is saved for This repo and none is
   marked as the default, the one already there is, so unbound folders keep
-  showing it. Save writes the
+  showing it.
+  Entering another site for the connection the dialog was filled from (with its
+  profile id, or none) is asked about under the site, as that connection may be
+  read by other repos (those bound to it) and by spaces without their own
+  project (when it is the default or the only one). KEEP BOTH, the start, saves
+  a new connection as above, and the line says who keeps reading the old site.
+  MOVE IT, for a renamed site, gives the connection the new site: it keeps its
+  id, so its bindings and the default follow, with the same projects and
+  queries. When another saved connection already has the new site, the two
+  become that one instead: what read the old one reads it, and the old one is
+  removed (so a pair left by an earlier rename can be joined). Entering yet
+  another site goes back to KEEP BOTH.
+  SAVED CONNECTIONS, in Advanced, lists every one with its site and who reads
+  it (repos bound to it, "default", or "not used"). REMOVE first says what
+  happens (how many repos lose their project, and what spaces without their own
+  project show then, or that they ask which connection to use, or that Jira is
+  no longer set up), and REMOVE IT does it at once, without Save: the
+  connection, the bindings to it and, when the default was its own,
+  `preferences.jiraDefault` go. Save writes the
   connection and this repo's binding (keyed by the main checkout's top, so
   worktrees share it; a plain folder by itself) and the panel reloads (shared
   `helm.jira.changed`).

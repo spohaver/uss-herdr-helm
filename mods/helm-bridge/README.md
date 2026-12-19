@@ -103,7 +103,8 @@ block and picks the view with `props.view`.
 - Jira: `<app home>/integrations/jira.json` (connections, per-repo project
   bindings). The first time it's missing, it is copied once from Mission
   Control's `mission-control/config.json`. The ⚙ in the Jira panel opens
-  the setup dialog: site, how to sign in (`twg`, or the names of the two
+  the setup dialog (which also moves a renamed site's connection, and removes
+  saved ones): site, how to sign in (`twg`, or the names of the two
   variables, each marked by whether Herdr can see it), a check, and what to show: a
   project, My work or a JQL query, for this repo or as the default for every
   space without its own (`preferences.jiraDefault`).

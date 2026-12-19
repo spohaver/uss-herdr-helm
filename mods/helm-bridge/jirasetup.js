@@ -2,13 +2,14 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, setShared, checking } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label } from "./common.js";
-import { scopeFor, updateSettings, bindingRoot, bindingKey, normalizeSite, hasVar, validVarName, probe, projects, usable, MY_WORK_JQL } from "./jira.js";
+import { scopeFor, updateSettings, bindingRoot, bindingKey, normalizeSite, hasVar, validVarName, probe, projects, usable, defaultConnection, MY_WORK_JQL } from "./jira.js";
 
 // Jira setup, a dialog from the Jira panel: site, how to sign in (Atlassian's twg program,
 // which has its own sign-in and needs no variables; or an API token, with two variables
 // each checked for whether Herdr can see it), a check that signs in (finding the cloud ID
 // a scoped token needs), then a project from the site's list or a JQL query. Profile id,
-// bearer auth and a cloud ID override wait under Advanced.
+// bearer auth, a cloud ID override and the saved connections (each removable) wait under
+// Advanced. A new site for the connection being edited is asked about: keep both, or move it.
 // props: { view: "jirasetup", cwd, on, overlay }.
 
 const DEFAULT_EMAIL = "JIRA_EMAIL";
@@ -33,6 +34,33 @@ function idToSave(connections, site, typed, editing) {
   return id;
 }
 
+const siteName = (c) => (normalizeSite(c.site) ?? c.site).replace(/^https:\/\//, "");
+
+// Who reads a connection: how many repos are bound to it (`skip` is left out), and whether
+// folders with no binding do.
+function readers(s, id, skip) {
+  const repos = Object.entries(s.bindings ?? {}).filter(([key, b]) => key !== skip && b?.jira?.connectionId === id).length;
+  return { repos, unbound: defaultConnection(s)?.id === id };
+}
+const repoCount = (n, other = "") => `${n} ${other}repo${n === 1 ? "" : "s"}`;
+
+// Another connection already has the site `from` moves to: what read `from` reads it instead.
+function mergeInto(s, from, to) {
+  for (const b of Object.values(s.bindings)) if (b?.jira?.connectionId === from) b.jira.connectionId = to;
+  if (s.preferences.jiraDefault?.connectionId === from) s.preferences.jiraDefault.connectionId = to;
+  delete s.connections[from];
+}
+
+// A connection goes with what was picked on it: the bindings to it, and the default for
+// every space when that was its own. Those folders then show what's left.
+function removeConnection(s, id) {
+  const only = Object.values(s.connections).filter(usable).length === 1;
+  delete s.connections[id];
+  for (const [key, b] of Object.entries(s.bindings)) if (b?.jira?.connectionId === id) delete s.bindings[key];
+  const d = s.preferences.jiraDefault;
+  if (d && (d.connectionId === id || (!d.connectionId && only))) delete s.preferences.jiraDefault;
+}
+
 export class JiraSetup {
   constructor(view) {
     this.view = view;
@@ -50,6 +78,11 @@ export class JiraSetup {
     this.saving = false;
     this.error = null;
     this.existing = null;  // the connection being edited, if any
+    this.settings = null;  // the settings as last read or written here
+    this.key = null;       // this repo's binding key
+    this.move = false;     // on a new site for `existing`: true moves it there, false keeps both
+    this.removing = null;  // the id of a connection whose Remove waits for a second click
+    this.dropping = false; // a removal is being written
     this.cloudOf = { site: null, id: "" };  // the Cloud ID field's text, and the site it's for
   }
 
@@ -67,7 +100,7 @@ export class JiraSetup {
       if (what === "find") this.search(cx);
       cx.notify();
     };
-    this.site.on("change", (e, cx) => { this.followSite(); changed("site")(e, cx); });
+    this.site.on("change", (e, cx) => { this.move = false; this.followSite(); changed("site")(e, cx); });
     this.email.on("change", changed("vars"));
     this.token.on("change", changed("vars"));
     this.cloud.on("change", (e, cx) => { this.keepCloud(this.cloud.value()); changed("cloud")(e, cx); });
@@ -92,6 +125,8 @@ export class JiraSetup {
     const p = props(), loc = { cwd: p.cwd, on: p.on ?? null };
     const got = await scopeFor(loc).catch(() => null);
     const value = got?.value ?? null, scope = loc.cwd ? got?.scope ?? null : null;
+    this.key = loc.cwd ? bindingKey(loc.on, await bindingRoot(loc)) : null;
+    this.settings = value;
     const c = scope?.connection ?? Object.values(value?.connections ?? {}).find(usable);
     if (c) {
       this.existing = c;
@@ -153,6 +188,33 @@ export class JiraSetup {
     };
   }
 
+  // The connection being edited, when another site is entered for it. (A Profile id of its
+  // own makes a new connection anyway.)
+  changedFrom() {
+    const old = this.existing, site = normalizeSite(this.site.value()), typed = this.id.value().trim();
+    return old && site && normalizeSite(old.site) !== site && (!typed || typed === old.id) ? old : null;
+  }
+
+  // Removes a saved connection at once, not on Save.
+  remove(id, cx) {
+    this.removing = null; this.dropping = true; this.error = null; cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        this.settings = await updateSettings((s) => removeConnection(s, id));
+        setShared("helm.jira.changed", Date.now());
+        if (this.existing?.id === id) {
+          this.existing = null;
+          if (this.id.value().trim() === id) this.id.set_value("");
+          // A check on its way was for the removed id: its answer would be dropped.
+          if (this.check?.state === "checking") this.runCheck(cx);
+        }
+      } catch (e) {
+        this.error = String(e?.message ?? e);
+      }
+      this.dropping = false; cx.notify();
+    });
+  }
+
   runCheck(cx) {
     const c = this.connection();
     if (!c) { this.check = { state: "error", message: "That doesn't look like a Jira site." }; cx.notify(); return; }
@@ -208,6 +270,7 @@ export class JiraSetup {
     if (!project && !jql) { this.error = "Pick a project, or write a JQL query."; cx.notify(); return; }
     if (!/^[a-z][a-z0-9-]{0,95}$/.test(c.id)) { this.error = "The profile id takes lowercase letters, digits and dashes."; cx.notify(); return; }
     if (this.check.cloudId) c.cloudId = this.check.cloudId;
+    const moving = this.move ? this.changedFrom()?.id : null;
     this.saving = true; this.error = null; cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -215,7 +278,12 @@ export class JiraSetup {
         const root = await bindingRoot(loc);
         const pick = jql ? { jql } : project === MY_WORK ? {} : { project };
         await updateSettings((s) => {
-          c.id = idToSave(s.connections, c.site, this.id.value().trim(), this.existing?.id);
+          if (moving && s.connections[moving]) {
+            // The connection keeps its id, so what reads it follows to the new site.
+            const held = Object.values(s.connections).find((x) => x.id !== moving && usable(x) && normalizeSite(x.site) === c.site);
+            c.id = held?.id ?? moving;
+            if (held) mergeInto(s, moving, held.id);
+          } else c.id = idToSave(s.connections, c.site, this.id.value().trim(), this.existing?.id);
           // A second connection for one repo, with none marked as the default, would leave
           // every unbound folder asking which: mark the one they have been showing.
           const only = Object.values(s.connections).filter(usable);
@@ -273,6 +341,62 @@ export class JiraSetup {
         .child(`Herdr can't see ${text}. Export it in ~/.profile, then log out and back in.`)));
   }
 
+  // Under Site, when it was changed: what happens to the connection, and to who reads it.
+  siteChange(t, old) {
+    const was = siteName(old), now = siteName({ site: this.site.value() });
+    const r = readers(this.settings ?? {}, old.id, this.key);
+    // "Every space" takes the default along to the new site either way.
+    const unbound = r.unbound && (this.move || !this.every);
+    const who = [r.repos ? repoCount(r.repos, "other ") : null, unbound ? "spaces without their own project" : null].filter(Boolean).join(" and ");
+    const one = r.repos === 1 && !unbound;
+    const says = this.move
+      ? `For a renamed site. ${was} is dropped${who ? `, and ${who} ${one ? "reads" : "read"} ${now} instead, with the same projects and queries` : ""}.`
+      : who ? `${who[0].toUpperCase()}${who.slice(1)} ${one ? "keeps" : "keep"} reading ${was}.`
+      : `Nothing else reads ${was}. It stays saved until removed under Advanced.`;
+    const choice = (id, text, move) => this.button(t, id, text, (_e, cx) => { this.move = move; cx.notify(); }, { primary: this.move === move });
+    return v_flex().gap(6).p(8).rounded(4).border_1().border_color(t.border)
+      .child(div().text_size(11.5).text_color(t.foreground).child(`This was set up for ${was}.`))
+      .child(h_flex().gap(6).child(choice("js-both", "Keep both", false)).child(choice("js-move", "Move it", true)))
+      .child(div().text_size(11).text_color(t.muted).child(says));
+  }
+
+  // What removing a connection does, said before it's done.
+  removal(c) {
+    const s = this.settings, r = readers(s, c.id);
+    const after = JSON.parse(JSON.stringify(s));
+    removeConnection(after, c.id);
+    const next = defaultConnection(after);
+    return [
+      r.repos ? `${repoCount(r.repos)} ${r.repos === 1 ? "loses its" : "lose their"} project.` : null,
+      !Object.values(after.connections).some(usable) ? "Jira is then no longer set up."
+        : next ? `Spaces without their own project then show ${siteName(next)}.`
+        : "Spaces without their own project then ask which connection to use.",
+    ].filter(Boolean).join(" ");
+  }
+
+  saved(t) {
+    const all = Object.values(this.settings?.connections ?? {}).filter(usable);
+    if (!all.length) return null;
+    return v_flex().gap(6)
+      .child(label("Saved connections", t.muted, 10))
+      .children(all.map((c) => {
+        const r = readers(this.settings, c.id), asking = this.removing === c.id;
+        const who = [r.repos ? repoCount(r.repos) : null, r.unbound ? "default" : null].filter(Boolean).join(" · ") || "not used";
+        const ask = (to) => (_e, cx) => { this.removing = to; cx.notify(); };
+        return v_flex().gap(4)
+          .child(h_flex().gap(8).items_center()
+            .child(div().w(92).flex_none().truncate().font_family(MONO).text_size(11.5).text_color(t.accent).child(c.id))
+            .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(siteName(c)))
+            .child(div().flex_none().text_size(11).text_color(t.dim).child(who))
+            .when(!asking, (el) => el.child(this.button(t, `jr-${c.id}`, "Remove", ask(c.id), { disabled: this.saving || this.dropping }))))
+          .when(asking, (el) => el
+            .child(div().text_size(11).text_color(t.blocked).child(this.removal(c)))
+            .child(h_flex().gap(6).justify_end()
+              .child(this.button(t, `jr-keep-${c.id}`, "Keep it", ask(null)))
+              .child(this.button(t, `jr-yes-${c.id}`, "Remove it", (_e, cx) => this.remove(c.id, cx), { disabled: this.saving || this.dropping }))));
+      }));
+  }
+
   button(t, id, text, onClick, { primary = false, disabled = false } = {}) {
     return div().id(id).px(12).h(28).rounded(4).flex().items_center().flex_none()
       .border_1().border_color(primary && !disabled ? t.accent : t.border)
@@ -297,6 +421,7 @@ export class JiraSetup {
       : this.more && find && !answer ? "Searching Jira…"
       : answer?.error ? `Couldn't search Jira: ${answer.error}` : "No project matches.";
     const jql = this.jql.value().trim();
+    const old = this.changedFrom(), saved = this.saved(t);
     const ready = ck?.state === "ok" && (this.project || jql);
 
     const checkLine = !ck ? div().text_size(11.5).text_color(t.dim).child(site ? (this.mode === "twg" ? `Reads ${site} through twg.` : `Signs in to ${site} with the variables above.`) : "Enter the site first.")
@@ -340,7 +465,8 @@ export class JiraSetup {
         .child(h_flex().gap(8).items_center()
           .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Sign-in"))
           .child(this.button(t, "ja-basic", "Email + token", (_e, cx) => this.setBearer(false, cx), { primary: !this.bearer }))
-          .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => this.setBearer(true, cx), { primary: this.bearer }))));
+          .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => this.setBearer(true, cx), { primary: this.bearer }))))
+      .when(Boolean(saved), (el) => el.child(saved));
 
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(h_flex().h(40).px(16).gap(8).items_center().flex_none().border_b_1().border_color(t.border)
@@ -350,7 +476,8 @@ export class JiraSetup {
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover)).on_click(() => this.close()).child(GLYPH.close)))
       .child(v_flex().id("js-body").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).gap(14)
         .child(this.step(t, 1, "Site", v_flex().gap(3).child(this.field(t, this.site))
-          .when(Boolean(site), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(site)))))
+          .when(Boolean(site), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(site)))
+          .when(Boolean(old), (el) => el.child(this.siteChange(t, old)))))
         .child(this.step(t, 2, "Sign in with", v_flex().gap(8)
           .child(h_flex().gap(6)
             .child(this.button(t, "jm-twg", "twg", (_e, cx) => this.setMode("twg", cx), { primary: this.mode === "twg" }))
@@ -374,6 +501,6 @@ export class JiraSetup {
         .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(this.error ? t.blocked : t.dim)
           .child(this.error ?? (ready ? `Shows ${jql ? "the query" : this.project === MY_WORK ? "your issues" : this.project} ${this.every ? "in every space without its own" : "here"}.` : "")))
         .child(this.button(t, "js-cancel", "Cancel", () => this.close()))
-        .child(this.button(t, "js-save", this.saving ? "Saving…" : "Save", (_e, cx) => this.save(cx), { primary: true, disabled: !ready || this.saving })));
+        .child(this.button(t, "js-save", this.saving ? "Saving…" : "Save", (_e, cx) => this.save(cx), { primary: true, disabled: !ready || this.saving || this.dropping })));
   }
 }

@@ -19,6 +19,15 @@ checks for the layout and beads. These are for the areas detailed in
   still reads `acme.atlassian.net`; typing an id that another site holds into
   Advanced > Profile id is refused and nothing is saved. A repo with no binding
   still shows `acme.atlassian.net`, not "Choose a connection".
+- With two repos bound to `acme.atlassian.net`, entering `newname.atlassian.net`
+  in one repo's setup says the other repo and spaces without their own project
+  keep reading `acme`; saving with MOVE IT leaves one connection, and all of them
+  read `newname` with the same project. With `newname` already saved as a second
+  connection, MOVE IT leaves only that one.
+- Advanced > Saved connections > REMOVE says what will happen and does nothing
+  until REMOVE IT; then the connection, the bindings to it and a default that was
+  its own are gone, those folders show what's left (or ask, with several left and
+  no default), and the panel and top bar reload without Save.
 - A project with several boards shows the same board's lanes, new-ticket sprints
   and SPRINT chips every time: a scrum board of its own before another project's.
 - A sprint or board with more than 100 of your issues counts them all in the lanes.
