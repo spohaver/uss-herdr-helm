@@ -143,7 +143,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   and a notice that stays five minutes names the old folder and what to run
   (`git worktree repair` if it moved; to discard it, `git worktree remove`
   after removing what is left of the folder; `unlock` first if locked). It says
-  when the record still holds an unfinished rebase, staged changes, commits no
+  when the record still holds an unfinished rebase or `git am`, staged changes, commits no
   branch, tag or remote has, or submodule repositories, or couldn't be checked.
   git doesn't list a mid-rebase or detached worktree on its branch, so a missing
   one counts as the bead's when it is at the folder Engage would make (whatever

@@ -123,11 +123,12 @@ async function records(main, on) {
 // rebase, staged changes, commits no branch, tag or remote has, submodules' repositories with
 // commits perhaps pushed nowhere. Exits non-zero when it couldn't look.
 const HELD = `
-[ -d "$1/rebase-merge" ] || [ -d "$1/rebase-apply" ] && echo "an unfinished rebase"
+[ -d "$1/rebase-merge" ] || [ -f "$1/rebase-apply/rebasing" ] && echo "an unfinished rebase"
+[ -f "$1/rebase-apply/applying" ] && echo "an unfinished git am"
 git --git-dir="$1" diff --cached --quiet
 case $? in 0) ;; 1) echo "staged changes" ;; *) exit 3 ;; esac
 if git --git-dir="$1" rev-parse -q --verify HEAD >/dev/null; then
-  n=$(git --git-dir="$1" rev-list -n1 HEAD --not --branches --tags --remotes) || exit 3
+  n=$(git --git-dir="$1" rev-list -n1 HEAD --not --branches --tags --remotes --) || exit 3
   [ -n "$n" ] && echo "commits on no branch"
 fi
 [ -n "$(ls -A "$1/modules" 2>/dev/null)" ] && echo "submodule repositories"
@@ -156,14 +157,27 @@ async function isGone(w, on, linked = true) {
   return (await exec("test", look, { on, timeout: 10000 }).catch(() => null))?.code === 1;
 }
 
+// The folder as git records it, with symlinks followed, though it may not be there: its
+// nearest folder that is, resolved, and the rest of the path.
+const REAL = `
+p=$1 rest=
+while [ ! -d "$p" ]; do rest=/$(basename "$p")$rest; p=$(dirname "$p"); done
+cd "$p" && printf %s "$(pwd -P)$rest"
+`;
+async function realFolder(path, on) {
+  const r = await exec("sh", ["-c", REAL, "sh", path], { on, timeout: 10000 }).catch(() => null);
+  return r?.code === 0 ? r.stdout : path;
+}
+
 // A missing worktree that is this bead's without being listed on its branch: whatever git has
 // at the folder Engage would make, or one with a detached HEAD that sits where a worktree for
 // the branch goes (`place`, under any worktrees folder) or stopped mid-rebase or mid-bisect of
 // it. `git worktree add` would refuse with no repair, or register the folder a second time.
 async function leftBehind(linked, { branch, path, place, main, on }) {
   let recs;
+  const real = linked.length ? await realFolder(path, on) : path;
   for (const w of linked) {
-    const here = w.path === path;
+    const here = w.path === path || w.path === real;
     if (!(here || w.detached) || !await isGone(w, on)) continue;
     if (here || w.path.endsWith(place)) return w;
     recs ??= await records(main, on) ?? [];
@@ -189,7 +203,7 @@ async function stopped(w, branch, main, on) {
   const state = w.branch === branch ? ""
     : w.branch ? ` It is on ${w.branch}.`
     : rebasing?.startsWith("detached") === false ? ` It was left mid-rebase of ${rebasing}.`
-    : bisecting ? ` It was left mid-bisect of ${bisecting}.`
+    : bisecting ? ` It was left mid-bisect${/^[0-9a-f]{40,64}$/.test(bisecting) ? "" : ` of ${bisecting}`}.`
     : " It is on a detached HEAD.";
   const run = `git -C ${quoted(main)} worktree`;
   const at = `The worktree for ${branch} at ${w.path}`;
