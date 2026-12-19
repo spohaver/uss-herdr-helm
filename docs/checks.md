@@ -427,6 +427,10 @@ With a scratch repo and remote:
 
 ## Worktree sweep
 
+- With the same repo at the same paths on this computer and on a machine, a
+  terminal in a finished worktree on one leaves that worktree SAFE in the other's
+  sweep, and Remove goes through there. A terminal on the swept machine still
+  makes it CLOSE.
 - A worktree made by hand (`git worktree add <path> <branch on origin>`) and not
   committed to shows KEEP, though the branch is already merged.
 - A branch ▶ tracked from origin and merged without a request shows SAFE. One

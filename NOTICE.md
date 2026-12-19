@@ -98,6 +98,8 @@ repo with many requests is read right:
   origin and a fork's `upstream`, six at a time, through `hostcli.js`) instead of
   one capped list, and the report carries `lookupCut` when one was cut. A failed
   lookup on `upstream` is left out.
+- `terminals` leaves out panes whose tab is in another machine's space:
+  `panes()` lists every machine's, and two machines may have the same paths.
 - An open request is ignored beside a merged or closed one when it is surely from
   someone else's fork and its head is unrelated to the branch.
 - `report` can keep to one branch, which the close-out does.

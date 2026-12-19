@@ -6,8 +6,8 @@
 //   (scripts/sweep.py, scripts/prs.py, scripts/parking.py). See NOTICE.md.
 // The verdicts, the checks behind them and the parking of ignored files follow
 // sweep.py. Differences: merge requests come from GitLab (glab) as well as GitHub
-// (gh); open terminals come from Herdr's panes instead of Coordinator's session
-// records; a folder of ignored files that holds build output is parked whole
+// (gh); open terminals come from Herdr's panes (the swept machine's) instead of
+// Coordinator's session records; a folder of ignored files that holds build output is parked whole
 // instead of split; there is no fast-forwarding, branch pruning or ended-record
 // bookkeeping; git is told to list untracked files whatever
 // status.showUntrackedFiles says, when checking and when removing; edits to files
@@ -18,7 +18,7 @@
 // helm's own gh/glab runner (hostcli.js); the main checkout is found by worktree.js,
 // and git's first worktree entry is never a candidate.
 
-import { exec, panes } from "herdr";
+import { exec, panes, spaces } from "herdr";
 import { originRepo } from "./common.js";
 import { cli, ghRepo, glPages } from "./hostcli.js";
 import { mainCheckout, TRACKED } from "./worktree.js";
@@ -220,9 +220,12 @@ async function processes(r) {
 const processesInside = (procs, folder) =>
   [...new Set(procs.filter((p) => inside(p.path, folder) && !SELF_EXITING.has(p.cmd)).map((p) => `${p.pid} ${p.cmd}`))].sort();
 
-// Herdr terminals and the real folders they're in (git and lsof report real paths).
+// Herdr terminals and the real folders they're in (git and lsof report real paths). panes()
+// lists every machine's, and two machines may have the same paths, so a pane whose tab is in
+// another machine's space is left out.
 async function terminals(r) {
-  const open = panes().filter((p) => p.terminal && p.cwd);
+  const elsewhere = new Set(spaces().filter((s) => (s.machine ?? null) !== (r.on ?? null)).flatMap((s) => s.tabs.map((t) => t.id)));
+  const open = panes().filter((p) => p.terminal && p.cwd && !elsewhere.has(p.tab));
   if (!open.length) return [];
   const out = await r.run("realpath", ["-m", ...open.map((p) => p.cwd)]);
   const real = out?.split("\n") ?? [];
