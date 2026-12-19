@@ -243,7 +243,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   the id of the connection being edited, or one made from the site's first
   label (`acme` for `acme.atlassian.net`), moves to `acme-2`, `acme-3`… when
   another site holds it, and an id typed into Profile id that another site
-  holds is refused. Save writes the
+  holds is refused. When a second connection is saved for This repo and none is
+  marked as the default, the one already there is, so unbound folders keep
+  showing it. Save writes the
   connection and this repo's binding (keyed by the main checkout's top, so
   worktrees share it; a plain folder by itself) and the panel reloads (shared
   `helm.jira.changed`).

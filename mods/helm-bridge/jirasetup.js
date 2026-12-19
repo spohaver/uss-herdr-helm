@@ -192,6 +192,11 @@ export class JiraSetup {
         const pick = jql ? { jql } : project === MY_WORK ? {} : { project };
         await updateSettings((s) => {
           c.id = idToSave(s.connections, c.site, this.id.value().trim(), this.existing?.id);
+          // A second connection for one repo, with none marked as the default, would leave
+          // every unbound folder asking which: mark the one they have been showing.
+          const only = Object.values(s.connections).filter(usable);
+          if (!this.every && !s.connections[c.id] && only.length === 1 && !usable(s.connections[s.preferences.jiraDefault?.connectionId]))
+            s.preferences.jiraDefault = { ...s.preferences.jiraDefault, connectionId: only[0].id };
           s.connections[c.id] = c;
           const key = bindingKey(loc.on, root);
           if (this.every) {
