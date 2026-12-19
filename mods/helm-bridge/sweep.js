@@ -11,7 +11,8 @@
 // instead of split; there is no fast-forwarding, branch pruning or ended-record
 // bookkeeping; git is told to list untracked files whatever
 // status.showUntrackedFiles says, when checking and when removing; edits to files
-// flagged assume-unchanged or skip-worktree count as uncommitted; which host origin
+// flagged assume-unchanged or skip-worktree count as uncommitted; ignored files are
+// listed NUL-separated, so a name git would quote is still parked; which host origin
 // is on is decided as everywhere else in the helm (common.js), not by name.
 
 import { exec, panes } from "herdr";
@@ -268,9 +269,10 @@ export async function remove(path, on) {
   if (pids.length) throw new Error(`processes still run in it: ${pids.join("; ")}`);
 
   // Ignored files: build output is dropped with the worktree, the rest is parked.
-  const ignoredOut = await r.git(path, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory");
+  // -z: by line, git quotes and escapes names outside ASCII, which then match no file.
+  const ignoredOut = await r.git(path, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory");
   if (ignoredOut === null) throw new Error("git ls-files failed, so the ignored files to keep are unknown");
-  const ignored = ignoredOut.split("\n").filter(Boolean).map((p) => p.replace(/\/$/, ""));
+  const ignored = ignoredOut.split("\0").filter(Boolean).map((p) => p.replace(/\/$/, ""));
   const park = ignored.filter((p) => p.split("/").includes(".scratch") || !isBuildOutput(p));
   const dropped = ignored.filter((p) => !park.includes(p));
 

@@ -602,7 +602,8 @@ an add box. Field text and comments are drawn as Markdown (see
   GitLab repo it shows MRS, in a GitHub repo PRS, each with the host's icon.
 - The graphite bezel option turns the frame dark with the corners intact.
 - With Worktree sweep on, a worktree whose MR merged shows SAFE and Remove
-  takes it away, parking its ignored files; one with an uncommitted change (an
+  takes it away, parking its ignored files (names outside ASCII, such as
+  `café.secret`, too); one with an uncommitted change (an
   untracked file too, with `status.showUntrackedFiles=no`, or an edit to a file
   flagged assume-unchanged or skip-worktree), an unpushed commit or a running
   process is refused. A sparse checkout with no edits still shows SAFE.

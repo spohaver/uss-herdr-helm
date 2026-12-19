@@ -847,6 +847,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch (`-D` after a merged request, else `-d`).
+  **Watch out:** listed by line, git quotes and escapes a name outside ASCII
+  (`"caf\303\251.log"`), which then matches no file: the move fails, and a
+  `.log` isn't seen as build output. List ignored files with `ls-files -z`.
   **Watch out:** with `status.showUntrackedFiles=no`, git hides untracked files
   from `status` and from `worktree remove`'s own check, which then deletes them.
   So the sweep, the close-out and the Captain's watch read status with
