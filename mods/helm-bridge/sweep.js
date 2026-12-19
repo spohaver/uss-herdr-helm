@@ -75,15 +75,20 @@ async function hosts(r, repo) {
 }
 
 // One branch's requests on one host, any author's: { list, cut }, `cut` when there are more.
-async function branchList(where, repo, branch) {
+// `theirs` marks one from a fork that is surely not ours: not `origin`'s owner's (GitHub), or
+// from another project into origin (GitLab; into upstream ours is from another project too).
+async function branchList(where, repo, branch, origin) {
   if (repo.kind === "github") {
     const got = (await cli("gh", ["pr", "list", "-R", ghRepo(repo), "--head", branch, "--state", "all", "--limit", "100",
-      "--json", "headRefName,headRefOid,state,number"], where)) ?? [];
-    return { cut: got.length >= 100, list: got.map((p) => ({ branch: p.headRefName, head: p.headRefOid, state: p.state, label: `#${p.number}` })) };
+      "--json", "headRefName,headRefOid,state,number,headRepositoryOwner"], where)) ?? [];
+    const owner = origin.path.split("/")[0].toLowerCase();
+    return { cut: got.length >= 100, list: got.map((p) => ({ branch: p.headRefName, head: p.headRefOid, state: p.state, label: `#${p.number}`,
+      theirs: Boolean(p.headRepositoryOwner?.login) && p.headRepositoryOwner.login.toLowerCase() !== owner })) };
   }
   const { items, cut } = await glPages(repo, `merge_requests?state=all&source_branch=${encodeURIComponent(branch)}`, where);
   const STATE = { opened: "OPEN", locked: "OPEN", merged: "MERGED", closed: "CLOSED" };
-  return { cut, list: items.map((m) => ({ branch: m.source_branch, head: m.sha, state: STATE[m.state] ?? "OPEN", label: `!${m.iid}` })) };
+  return { cut, list: items.map((m) => ({ branch: m.source_branch, head: m.sha, state: STATE[m.state] ?? "OPEN", label: `!${m.iid}`,
+    theirs: repo === origin && m.source_project_id !== m.target_project_id })) };
 }
 
 // prs.py pull_requests: by branch, as [{ state: OPEN|MERGED|CLOSED, head, label }], asked
@@ -100,7 +105,7 @@ async function requests(r, repo, branches) {
     for (let i = 0; i < asked.length; i += 6) {
       await Promise.all(asked.slice(i, i + 6).map(async ([branch, at]) => {
         // An upstream that can't be read adds nothing; origin's answers still count.
-        const got = await branchList({ cwd: repo, on: r.on }, at, branch).catch((e) => {
+        const got = await branchList({ cwd: repo, on: r.on }, at, branch, repos[0]).catch((e) => {
           if (at === repos[0]) throw e;
           return { list: [], cut: false };
         });
@@ -121,10 +126,11 @@ async function branchRequests(r, repo, branch, byBranch) {
     if (p.state === "OPEN") open.push(p);
     else if (p.head && await under(branch, p.head)) out.push(p);
   }
-  // An open one counts too, except beside a finished one when it isn't of these commits:
-  // any author's are read, and a stranger's fork may use the same branch name.
+  // An open one counts too (its head may not be fetched yet), except beside a finished one
+  // when it is from someone else's fork, which may use the same branch name, and isn't of
+  // these commits.
   const alone = !out.length;
-  for (const p of open) if (alone || (p.head && (await under(branch, p.head) || await under(p.head, branch)))) out.push(p);
+  for (const p of open) if (alone || !p.theirs || (p.head && (await under(branch, p.head) || await under(p.head, branch)))) out.push(p);
   return out;
 }
 
@@ -230,15 +236,16 @@ function worktreeList(out) {
   }).filter((w) => w.path);
 }
 
-// sweep.py report, for one repo: a row per worktree with its verdict and why.
-export async function report(repo, on) {
+// sweep.py report, for one repo: a row per worktree with its verdict and why. `only` keeps
+// to one branch's worktree (the close-out, which asks again and again).
+export async function report(repo, on, only) {
   const r = runner(on);
   const listOut = await r.git(repo, "worktree", "list", "--porcelain");
   if (listOut === null) throw new Error(`git worktree list failed in ${repo}`);
   // git lists the main worktree first, by its git folder for a submodule or a separate git dir.
   const all = worktreeList(listOut).slice(1).filter((w) => w.path !== repo);
   const skipped = all.filter((w) => APP_WORKTREE_ROOTS.some((root) => w.path.includes(root)));
-  const candidates = all.filter((w) => !skipped.includes(w));
+  const candidates = all.filter((w) => !skipped.includes(w) && (!only || w.branch === only));
   const [baseList, reqs, procs, terms] = await Promise.all([
     bases(r, repo), requests(r, repo, candidates.map((w) => w.branch)), processes(r), terminals(r),
   ]);

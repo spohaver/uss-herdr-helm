@@ -114,7 +114,7 @@ async function statusOf(bead, cwd, on) {
 }
 
 async function sweepRow(repo, bead, on) {
-  const row = (await report(repo, on)).rows.find((r) => r.branch === bead);
+  const row = (await report(repo, on, bead)).rows.find((r) => r.branch === bead);
   if (!row) throw new Error(await noRowMessage(repo, bead, on));
   return row;
 }

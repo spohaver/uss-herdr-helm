@@ -95,8 +95,9 @@ repo with many requests is read right:
   origin and a fork's `upstream`, six at a time, through `hostcli.js`) instead of
   one capped list, and the report carries `lookupCut` when one was cut. A failed
   lookup on `upstream` is left out.
-- An open request is ignored beside a merged or closed one when its head is
-  unrelated to the branch (another fork's branch of the same name).
+- An open request is ignored beside a merged or closed one when it is surely from
+  someone else's fork and its head is unrelated to the branch.
+- `report` can keep to one branch, which the close-out does.
 - A branch created from origin's branch of its name counts as committed to
   (`hasWork`, which the close-out uses too).
 - With no `origin/HEAD`, origin's `main` or `master` is a base beside the local

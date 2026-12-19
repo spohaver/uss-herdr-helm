@@ -949,9 +949,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   <repo> --head <branch>`, at most 100; GitLab's API by `source_branch`, up to
   500). If one of those lists is cut the dialog says so. If a call to origin
   fails, no request is read (a GitLab page after the first that fails counts as
-  a cut); one to `upstream` that fails is left out. An open request counts
-  beside a merged or closed one only when its head is of the branch's commits, so
-  a stranger's fork using the same branch name doesn't hold it. A branch counts
+  a cut); one to `upstream` that fails is left out. An open request beside a
+  merged or closed one is left out only when it is from someone else's fork
+  (another owner on GitHub; another project's MR into origin on GitLab) and its
+  head isn't of the branch's commits; the close-out reads its own branch alone. A branch counts
   as committed to after a commit, cherry-pick or revert here, or when it was
   created from origin's branch of the same name. A branch without that work and
   with nothing a base lacks stays KEEP unless it is the very head of a request.
