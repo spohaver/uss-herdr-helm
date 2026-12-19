@@ -486,6 +486,8 @@ export class Queue {
     }
     if (notes.stop.length) {
       mine?.settle(false);
+      // Two engages at once can both ask, and the banner holds one question.
+      if (this.guard && this.guard.bead.id !== b.id) notify({ title: `Engage ${this.guard.bead.id}? Not started`, body: "Another question took its place. Press its ▶ again to be asked.", level: "warning" });
       this.guard = { bead: { ...b, status: now.status }, key: JSON.stringify(loc), notes: notes.stop };
       this.engaging.delete(b.id);
       // The Captain's repo may not be the one shown, where the banner would never be seen.
