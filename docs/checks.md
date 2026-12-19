@@ -393,6 +393,8 @@ With a scratch repo and remote:
   with origin's newest commits.
 - ▶ twice quickly, or ▶ while the Captain engages the same bead, opens one tab;
   another bead's ▶ meanwhile still works.
+- In Current checkout mode, with a question up for one bead, engage another from
+  the Captain: ENGAGE ANYWAY then asks again, naming it.
 - In Current checkout mode, a Captain's engage with no space on the repo's
   folder makes one there, not in the shown space.
 

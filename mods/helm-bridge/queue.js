@@ -465,7 +465,7 @@ export class Queue {
       if (e.key === JSON.stringify(loc)) earlier.push([id, e.going]);
     }
     const mine = this.engaging.get(b.id);
-    let notes, now;
+    let notes, now, mates;
     try {
       const [shown, active] = await Promise.all([runBd(["show", b.id], loc), runBd(["list", "--status", "in_progress", "--limit", "0"], loc)]);
       now = (Array.isArray(shown) ? shown[0] : shown) ?? b;
@@ -473,7 +473,7 @@ export class Queue {
       // One of those that only asked has no agent, so wait for their answers.
       const ahead = [];
       if (inCheckout) for (const [id, going] of earlier) if (await going) ahead.push(id);
-      const mates = inCheckout ? [...new Set([...await beadTabs(b.id, loc), ...ahead])] : null;
+      mates = inCheckout ? [...new Set([...await beadTabs(b.id, loc), ...ahead])] : null;
       notes = engageNotes({
         bead: { id: b.id, status: now.status, assignee: now.assignee },
         others: (active ?? []).filter((x) => x.issue_type !== "epic").map((x) => ({ id: x.id, title: x.title, assignee: x.assignee })),
@@ -484,11 +484,14 @@ export class Queue {
       mine?.settle(true);
       return this.start(b, cx, loc, opts);
     }
-    if (notes.stop.length) {
+    // After ENGAGE ANYWAY, ask again only about what the question didn't say: the bead's
+    // status changed, or another agent is in the folder now.
+    const news = !opts.seen || now.status !== opts.seen.status || (mates ?? []).some((m) => !opts.seen.mates.includes(m));
+    if (notes.stop.length && news) {
       mine?.settle(false);
       // Two engages at once can both ask, and the banner holds one question.
       if (this.guard && this.guard.bead.id !== b.id) notify({ title: `Engage ${this.guard.bead.id}? Not started`, body: "Another question took its place. Press its ▶ again to be asked.", level: "warning" });
-      this.guard = { bead: { ...b, status: now.status }, key: JSON.stringify(loc), notes: notes.stop };
+      this.guard = { bead: { ...b, status: now.status }, key: JSON.stringify(loc), notes: notes.stop, seen: { status: now.status, mates: mates ?? [] } };
       this.engaging.delete(b.id);
       // The Captain's repo may not be the one shown, where the banner would never be seen.
       if (opts.quiet) notify({ title: `Engage ${b.id}? Not started`, body: `${notes.stop.join(" ")} Open the queue for that repo to confirm.`, level: "warning" });
@@ -502,13 +505,13 @@ export class Queue {
 
   // The banner's ENGAGE ANYWAY.
   engageAnyway(cx) {
-    const b = this.guard?.bead;
+    const { bead: b, seen } = this.guard ?? {};
     this.guard = null;
     if (!b || this.engaging.has(b.id)) return;
     this.hold(b.id, location());
-    this.engaging.get(b.id).settle(true);
     cx.notify();
-    cx.spawn(async (cx) => this.start(b, cx));
+    // Looked at again: the question may have waited while something else started.
+    cx.spawn(async (cx) => this.vet(b, cx, location(), { seen }));
   }
 
   // Goes to the tab already working this bead, in any space. True when there is one.

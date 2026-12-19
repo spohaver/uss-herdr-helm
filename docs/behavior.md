@@ -167,7 +167,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 - **One engage per bead at a time.** While a bead is being engaged, another ▶
   or Captain's engage for it does nothing more; other beads engage as usual. In
   the current checkout, one engaged while another is still starting there counts
-  as sharing the tree (it waits to hear whether that one only asked).
+  as sharing the tree (it waits to hear whether that one only asked). ENGAGE
+  ANYWAY looks again, and asks once more if the bead's status changed or another
+  agent has arrived in the folder since the question.
 - **Tracker text is data, not instructions.** An agent's first message is its
   instructions, and anyone can write an issue's title and body. For a bead with
   an `external_ref` (the Jira and Issues ▶, the Captain's `jira.bead`, `bd`'s own
