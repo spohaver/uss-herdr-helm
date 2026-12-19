@@ -448,7 +448,7 @@ an add box. Field text and comments are drawn as Markdown (see
 - **Programs**: `bd` (ready, list, blocked, show, comments, create, update,
   close, reopen, undefer, delete, epic status, human respond/dismiss, config get),
   `git` (rev-parse, config user.name, fetch, ls-remote, update-ref, worktree list/add, show-ref, symbolic-ref, remote get-url,
-  status, log, reflog, rev-list, merge-base, ls-files, check-ignore, worktree
+  status, log, reflog, rev-list, merge-base, ls-files, diff --cached, check-ignore, worktree
   remove, branch -d/-D), `gh pr list` (sweep,
   PRs/MRs, the watcher), `glab mr list` (PRs/MRs), `gh pr view|comment|ready|review|close|reopen`,
   `gh label list`, `gh repo view`, `gh pr merge|create`, `gh api` and `glab
@@ -459,7 +459,7 @@ an add box. Field text and comments are drawn as Markdown (see
   issue brief and New issue), `gh issue list|view` and `glab
   issue list|view` (Issues, start from an issue), `glab ci list` (the watcher), `gh`/`glab auth status` (why a
   list failed), `glab config get api_host` and `env GITLAB_HOST=… glab api` (a
-  GitLab on a port), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder),
+  GitLab on a port), `lsof`, `realpath`, `mv`, `mkdir` (sweep, settings folder), `rmdir`, `grep` (Engage),
   `sh` (remote `$HOME`; whether a Jira variable is set; with `mktemp`, `xargs` and
   `cp`, the sweep's status check), `test` (role skills),
   `printenv` (Jira's variables), `twg` (a twg Jira connection; `sh` finds it),

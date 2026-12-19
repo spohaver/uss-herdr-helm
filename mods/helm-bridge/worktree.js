@@ -87,6 +87,17 @@ async function startPoint(main, on) {
   return "HEAD";
 }
 
+// Whether the worktree git has registered at `path` has anything staged, read through its
+// own records in the repo, as the folder may be gone.
+const RECORD = 'grep -lxF -- "$2/.git" "$1"/worktrees/*/gitdir';
+async function hasStaged(path, main, on) {
+  const common = await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], main, on);
+  const found = await exec("sh", ["-c", RECORD, "sh", common.out, path], { on, timeout: 10000 }).catch(() => null);
+  if (found?.code !== 0) return false;
+  const record = found.stdout.split("\n")[0].replace(/\/gitdir$/, "");
+  return (await git([`--git-dir=${record}`, "diff", "--cached", "--quiet"], main, on)).code === 1;
+}
+
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's
 // own "Created from" entry doesn't say so: a worktree made by hand has it too.
 export const TRACKED = "helm: tracked from origin, with work of its own";
@@ -108,6 +119,9 @@ export async function ensureWorktree({ cwd, on, branch }) {
       || (await exec("test", ["-d", existing.path], { on, timeout: 10000 }).catch(() => null))?.code === 1;
     if (!gone) return { path: existing.path, created: false };
     if (existing.locked) throw new Error(`The worktree for ${branch} at ${existing.path} is locked and its folder is missing. Put the folder back, or run: git worktree unlock`);
+    // Unregistering it drops its index, and staged work may be nowhere else (a folder moved
+    // by hand keeps only the files as they were last saved).
+    if (await hasStaged(existing.path, main, on)) throw new Error(`The worktree for ${branch} at ${existing.path} has staged changes, and its folder is missing or emptied. Put the folder back (if you moved it, run git worktree repair on where it is now). To discard them, remove that folder if it is there and run: git worktree remove --force ${existing.path}`);
     // `remove` unregisters just this one, when its folder is missing and not when it is only
     // emptied, so take an empty folder away first. Never `prune`: it would drop every
     // worktree that is away just now.

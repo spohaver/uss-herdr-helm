@@ -138,8 +138,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
   (default `~/.herdr/worktrees`). A worktree git still lists but whose folder is
   gone or emptied is unregistered and made again, leaving other worktrees as
-  they are (a locked one, or a folder that lost its `.git` but holds files,
-  stops with a notice). An existing branch is checked out as it is; else, after a `git fetch
+  they are (a locked one, one with staged changes, or a folder that lost its
+  `.git` but holds files, stops with a notice). An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
   when it has commits the default branch lacks, and the agent's task says so if
   it also lacks some of the default branch's (merged by a squash, perhaps); one

@@ -383,6 +383,8 @@ With a scratch repo and remote:
 
 - In a plain bare repo, the sweep shows KEEP for a bead just engaged and not
   committed to.
+- Stage a change in a bead's worktree and move its folder away: ▶ stops and
+  says so, and nothing is unregistered.
 - Delete or empty a bead's worktree folder, then ▶: a new one is made, and
   another worktree whose folder is away stays in `git worktree list`.
 - With `<id>` still on origin after a merge-commit merge and the local branch
