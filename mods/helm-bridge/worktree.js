@@ -202,7 +202,7 @@ async function stopped(w, branch, main, on) {
   const [rebasing, bisecting] = [recs.find((r) => r.rebasing)?.rebasing, recs.find((r) => r.bisecting)?.bisecting];
   const state = w.branch === branch ? ""
     : w.branch ? ` It is on ${w.branch}.`
-    : rebasing?.startsWith("detached") === false ? ` It was left mid-rebase of ${rebasing}.`
+    : rebasing && rebasing !== "detached HEAD" ? ` It was left mid-rebase of ${rebasing}.`
     : bisecting ? ` It was left mid-bisect${/^[0-9a-f]{40,64}$/.test(bisecting) ? "" : ` of ${bisecting}`}.`
     : " It is on a detached HEAD.";
   // git counts the branch as in use by it, so keeping the worktree alone doesn't let ▶ start.
