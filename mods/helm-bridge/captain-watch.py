@@ -135,8 +135,9 @@ def uncommitted(path):
             env = {**os.environ, "GIT_INDEX_FILE": os.path.join(tmp, "index")}
             shutil.copy2(index, env["GIT_INDEX_FILE"])  # with its times, which git goes by
             for flag, names in (("--no-assume-unchanged", assumed), ("--no-skip-worktree", skipped)):
-                ok(["git", "update-index", "-z", flag, "--stdin"], cwd=path, env=env,
-                   binary=True, input=b"".join(n + b"\0" for n in names))
+                # No hooks: writing even this index would run the repo's post-index-change.
+                ok(["git", "-c", f"core.hooksPath={os.devnull}", "update-index", "-z", flag, "--stdin"],
+                   cwd=path, env=env, binary=True, input=b"".join(n + b"\0" for n in names))
             return len(ok(status, cwd=path, env=env).splitlines())
     except OSError as e:
         raise Unavailable(f"index copy: {e}")
