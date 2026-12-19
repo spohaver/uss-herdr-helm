@@ -117,9 +117,15 @@ export async function ensureWorktree({ cwd, on, branch }) {
   if (!await hasRef(`refs/heads/${branch}`, main, on)) {
     // So that work from another machine is seen. No origin, or no answer: what is here.
     await git(["fetch", "--quiet", "origin"], main, on, 30000).catch(() => {});
-    add = await onOrigin(branch, main, on)
-      ? ["worktree", "add", "--track", "-b", branch, path, `refs/remotes/origin/${branch}`]
-      : ["worktree", "add", "--no-track", "-b", branch, path, await startPoint(main, on)];
+    const remote = `refs/remotes/origin/${branch}`;
+    if (!await onOrigin(branch, main, on)) add = ["worktree", "add", "--no-track", "-b", branch, path, await startPoint(main, on)];
+    else if (!(await git(["merge-base", "--is-ancestor", remote, await startPoint(main, on)], main, on)).ok) add = ["worktree", "add", "--track", "-b", branch, path, remote];
+    else {
+      // Nothing of its own on it: made with a reflog entry of ours, as git's "Created from"
+      // origin's branch counts as work done elsewhere (hasWork, sweep.js).
+      await git(["update-ref", "-m", "helm: from origin, nothing of its own", `refs/heads/${branch}`, remote, ""], main, on);
+      await git(["branch", `--set-upstream-to=origin/${branch}`, branch], main, on);
+    }
   }
   const r = await git(add, main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
