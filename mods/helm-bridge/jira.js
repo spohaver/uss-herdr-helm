@@ -469,7 +469,8 @@ export async function description(c, key) {
 // (so the newest is last). `sprints` says whether the site has sprints; `sprint` is the
 // active or next one, else the latest it was in (closed), else null (the backlog).
 // Comments are best effort: a failure leaves `comments` null and the reason in
-// `commentsError`, not a blank brief.
+// `commentsError`, not a blank brief. REST reads the newest COMMENTS, with `commentsCut`
+// true when there are older ones; twg reads every page itself.
 const DETAIL = "summary,status,priority,issuetype,assignee,reporter,labels,description,created,updated,subtasks";
 const COMMENTS = 100;
 
@@ -494,7 +495,7 @@ export async function issue(c, key, { markdown = false } = {}) {
   const k = needKey(key), sprintId = await sprintField(c);
   const pointsId = await storyPointsField(c, k);
   const fields = [DETAIL, sprintId, pointsId].filter(Boolean).join(",");
-  let x, raw = null, commentsError = null;
+  let x, raw = null, commentsError = null, commentsCut = false;
   if (isTwg(c)) {
     x = (await twg(c, ["jira", "workitem", "get", k, "--comments", "--fields", fields])).data?.[0];
     raw = x?.comments ?? x?.comment?.comments ?? [];
@@ -506,6 +507,7 @@ export async function issue(c, key, { markdown = false } = {}) {
       raw = first.total > COMMENTS && first.comments?.length < first.total
         ? (await get(c, `${issuePath(k)}/comment`, { orderBy: "created", startAt: first.total - COMMENTS, maxResults: COMMENTS })).comments
         : first.comments;
+      commentsCut = first.total > (raw?.length ?? 0);
     } catch (e) { commentsError = e?.message ?? String(e); }
   }
   if (!x?.key) throw new JiraError("notfound", `Jira couldn't find ${k}, or this account can't see it.`);
@@ -535,7 +537,7 @@ export async function issue(c, key, { markdown = false } = {}) {
     })).sort((a, b) => a.at - b.at),
     // How many subtasks it has (a delete takes them with it).
     subtasks: Array.isArray(f.subtasks) ? f.subtasks.length : 0,
-    commentsError, watchers: watching, watchersError,
+    commentsCut, commentsError, watchers: watching, watchersError,
   };
 }
 

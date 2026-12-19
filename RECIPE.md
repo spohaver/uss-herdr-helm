@@ -157,8 +157,9 @@ with bold and italic faces ([Markdown](docs/behavior.md#markdown)).
      just the count with a note when Jira doesn't show this account the names;
      "None"), UPDATED and CREATED, DESCRIPTION (Jira's own formatting, see
      [Jira formatting](docs/behavior.md#jira-formatting)) and COMMENTS
-     (formatted the same way; oldest first, so the newest is last, up to the newest 100; author and
-     age; a failed comment read says so there and leaves the rest), and under
+     (formatted the same way; oldest first, so the newest is last; author and
+     age; an API-token connection reads the newest 100, and with older ones the count reads
+     `100+` and "Older comments aren't shown: read them on the web" opens the issue; a failed comment read says so there and leaves the rest), and under
      them the comment box: a growing text box and ADD (off while the box is
      empty or a post is in flight). ADD posts the text as one comment through
      `addComment` (line breaks kept: plain text to Atlassian Document Format

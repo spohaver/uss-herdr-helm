@@ -214,9 +214,11 @@ export class JiraBrief {
   commentsBlock(t, r) {
     const list = r.comments ?? [];
     return v_flex().gap(8)
-      .child(this.heading(t, "Comments", r.comments ? String(list.length) : null, "jb-h-comments"))
+      .child(this.heading(t, "Comments", r.comments ? `${list.length}${r.commentsCut ? "+" : ""}` : null, "jb-h-comments"))
       .when(this.isOpen("jb-h-comments"), (el) => el
         .when(!r.comments, (e2) => e2.child(div().text_size(12).text_color(t.blocked).child(`Couldn't read the comments: ${r.commentsError ?? "unknown"}`)))
+        .when(Boolean(r.commentsCut), (e2) => e2.child(div().id("jb-cm-cut").text_size(11.5).text_color(t.accent)
+          .cursor_pointer().tooltip("Open in the browser").on_click(() => openLink(r.url)).child("Older comments aren't shown: read them on the web")))
         .when(Boolean(r.comments) && !list.length, (e2) => e2.child(div().text_size(12).text_color(t.dim).child("No comments")))
         .children(list.map((c, i) => v_flex().id(`jb-cm-${i}`).gap(3).min_w(0)
           .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(`${c.author} · ${since(c.at)}`))
