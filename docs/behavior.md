@@ -140,7 +140,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   gone or emptied is unregistered and made again, leaving other worktrees as
   they are (a locked one, or a folder that lost its `.git` but holds files,
   stops with a notice). An existing branch is checked out as it is; else, after a `git fetch
-  origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists);
+  origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists;
+  one with nothing beyond the default branch is made so it doesn't count as
+  worked on);
   else a new branch starts from the default branch (origin's `HEAD`, else `main`
   or `master`): origin's copy when the local one is behind it or missing, else
   the local one, which keeps unpushed commits. It tracks nothing. A fetch that
@@ -949,7 +951,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   beside a merged or closed one only when its head is of the branch's commits, so
   a stranger's fork using the same branch name doesn't hold it. A branch counts
   as committed to after a commit, cherry-pick or revert here, or when it was
-  created from origin's branch of the same name. Remove (per row, or all SAFE) checks again, moves ignored files that
+  created from origin's branch of the same name. With no `origin/HEAD`, the
+  bases are `main` or `master` and origin's copy of it. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch (`-D` after a merged request, else `-d`).
