@@ -346,10 +346,11 @@ const get = (c, path, params = {}) => request(c, "GET", path, { params });
 // What a site's fields say, read once per connection and shared by every caller. A value
 // that `has` what is asked is kept; "the site has none" is asked again after 10 min, and a
 // failed read after 1 min, so a blip doesn't hide sprints or points until Herdr restarts.
+// Changed sign-in settings (the variables' names; never their values) read at once.
 const fieldReads = new Map();   // key -> { found?, at?, failedAt?, pending? }
 const NONE_MS = 600000, FAILED_MS = 60000;
 async function siteFields(c, has, read) {
-  const key = `${c.kind}|${c.id}|${base(c)}`;
+  const key = JSON.stringify([c.kind, c.id, base(c), c.auth ?? null]);
   const hit = fieldReads.get(key) ?? {};
   fieldReads.set(key, hit);
   if (hit.found && (has(hit.found) || Date.now() - hit.at < NONE_MS)) return hit.found;
