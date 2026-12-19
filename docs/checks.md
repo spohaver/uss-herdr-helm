@@ -189,7 +189,8 @@ checks for the layout and beads. These are for the areas detailed in
   and PRs/MRs, and neither CLI connects to it; a self-hosted GitLab `glab` is
   signed in to still lists, whatever its name.
 - MERGE with Merge commit on a throwaway GitLab MR that has Squash ticked on
-  the web makes a merge commit, not a squash.
+  the web makes a merge commit, not a squash. The box starts on Squash for that
+  MR, and on the plain merge for one with Squash unticked.
 - A GitLab MR whose diff adds a line starting `++` and deletes one starting
   `--` counts both; a collapsed or too-large file reads `+? −?` and the brief
   says line counts are partial.

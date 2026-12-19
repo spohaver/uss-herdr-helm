@@ -230,7 +230,9 @@ export class HostBrief {
     cx.spawn(async (cx) => {
       try {
         m.opts = await mergeOptions(this.repo(sel), this.where(sel));
-        m.method = m.opts.methods[0]?.id ?? null;
+        // A GitLab MR has its own Squash tick, which the merge sets: start where it stands.
+        const own = r && "squash" in r ? (r.squash ? "squash" : "merge") : null;
+        m.method = (m.opts.methods.find((x) => x.id === own) ?? m.opts.methods[0])?.id ?? null;
         m.deleteBranch = m.opts.deleteBranch || r?.removeBranch === true;
       } catch (e) { m.opts = { error: String(e?.message ?? e) }; }
       cx.notify();

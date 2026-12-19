@@ -529,7 +529,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   (with `-R`, gh leaves local branches alone); GitLab first sets the MR's own
   `remove_source_branch` and `squash` (they win over a missing flag, and `glab`
   sends neither when off: an MR already set to squash would squash a "Merge
-  commit"), then `glab mr merge
+  commit"; so the box starts on the MR's own Squash setting), then `glab mr merge
   <n> -R … --yes --auto-merge=false [--squash] [--remove-source-branch] --sha
   <sha>`. The head SHA is the one the brief showed, so a push since then makes
   the host refuse; `--auto-merge=false` merges now or fails rather than

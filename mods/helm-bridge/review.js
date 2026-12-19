@@ -123,6 +123,7 @@ async function gitlab(repo, n, where) {
     // GitLab says whether you have approved and may approve; GitHub's is worked out in the brief.
     approval: approvals ? { mine: approvals.user_has_approved === true, can: approvals.user_can_approve === true } : null,
     removeBranch: x.force_remove_source_branch === true,
+    squash: x.squash === true || x.squash_on_merge === true,
     author: x.author?.username ?? "", head: x.source_branch, base: x.target_branch,
     created: x.created_at, updated: x.updated_at, mergedAt: x.merged_at, closedAt: x.closed_at,
     size: { additions: files.reduce((s, f) => s + (f.additions ?? 0), 0), deletions: files.reduce((s, f) => s + (f.deletions ?? 0), 0), files: parseInt(x.changes_count, 10) || files.length,
