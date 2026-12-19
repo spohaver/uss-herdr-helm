@@ -123,6 +123,13 @@ export class JiraSetup {
     cx.notify();
   }
 
+  // The same for an API token sent the other way.
+  setBearer(bearer, cx) {
+    this.bearer = bearer; this.check = null; this.list = null; this.more = false; this.found = null;
+    this.checkVars(cx);
+    cx.notify();
+  }
+
   async checkVars(cx) {
     const email = this.email.value().trim(), token = this.token.value().trim();
     const [e, t] = await Promise.all([this.bearer ? true : hasVar(email), hasVar(token)]);
@@ -178,6 +185,7 @@ export class JiraSetup {
   search(cx) {
     const text = this.find.value().trim(), c = this.connection(), n = ++this.finding;
     if (!this.more || !text || !c || this.check?.state !== "ok") { this.found = null; return; }
+    if (this.found?.error) this.found = null; // a failure isn't shown while asking again
     if (this.check.cloudId) c.cloudId = this.check.cloudId;
     cx.spawn(async (cx) => {
       await cx.sleep(300);
@@ -329,8 +337,8 @@ export class JiraSetup {
           .child(div().flex_1().child(this.field(t, this.cloud, true))))
         .child(h_flex().gap(8).items_center()
           .child(div().w(92).flex_none().text_size(11.5).text_color(t.muted).child("Sign-in"))
-          .child(this.button(t, "ja-basic", "Email + token", (_e, cx) => { this.bearer = false; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: !this.bearer }))
-          .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => { this.bearer = true; this.check = null; this.checkVars(cx); cx.notify(); }, { primary: this.bearer }))));
+          .child(this.button(t, "ja-basic", "Email + token", (_e, cx) => this.setBearer(false, cx), { primary: !this.bearer }))
+          .child(this.button(t, "ja-bearer", "Bearer token", (_e, cx) => this.setBearer(true, cx), { primary: this.bearer }))));
 
     return v_flex().size_full().min_h(0).bg(t.chrome).font_family(LABEL_FONT())
       .child(h_flex().h(40).px(16).gap(8).items_center().flex_none().border_b_1().border_color(t.border)
