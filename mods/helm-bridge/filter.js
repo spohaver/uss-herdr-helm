@@ -9,20 +9,9 @@ export const isActive = (f) => Boolean(f && (f.text.trim() || f.epics.length || 
 // The group a label belongs to: the part before ":" ("milestone:m3" -> "milestone"), else "other".
 export const groupOf = (l) => (l.includes(":") ? l.slice(0, l.indexOf(":")) : "other");
 
-// The id prefix the beads share ("adventurers-guild" for adventurers-guild-apy). A label
-// with that name is on nearly every bead, so it narrows nothing and isn't offered.
-export function idPrefix(beads) {
-  const counts = new Map();
-  for (const b of beads) {
-    const p = String(b.id ?? "").replace(/-[^-]+$/, "").replace(/\.[^.]*$/, "");
-    counts.set(p, (counts.get(p) ?? 0) + 1);
-  }
-  let best = null, n = 0;
-  for (const [p, c] of counts) if (c > n) { best = p; n = c; }
-  return best;
-}
-
-// Label groups with each label's count among the given beads, sorted for display.
+// Label groups with each label's count among the given beads, sorted for display. `hide` is
+// the beads' shared id prefix (alerts.js beadPrefix): a label with that name is on nearly
+// every bead, so it narrows nothing and isn't offered.
 export function labelGroups(beads, hide) {
   const counts = new Map();
   for (const b of beads) for (const l of b.labels ?? []) if (l !== hide) counts.set(l, (counts.get(l) ?? 0) + 1);
@@ -70,6 +59,7 @@ export function applyFilter(data, f, members) {
     active: (data.active ?? []).filter(ok),
     ready: (data.ready ?? []).filter(ok),
     blocked: (data.blocked ?? []).filter(ok),
+    deferred: (data.deferred ?? []).filter(ok),
     closed: (data.closed ?? []).filter(ok),
     epics: keepEpics ? (data.epics ?? []).filter((e) => (f.epics.length ? f.epics.includes(e.id) : true) && epicOk(e)) : [],
   };

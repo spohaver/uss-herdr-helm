@@ -4,7 +4,8 @@ import { spaces, panes, exec, readTextFile, appHome, theme, run, shared, setShar
 import { ensureWorktree, inGitRepo, mainCheckout } from "./worktree.js";
 import { engageNotes } from "./guard.js";
 import { reply as replyTo, putScript } from "./remote.js";
-import { emptyFilter, isActive, applyFilter, labelGroups, idPrefix, toggle, shortTitles } from "./filter.js";
+import { emptyFilter, isActive, applyFilter, labelGroups, toggle, shortTitles } from "./filter.js";
+import { beadPrefix } from "./alerts.js";
 import { LABEL_FONT, MONO, GLYPH, PRIORITY, PLAN_SUFFIX, label, location, queue, bd as runBd, bdErrorLine, requestRefresh, noteClosed, oldBd } from "./common.js";
 
 const POLL_MS = 20000;
@@ -136,12 +137,14 @@ export class Queue {
     this.data = null; // { active, ready, blocked } arrays, or { error }
     this.showBlocked = false;
     this.showClosed = false;
+    this.showDeferred = false;
     this.showEpics = true;
     this.filters = new Map();   // location key -> filter, kept while Herdr runs
     this.members = new Map();   // epic id -> Set of its children's ids, for the epic filter
     this.showFilter = false;
     this.confirmClose = null; // epic id while its Close asks to confirm
     this.guard = null;        // { bead, key, notes } while Engage asks to confirm
+    this.engaging = new Map(); // bead id -> its folder's key, while Engage looks and starts it
     this.oldBd = null;        // { on, version } while that machine's bd needs an upgrade
     this.captainSeq = Math.max(0, ...(shared("helm.captain")?.reqs ?? []).map((r) => r.seq));
     this.draining = false;
@@ -212,12 +215,15 @@ export class Queue {
     }
     if (!b?.id) return fail("No such bead here.");
     if (this.goTo(b, { quiet: true })) return { status: "open", text: `${b.id} already has a tab open; nothing was started. Find it with hc ls.` };
-    const why = b.status === "closed" ? "it is closed" : b.issue_type === "epic" ? "it is an epic" : (b.labels ?? []).includes("human") ? "it needs a person's decision" : null;
+    const why = b.status === "closed" ? "it is closed" : b.status === "deferred" ? "it is deferred (bd undefer it first)" :b.issue_type === "epic" ? "it is an epic" : (b.labels ?? []).includes("human") ? "it needs a person's decision" : null;
     if (why) {
       notify({ title: `Not engaging ${id}`, body: `The ▶ is not offered on it: ${why}.`, level: "warning" });
       return { status: "refused", text: `The helm does not engage ${b.id}: ${why}.` };
     }
-    if (!this.engaging) { this.engaging = b.id; this.guard = null; cx.notify(); }
+    if (this.engaging.has(b.id)) return { status: "open", text: `${b.id} is already being engaged; nothing more was started.` };
+    this.engaging.set(b.id, JSON.stringify(loc));
+    if (this.guard?.bead.id === b.id) this.guard = null;
+    cx.notify();
     return this.vet(b, cx, loc, { quiet: true });
   }
 
@@ -266,7 +272,7 @@ export class Queue {
       return JSON.parse(r.stdout.trim() || "[]");
     };
     try {
-      const [ready, active, blocked, closed, epicStatus] = await Promise.all([
+      const [ready, active, blocked, closed, epicStatus, deferred] = await Promise.all([
         bd(["ready", "--brief", "--limit", "0"]),
         bd(["list", "--status", "in_progress", "--brief", "--limit", "0"]),
         bd(["blocked"]),
@@ -274,6 +280,8 @@ export class Queue {
         bd(["list", "--status", "closed", "--sort", "closed", "--brief", "--limit", String(CLOSED_SHOWN)]).catch(() => []),
         // Child counts per epic; epics without children aren't listed. Optional, like closed.
         bd(["epic", "status"]).catch(() => []),
+        // Set aside (bd defer): in none of the lists above.
+        bd(["list", "--status", "deferred", "--brief", "--limit", "0"]).catch(() => []),
       ]);
       const progress = Object.fromEntries((epicStatus ?? []).map((e) => [e.epic?.id,
         { total: e.total_children ?? 0, closed: e.closed_children ?? 0, eligible: e.eligible_for_close === true }]));
@@ -281,6 +289,10 @@ export class Queue {
       const activeIds = new Set(active.map((b) => b.id));
       const blockedBy = Object.fromEntries(blocked.map((b) => [b.id, b.blocked_by ?? []]));
       const open = ready.filter((b) => !activeIds.has(b.id)).sort((a, b) => a.priority - b.priority);
+      // A dated deferral that ran out is woken by `bd ready`, and may be in both answers.
+      const woken = new Set(ready.map((b) => b.id));
+      const aside = deferred.filter((b) => !woken.has(b.id)).sort((a, b) => a.priority - b.priority);
+      const asideIds = new Set(aside.map((b) => b.id));
       return {
         // Epics aren't work an agent picks up: they get their own section with progress.
         epics: [...active.filter(isEpic).map((b) => ({ ...withProgress(b), inProgress: true })), ...open.filter(isEpic).map(withProgress)],
@@ -288,7 +300,8 @@ export class Queue {
         // beads' "human" label: a person's call, so it waits under Needs you, not in the ready rows.
         human: open.filter((b) => isHuman(b) && !isEpic(b)),
         ready: open.filter((b) => !isHuman(b) && !isEpic(b)),
-        blocked: blocked.filter((b) => !activeIds.has(b.id)),
+        blocked: blocked.filter((b) => !activeIds.has(b.id) && !asideIds.has(b.id)),
+        deferred: aside,
         closed,
       };
     } catch (e) {
@@ -320,7 +333,7 @@ export class Queue {
   // Counts (as filtered) and titles (all of them) for the top bar, tab strip and brief.
   publish({ cwd, on }, data, shown) {
     const titles = {};
-    for (const list of [data.active, data.human, data.ready, data.epics, data.blocked, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
+    for (const list of [data.active, data.human, data.ready, data.epics, data.blocked, data.deferred, data.closed]) for (const b of list ?? []) titles[b.id] = b.title;
     const next = {
       cwd, on, error: data.error ?? null,
       ready: shown.ready?.length ?? 0, active: shown.active?.length ?? 0, blocked: shown.blocked?.length ?? 0,
@@ -404,8 +417,8 @@ export class Queue {
   // current checkout when the layout's "Engage in" option says so).
   engage(b, cx) {
     if (this.goTo(b)) return;
-    if (this.engaging) return;
-    this.engaging = b.id;
+    if (this.engaging.has(b.id)) return;
+    this.engaging.set(b.id, JSON.stringify(location()));
     this.guard = null;
     cx.notify();
     cx.spawn(async (cx) => this.vet(b, cx));
@@ -434,15 +447,21 @@ export class Queue {
 
   // Looks at what else is going on before an agent starts (guard.js): a bead someone else
   // may hold, or other agents in the checkout it would use, asks to confirm in the banner;
-  // other beads in progress are only mentioned. Runs in a task, with this.engaging set.
+  // other beads in progress are only mentioned. Runs in a task, with b in this.engaging.
   async vet(b, cx, loc = location(), opts = {}) {
     const { cwd, on } = loc;
+    // Beads engaged just before this one in the same folder may have no tab to be seen by yet.
+    const ahead = [];
+    for (const [id, key] of this.engaging) {
+      if (id === b.id) break;
+      if (key === JSON.stringify(loc)) ahead.push(id);
+    }
     let notes;
     try {
       const [shown, active] = await Promise.all([runBd(["show", b.id], loc), runBd(["list", "--status", "in_progress", "--limit", "0"], loc)]);
       const now = (Array.isArray(shown) ? shown[0] : shown) ?? b;
       const inCheckout = layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on));
-      const mates = inCheckout ? await beadTabs(b.id, loc) : null;
+      const mates = inCheckout ? [...new Set([...await beadTabs(b.id, loc), ...ahead])] : null;
       notes = engageNotes({
         bead: { id: b.id, status: now.status, assignee: now.assignee },
         others: (active ?? []).filter((x) => x.issue_type !== "epic").map((x) => ({ id: x.id, title: x.title, assignee: x.assignee })),
@@ -454,7 +473,7 @@ export class Queue {
     }
     if (notes.stop.length) {
       this.guard = { bead: b, key: JSON.stringify(loc), notes: notes.stop };
-      this.engaging = null;
+      this.engaging.delete(b.id);
       // The Captain's repo may not be the one shown, where the banner would never be seen.
       if (opts.quiet) notify({ title: `Engage ${b.id}? Not started`, body: `${notes.stop.join(" ")} Open the queue for that repo to confirm.`, level: "warning" });
       cx.notify();
@@ -468,8 +487,8 @@ export class Queue {
   engageAnyway(cx) {
     const b = this.guard?.bead;
     this.guard = null;
-    if (!b || this.engaging) return;
-    this.engaging = b.id;
+    if (!b || this.engaging.has(b.id)) return;
+    this.engaging.set(b.id, JSON.stringify(location()));
     cx.notify();
     cx.spawn(async (cx) => this.start(b, cx));
   }
@@ -501,8 +520,11 @@ export class Queue {
       // A plain folder (no Git) has no worktree to make: the agent works in the folder itself.
       if (layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on))) {
         if (!quiet) this.select(b);
-        const here = quiet ? spaces().find((s) => s.folder === cwd && (s.machine ?? null) === (on ?? null)) : null;
-        run("tab.new", { space: (here ?? spaces().find((s) => s.active))?.id, name: b.id, folder: cwd, argv: ["claude"], task, ...focus });
+        // The Captain's crew go to a space on the repo, never to whatever space the owner is in.
+        const mine = quiet ? spaces().filter((s) => (s.machine ?? null) === (on ?? null)) : [];
+        const space = quiet ? mine.find((s) => s.folder === cwd) ?? mine.find((s) => inFolder(s, cwd)) : spaces().find((s) => s.active);
+        if (space) run("tab.new", { space: space.id, name: b.id, folder: cwd, argv: ["claude"], task, ...focus });
+        else run("space.new", { folder: cwd, machine: on ?? "", tab: b.id, argv: ["claude"], task, ...focus });
         return { status: "started", text: `Started ${b.id} in a tab in the repo's own folder (no worktree: this repo engages in its checkout).` };
       }
       const wt = await ensureWorktree({ cwd, on, branch: b.id });
@@ -519,7 +541,7 @@ export class Queue {
       notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error" });
       return { status: "error", text: String(e?.message ?? e) };
     } finally {
-      this.engaging = null;
+      this.engaging.delete(b.id);
       cx.notify();
     }
   }
@@ -596,19 +618,20 @@ export class Queue {
 
   row(t, b, kind, onScreen, selectedId) {
     const selected = b.id === selectedId;
-    const limit = kind === "closed" ? null : staleDays();
+    const limit = kind === "closed" || kind === "deferred" ? null : staleDays();
+    const dim = kind === "closed" || kind === "deferred";
     const idle = limit === null ? null : idleDays(b);
     const stale = idle !== null && idle >= limit;
-    const dot = kind === "closed" ? t.done
+    const dot = kind === "closed" ? t.done : kind === "deferred" ? t.dim
       : kind === "blocked" || kind === "human" || (kind === "active" && b.blocked_by?.length) ? t.blocked : kind === "active" ? t.working : t.accent;
     return h_flex().id(`bead-${b.id}`).h(30).pl(10).pr(6).gap(8).items_center().flex_none()
       .border_l(2).border_color(selected ? t.accent : "#00000000")
       .bg(selected ? t.selected : "#00000000").hover((s) => s.bg(t.hover))
       .on_click(() => this.select(b))
-      .child(div().size(6).rounded(3).flex_none().bg(kind === "ready" || kind === "closed" || kind === "human" ? "#00000000" : dot).border(1).border_color(dot)
+      .child(div().size(6).rounded(3).flex_none().bg(kind === "ready" || kind === "human" || dim ? "#00000000" : dot).border(1).border_color(dot)
         .when(kind === "active", (el) => el.loop("opacity", { from: 0.35, to: 1, period: 1600 })))
       .child(div().flex_none().font_family(MONO).text_size(11.5).text_color(t.dim).child(b.id))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(kind === "blocked" ? t.muted : kind === "closed" ? t.dim : t.foreground).child(b.title))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(kind === "blocked" ? t.muted : dim ? t.dim : t.foreground).child(b.title))
       .when(b.issue_type === "epic" || b.issue_type === "bug", (el) =>
         el.child(div().flex_none().font_family(MONO).text_size(10).text_color(b.issue_type === "bug" ? t.blocked : t.dim).child(b.issue_type.toUpperCase())))
       .when(stale, (el) => el.child(h_flex().id(`stale-${b.id}`).flex_none().gap(3).items_center()
@@ -628,7 +651,7 @@ export class Queue {
           .font_family(MONO).text_size(12).text_color(t.dim)
           .hover((s) => s.bg(t.accent).text_color(t.accent_foreground))
           .on_click((_e, cx) => { cx.stop_propagation(); this.engage(b, cx); })
-          .child(this.engaging === b.id
+          .child(this.engaging.has(b.id)
             ? svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.accent).spin(900)
             : (onScreen ? GLYPH.chevronRight : GLYPH.engage))));
   }
@@ -647,8 +670,8 @@ export class Queue {
   filterPanel(t, all, f) {
     const pick = (list, value) => (_e, cx) => this.setFilter(toggle(this.filter(), list, value), cx);
     const pool = [...(all.human ?? []), ...(all.active ?? []), ...(all.ready ?? [])];
-    const everything = [...pool, ...(all.blocked ?? []), ...(all.epics ?? [])];
-    const groups = labelGroups(pool, idPrefix(everything));
+    const everything = [...pool, ...(all.blocked ?? []), ...(all.deferred ?? []), ...(all.epics ?? [])];
+    const groups = labelGroups(pool, beadPrefix(everything.map((b) => b.id)));
     const types = [...new Set(everything.map((b) => b.issue_type).filter(Boolean))].sort();
     const prios = [...new Set(everything.map((b) => b.priority).filter((p) => p !== undefined))].sort();
     const row = (name, chips) => v_flex().gap(5)
@@ -730,8 +753,8 @@ export class Queue {
       if (!first || Date.now() - ask.at < 5000) cx.spawn(async (cx) => {
         await Promise.resolve();
         if (ask.research === true) { await this.research(ask); return; }
-        if (!ask.id || this.goTo(ask) || this.engaging) return;
-        this.engaging = ask.id;
+        if (!ask.id || this.goTo(ask) || this.engaging.has(ask.id)) return;
+        this.engaging.set(ask.id, JSON.stringify(location()));
         this.guard = null;
         cx.notify();
         await this.vet(ask, cx);
@@ -839,6 +862,13 @@ export class Queue {
           .child(this.showBlocked ? GLYPH.chevronDown : GLYPH.chevronRight);
         groups.push(this.section(t, "Blocked", d.blocked.length, t.blocked, toggle, flipblocked));
         if (this.showBlocked) for (const b of d.blocked) groups.push(this.row(t, b, "blocked", onScreen.has(b.id), selectedId));
+      }
+      if (d.deferred?.length) {
+        const flipdeferred = (_e, cx) => { this.showDeferred = !this.showDeferred; cx.notify(); };
+        const toggle = div().font_family(MONO).text_size(12).text_color(t.dim)
+          .child(this.showDeferred ? GLYPH.chevronDown : GLYPH.chevronRight);
+        groups.push(this.section(t, "Deferred", d.deferred.length, t.dim, toggle, flipdeferred));
+        if (this.showDeferred) for (const b of d.deferred) groups.push(this.row(t, b, "deferred", onScreen.has(b.id), selectedId));
       }
       if (d.closed?.length) {
         const flipclosed = (_e, cx) => { this.showClosed = !this.showClosed; cx.notify(); };

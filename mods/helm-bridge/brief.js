@@ -40,6 +40,10 @@ function answerState(kind, value = "") {
   if (kind === "respond") state.set_auto_grow(3, 10);
   return state;
 }
+const day = (iso) => {
+  const d = new Date(iso);
+  return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+};
 const assignState = (value = "") => InputState.new({ value, placeholder: "Name" });
 const when = (iso) => {
   const d = iso ? new Date(iso) : null;
@@ -179,14 +183,21 @@ export class Brief {
     } catch (e) { return { bead: null, comments: [], error: String(e?.message ?? e) }; }
   }
 
-  // The repo's git user.name: the name `bd update --claim` assigns.
+  // The name `bd update --claim` assigns there: bd's actor, which is BEADS_ACTOR, else
+  // BD_ACTOR, else `actor` in bd's config, else git's user.name, else USER.
   async whoAmI(tgt) {
-    if (this.meFor === tgt.cwd) return this.me;
-    try {
-      const r = await exec("git", ["config", "user.name"], { cwd: tgt.cwd, on: tgt.on, timeout: 5000 });
-      this.me = r.code === 0 ? r.stdout.trim() || null : null;
-    } catch { this.me = null; }
-    this.meFor = tgt.cwd;
+    const at = `${tgt.on ?? ""}|${tgt.cwd}`;
+    if (this.meFor === at) return this.me;
+    const ask = async (cmd, args) => {
+      try {
+        const r = await exec(cmd, args, { cwd: tgt.cwd, on: tgt.on, timeout: 5000 });
+        return r.code === 0 ? r.stdout.trim() || null : null;
+      } catch { return null; }
+    };
+    const config = async () => (await bd(["config", "get", "actor"], tgt).catch(() => null))?.value || null;
+    this.me = await ask("printenv", ["BEADS_ACTOR"]) ?? await ask("printenv", ["BD_ACTOR"]) ?? await config()
+      ?? await ask("git", ["config", "user.name"]) ?? await ask("printenv", ["USER"]);
+    this.meFor = at;
     return this.me;
   }
 
@@ -288,7 +299,8 @@ export class Brief {
     const multiline = field.key !== "title";
     const state = multiline ? TextareaState.new({ value, rows: 6 }) : InputState.new({ value });
     if (multiline) state.set_auto_grow(4, 16);
-    this.edit = { ...field, state, multiline, base: this.bead?.updated_at ?? null, original: state.value(), saving: false, conflict: null };
+    // `base` is the field's own text: claims, comments and status changes don't conflict.
+    this.edit = { ...field, state, multiline, base: value, original: state.value(), saving: false, conflict: null };
     state.focus();
     cx.notify();
   }
@@ -302,7 +314,7 @@ export class Brief {
       try {
         if (!overwrite) {
           const fresh = first(await bd(["show", id], tgt));
-          if (fresh && fresh.updated_at !== e.base) { e.conflict = fresh; return "keep"; }
+          if (fresh && (fresh[e.key] ?? "") !== e.base) { e.conflict = fresh; return "keep"; }
         }
         await writeField(id, e.flag, value, tgt);
         this.drop(e, beadKey(tgt));
@@ -311,14 +323,17 @@ export class Brief {
   }
 
   // A click on a checkbox or radio in a field: saves the field with that line changed,
-  // unless someone changed the bead since it was read (then it just shows theirs).
+  // unless someone changed that field since it was shown (then it says so and shows theirs).
   toggle(cx, field, line) {
-    const id = this.bead?.id, base = this.bead?.updated_at ?? null, shown = this.bead?.[field.key] ?? "";
+    const id = this.bead?.id, shown = this.bead?.[field.key] ?? "";
     if (!id) return;
     this.act(cx, "Save", async (tgt) => {
       const fresh = first(await bd(["show", id], tgt));
-      if (!fresh || fresh.updated_at !== base) return;
-      await writeField(id, field.flag, toggleLine(fresh[field.key] ?? shown, line), tgt);
+      if (!fresh || (fresh[field.key] ?? "") !== shown) {
+        notify({ title: "Not saved", body: `${field.name} of ${id} changed since it was shown. Here is the new text: click again if you still want to.`, level: "warning", timeout: 6000 });
+        return;
+      }
+      await writeField(id, field.flag, toggleLine(shown, line), tgt);
     });
   }
 
@@ -418,6 +433,7 @@ export class Brief {
     const status = b.status ?? "open";
     const claimed = status === "in_progress";
     const closed = status === "closed";
+    const deferred = status === "deferred";
     // beads' "human" label: a person answers it (bd human respond / dismiss); an agent may only research.
     const human = !closed && (b.labels ?? []).includes("human");
     const row = h_flex().gap(6).flex_wrap()
@@ -428,7 +444,9 @@ export class Brief {
           const { cwd, on } = JSON.parse(this.key);
           setShared("helm.engage", { id: b.id, title: b.title, cwd, on, research: true, at: Date.now() });
         }, { glyph: GLYPH.engage })))
-      .when(!human && !closed && !claimed, (el) => el.child(this.button(t, "a-claim", "Claim", (_e, cx) =>
+      .when(deferred, (el) => el.child(this.button(t, "a-undefer", "Undefer", (_e, cx) =>
+        this.act(cx, "Undefer", (tgt) => bd(["undefer", b.id], tgt, { json: false })), { tone: "primary", glyph: GLYPH.refresh })))
+      .when(!human && !closed && !claimed && !deferred, (el) => el.child(this.button(t, "a-claim", "Claim", (_e, cx) =>
         this.act(cx, "Claim", (tgt) => bd(["update", b.id, "--claim"], tgt, { json: false })), { tone: "primary", glyph: GLYPH.engage })))
       .when(claimed, (el) => el.child(this.button(t, "a-release", "Release", (_e, cx) =>
         this.act(cx, "Release", (tgt) => bd(["update", b.id, "--status", "open", "--assignee", ""], tgt, { json: false })))))
@@ -619,7 +637,7 @@ export class Brief {
       body = v_flex().p(14).gap(14)
         .child(h_flex().gap(8).items_center().flex_none()
           .child(div().px(6).py(1).rounded(3).border(1).border_color(statusColor).font_family(MONO).text_size(10.5).text_color(statusColor)
-            .child(status.replace("_", " ").toUpperCase()))
+            .child(`${status.replace("_", " ")}${status === "deferred" && b.defer_until ? ` until ${day(b.defer_until)}` : ""}`.toUpperCase()))
           .child(div().id("prio").px(6).py(1).rounded(3).border(1).border_color(this.picking ? t.accent : t.border)
             .font_family(MONO).text_size(10.5).text_color(t.muted).hover((s) => s.border_color(t.input))
             .on_click((_e, cx) => { this.picking = !this.picking; cx.notify(); })
