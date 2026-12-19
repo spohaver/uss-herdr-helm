@@ -93,7 +93,8 @@ with bold and italic faces ([Markdown](docs/behavior.md#markdown)).
      glyph, by workflow or stage, a click opens its run; folded when all
      finished and none failed), REVIEWERS (each one's state, an × on those that
      can be removed, + ADD), DESCRIPTION (a pencil), COMMENTS (count; `@author ·
-     age` and the text; a box and COMMENT), FILES (path, +/−, the first 40).
+     age` and the text; a box and COMMENT), FILES (path, +/−, the first 40;
+     `+? −?` for one GitLab sent no diff for).
      A GitLab list too long to read whole keeps the newest and links to the
      rest. The header shows SAVE…, COMMENT… and so on while a change runs. Nothing
      picked: "Nothing selected".

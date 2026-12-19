@@ -423,6 +423,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   mr view <n> -R … -F json`, then through `glab api --hostname <host>` the
   notes (system notes left out), approvals, the head pipeline's jobs and the
   diffs (lines counted for +/−); a part that fails leaves its section empty.
+  The API's diffs are bare hunks with no `---`/`+++` file lines, so every line
+  starting `+` or `-` counts. A collapsed or too-large file comes with no diff:
+  it reads `+? −?` under FILES, the totals leave it out, and the brief says line
+  counts are partial.
   **Watch out:** GitLab answers 100 items a page at most, oldest notes first
   unless asked, so one request drops the newest comments of a long thread.
   Notes are asked newest first (`sort=desc`, shown oldest first), and notes,

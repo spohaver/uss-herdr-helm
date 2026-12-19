@@ -190,6 +190,9 @@ checks for the layout and beads. These are for the areas detailed in
   signed in to still lists, whatever its name.
 - MERGE with Merge commit on a throwaway GitLab MR that has Squash ticked on
   the web makes a merge commit, not a squash.
+- A GitLab MR whose diff adds a line starting `++` and deletes one starting
+  `--` counts both; a collapsed or too-large file reads `+? −?` and the brief
+  says line counts are partial.
 
 ## Captain
 

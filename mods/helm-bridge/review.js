@@ -90,10 +90,13 @@ async function gitlab(repo, n, where) {
     x.head_pipeline?.id ? list(`pipelines/${x.head_pipeline.id}/jobs`) : none,
     list(`merge_requests/${n}/diffs`),
   ]);
+  // The API's diffs are bare hunks with no ---/+++ file lines, so every + and - line counts
+  // (an added "++i;" reads "+++i;"). A collapsed or too-large file comes with no diff: null.
   const files = diffs.items.map((f) => {
+    const path = f.new_path ?? f.old_path;
+    if (!f.diff && (f.collapsed || f.too_large)) return { path, additions: null, deletions: null };
     const lines = String(f.diff ?? "").split("\n");
-    return { path: f.new_path ?? f.old_path, additions: lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length,
-      deletions: lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length };
+    return { path, additions: lines.filter((l) => l.startsWith("+")).length, deletions: lines.filter((l) => l.startsWith("-")).length };
   });
   const state = x.state === "opened" ? "open" : String(x.state ?? "");
   const approvedBy = (approvals?.approved_by ?? []).map((a) => a.user?.username).filter(Boolean);
@@ -108,7 +111,7 @@ async function gitlab(repo, n, where) {
     removeBranch: x.force_remove_source_branch === true,
     author: x.author?.username ?? "", head: x.source_branch, base: x.target_branch,
     created: x.created_at, updated: x.updated_at, mergedAt: x.merged_at, closedAt: x.closed_at,
-    size: { additions: files.reduce((s, f) => s + f.additions, 0), deletions: files.reduce((s, f) => s + f.deletions, 0), files: parseInt(x.changes_count, 10) || files.length,
+    size: { additions: files.reduce((s, f) => s + (f.additions ?? 0), 0), deletions: files.reduce((s, f) => s + (f.deletions ?? 0), 0), files: parseInt(x.changes_count, 10) || files.length,
       more: String(x.changes_count ?? "").endsWith("+") },   // GitLab stops counting: "1000+"
     files,
     review: approvedBy.length ? "approved" : (approvals?.approvals_required ?? 0) > 0 ? "required" : null,
@@ -119,7 +122,7 @@ async function gitlab(repo, n, where) {
     labels: x.labels ?? [], assignees: (x.assignees ?? []).map((a) => a.username),
     body: x.description ?? "",
     comments: notes.items.filter((c) => !c.system).reverse().map((c) => ({ author: c.author?.username ?? "", at: c.created_at, body: c.body ?? "" })),
-    cut: { comments: notes.cut, checks: jobs.cut, files: diffs.cut },
+    cut: { comments: notes.cut, checks: jobs.cut, files: diffs.cut || files.some((f) => f.additions === null) },
   };
 }
 

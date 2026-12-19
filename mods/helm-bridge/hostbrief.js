@@ -629,8 +629,8 @@ export class HostBrief {
         .when(this.isOpen("rb-h-files"), (el) => el
           .children(r.files.slice(0, FILES_SHOWN).map((f, i) => h_flex().id(`rb-f-${i}`).gap(8).items_center()
             .child(div().flex_1().min_w(0).truncate().font_family(MONO).text_size(11).text_color(t.muted).child(f.path))
-            .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(f.additions ? t.done : t.dim).child(`+${f.additions}`))
-            .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(f.deletions ? t.blocked : t.dim).child(`−${f.deletions}`))))
+            .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(f.additions ? t.done : t.dim).child(`+${f.additions ?? "?"}`))
+            .child(div().flex_none().font_family(MONO).text_size(10.5).text_color(f.deletions ? t.blocked : t.dim).child(`−${f.deletions ?? "?"}`))))
           .when(r.files.length > FILES_SHOWN, (e2) => e2.child(div().font_family(MONO).text_size(10.5).text_color(t.dim)
             .child(`+${r.size.files - FILES_SHOWN}${r.size.more ? "+" : ""} more: open it in the browser`)))));
   }
