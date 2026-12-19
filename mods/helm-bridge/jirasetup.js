@@ -44,6 +44,9 @@ function readers(s, id, skip) {
 }
 const repoCount = (n, other = "") => `${n} ${other}repo${n === 1 ? "" : "s"}`;
 
+// A saved connection that already has a site, `except` aside.
+const holder = (s, site, except) => Object.values(s.connections ?? {}).find((x) => x.id !== except && usable(x) && normalizeSite(x.site) === site);
+
 // Another connection already has the site `from` moves to: what read `from` reads it instead.
 function mergeInto(s, from, to) {
   for (const b of Object.values(s.bindings)) if (b?.jira?.connectionId === from) b.jira.connectionId = to;
@@ -80,7 +83,7 @@ export class JiraSetup {
     this.existing = null;  // the connection being edited, if any
     this.settings = null;  // the settings as last read or written here
     this.key = null;       // this repo's binding key
-    this.move = false;     // on a new site for `existing`: true moves it there, false keeps both
+    this.moveTo = null;    // the new site `existing` is to move to; null, or another site, keeps both
     this.removing = null;  // the id of a connection whose Remove waits for a second click
     this.dropping = false; // a removal is being written
     this.cloudOf = { site: null, id: "" };  // the Cloud ID field's text, and the site it's for
@@ -100,7 +103,7 @@ export class JiraSetup {
       if (what === "find") this.search(cx);
       cx.notify();
     };
-    this.site.on("change", (e, cx) => { this.move = false; this.followSite(); changed("site")(e, cx); });
+    this.site.on("change", (e, cx) => { this.followSite(); changed("site")(e, cx); });
     this.email.on("change", changed("vars"));
     this.token.on("change", changed("vars"));
     this.cloud.on("change", (e, cx) => { this.keepCloud(this.cloud.value()); changed("cloud")(e, cx); });
@@ -195,6 +198,9 @@ export class JiraSetup {
     return old && site && normalizeSite(old.site) !== site && (!typed || typed === old.id) ? old : null;
   }
 
+  // Whether MOVE IT is picked for the site now entered.
+  moving() { return this.moveTo !== null && this.moveTo === normalizeSite(this.site.value()); }
+
   // Removes a saved connection at once, not on Save.
   remove(id, cx) {
     this.removing = null; this.dropping = true; this.error = null; cx.notify();
@@ -270,7 +276,7 @@ export class JiraSetup {
     if (!project && !jql) { this.error = "Pick a project, or write a JQL query."; cx.notify(); return; }
     if (!/^[a-z][a-z0-9-]{0,95}$/.test(c.id)) { this.error = "The profile id takes lowercase letters, digits and dashes."; cx.notify(); return; }
     if (this.check.cloudId) c.cloudId = this.check.cloudId;
-    const moving = this.move ? this.changedFrom()?.id : null;
+    const moving = this.moving() ? this.changedFrom()?.id : null;
     this.saving = true; this.error = null; cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -280,7 +286,7 @@ export class JiraSetup {
         await updateSettings((s) => {
           if (moving && s.connections[moving]) {
             // The connection keeps its id, so what reads it follows to the new site.
-            const held = Object.values(s.connections).find((x) => x.id !== moving && usable(x) && normalizeSite(x.site) === c.site);
+            const held = holder(s, c.site, moving);
             c.id = held?.id ?? moving;
             if (held) mergeInto(s, moving, held.id);
           } else c.id = idToSave(s.connections, c.site, this.id.value().trim(), this.existing?.id);
@@ -343,17 +349,19 @@ export class JiraSetup {
 
   // Under Site, when it was changed: what happens to the connection, and to who reads it.
   siteChange(t, old) {
-    const was = siteName(old), now = siteName({ site: this.site.value() });
+    const was = siteName(old), now = siteName({ site: this.site.value() }), move = this.moving();
     const r = readers(this.settings ?? {}, old.id, this.key);
-    // "Every space" takes the default along to the new site either way.
-    const unbound = r.unbound && (this.move || !this.every);
+    // "Every space" gives those spaces what's picked here, so neither choice speaks for them.
+    const unbound = r.unbound && !this.every;
+    // Saving writes this dialog's sign-in over the one a connection with that site has.
+    const held = holder(this.settings ?? {}, normalizeSite(this.site.value()), old.id);
     const who = [r.repos ? repoCount(r.repos, "other ") : null, unbound ? "spaces without their own project" : null].filter(Boolean).join(" and ");
     const one = r.repos === 1 && !unbound;
-    const says = this.move
-      ? `For a renamed site. ${was} is dropped${who ? `, and ${who} ${one ? "reads" : "read"} ${now} instead, with the same projects and queries` : ""}.`
+    const says = move
+      ? `For a renamed site. ${was} is dropped${who ? `, and ${who} ${one ? "reads" : "read"} ${now} instead, with the same projects and queries` : ""}.${held ? ` ${now} is already saved: it takes the sign-in set here, also for what reads it now.` : ""}`
       : who ? `${who[0].toUpperCase()}${who.slice(1)} ${one ? "keeps" : "keep"} reading ${was}.`
       : `Nothing else reads ${was}. It stays saved until removed under Advanced.`;
-    const choice = (id, text, move) => this.button(t, id, text, (_e, cx) => { this.move = move; cx.notify(); }, { primary: this.move === move });
+    const choice = (id, text, to) => this.button(t, id, text, (_e, cx) => { this.moveTo = to ? normalizeSite(this.site.value()) : null; cx.notify(); }, { primary: move === to });
     return v_flex().gap(6).p(8).rounded(4).border_1().border_color(t.border)
       .child(div().text_size(11.5).text_color(t.foreground).child(`This was set up for ${was}.`))
       .child(h_flex().gap(6).child(choice("js-both", "Keep both", false)).child(choice("js-move", "Move it", true)))

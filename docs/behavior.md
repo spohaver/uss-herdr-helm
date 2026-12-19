@@ -319,8 +319,12 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   id, so its bindings and the default follow, with the same projects and
   queries. When another saved connection already has the new site, the two
   become that one instead: what read the old one reads it, and the old one is
-  removed (so a pair left by an earlier rename can be joined). Entering yet
-  another site goes back to KEEP BOTH.
+  removed (so a pair left by an earlier rename can be joined); the one kept
+  takes the dialog's sign-in, for what already read it too, and the line says
+  so. With EVERY SPACE, spaces without their own project get what is picked in
+  the dialog, so the line names only the other repos. The choice belongs to the
+  site it was made for: another site shows KEEP BOTH, and writing the same site
+  another way (`acme`, its full name, a pasted URL) keeps the choice.
   SAVED CONNECTIONS, in Advanced, lists every one with its site and who reads
   it (repos bound to it, "default", or "not used"). REMOVE first says what
   happens (how many repos lose their project, and what spaces without their own
