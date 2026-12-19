@@ -80,14 +80,14 @@ async function hosts(r, repo) {
 async function branchList(where, repo, branch, origin) {
   if (repo.kind === "github") {
     const got = (await cli("gh", ["pr", "list", "-R", ghRepo(repo), "--head", branch, "--state", "all", "--limit", "100",
-      "--json", "headRefName,headRefOid,state,number,headRepositoryOwner"], where)) ?? [];
+      "--json", "headRefName,headRefOid,state,number,headRepositoryOwner,mergedAt,closedAt"], where)) ?? [];
     const owner = origin.path.split("/")[0].toLowerCase();
-    return { cut: got.length >= 100, list: got.map((p) => ({ branch: p.headRefName, head: p.headRefOid, state: p.state, label: `#${p.number}`,
+    return { cut: got.length >= 100, list: got.map((p) => ({ branch: p.headRefName, head: p.headRefOid, state: p.state, label: `#${p.number}`, ended: Date.parse(p.mergedAt ?? p.closedAt),
       theirs: Boolean(p.headRepositoryOwner?.login) && p.headRepositoryOwner.login.toLowerCase() !== owner })) };
   }
   const { items, cut } = await glPages(repo, `merge_requests?state=all&source_branch=${encodeURIComponent(branch)}`, where);
   const STATE = { opened: "OPEN", locked: "OPEN", merged: "MERGED", closed: "CLOSED" };
-  return { cut, list: items.map((m) => ({ branch: m.source_branch, head: m.sha, state: STATE[m.state] ?? "OPEN", label: `!${m.iid}`,
+  return { cut, list: items.map((m) => ({ branch: m.source_branch, head: m.sha, state: STATE[m.state] ?? "OPEN", label: `!${m.iid}`, ended: Date.parse(m.merged_at ?? m.closed_at),
     theirs: repo === origin && m.source_project_id !== m.target_project_id })) };
 }
 
@@ -203,6 +203,18 @@ async function neverCommitted(r, repo, branch) {
   return Boolean(log) && !hasWork(log);
 }
 
+// The reflog subjects git, or Engage, writes on making a branch.
+const MADE = /^(branch: Created from |helm: tracked from origin|fetch .*: storing head$)/;
+
+// When the branch was made here (ms), from its reflog's oldest entry: null when that isn't
+// its making (expired, or no reflog), undefined when the reflog couldn't be read.
+async function madeAt(r, repo, branch) {
+  const log = await r.git(repo, "reflog", "show", "--date=unix", "--format=%gd%x09%gs", `refs/heads/${branch}`);
+  if (log === null) return undefined;
+  const [, at, subject] = /@\{(\d+)\}\t([^\n]*)$/.exec(log.trim()) ?? [];
+  return MADE.test(subject ?? "") ? at * 1000 : null;
+}
+
 // (pid, command, path) for every process's working folder and program file.
 async function processes(r) {
   const out = await r.run("lsof", ["-d", "cwd,txt", "-Fpcfn"], { timeout: 60000 });
@@ -240,8 +252,9 @@ function worktreeList(out) {
 }
 
 // sweep.py report, for one repo: a row per worktree with its verdict and why. `only` keeps
-// to one branch's worktree (the close-out, which asks again and again).
-export async function report(repo, on, only) {
+// to one branch's worktree (the close-out, which asks again and again). `over` says the work
+// there is known to be done (the close-out's bead is closed), so requests count however old.
+export async function report(repo, on, only, over = false) {
   const r = runner(on);
   const listOut = await r.git(repo, "worktree", "list", "--porcelain");
   if (listOut === null) throw new Error(`git worktree list failed in ${repo}`);
@@ -255,17 +268,24 @@ export async function report(repo, on, only) {
   const rows = [];
   // A few at a time: each runs several git commands.
   for (let i = 0; i < candidates.length; i += 6) {
-    rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, reqs, procs, terms))));
+    rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, reqs, procs, terms, over))));
   }
   return { repo, host: reqs.host, lookupFailed: reqs.byBranch === null, lookupCut: reqs.cut, rows, skipped: skipped.length };
 }
 
-async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
+async function row(r, repo, { path, branch }, baseList, reqs, procs, terms, over) {
   const byBranch = reqs.byBranch;
-  const [state, label] = summary(branch ? await branchRequests(r, repo, branch, byBranch) : []);
+  // A request that had ended before the branch was made here says nothing of this worktree: a
+  // bead reopened and engaged again sits at its squash-merged request's head, not yet worked on.
+  const made = branch && !over ? await madeAt(r, repo, branch) : null;
+  const theirs = byBranch?.[branch] ?? [];
+  const counted = made ? theirs.filter((p) => p.state === "OPEN" || p.ended > made) : theirs;
+  const earlier = theirs.filter((p) => !counted.includes(p));
+  const [state, label] = summary(branch ? await branchRequests(r, repo, branch, { [branch]: counted }) : []);
+  const [, before] = summary(earlier.length ? await branchRequests(r, repo, branch, { [branch]: earlier }) : []);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, byBranch));
-  const gitFailed = dirty === null || unsaved === null;
+  const gitFailed = dirty === null || unsaved === null || made === undefined;
   const here = terms.filter((t) => inside(t.cwd, path));
   const pids = procs === null ? null : processesInside(procs, path);
   const onBase = PROTECTED_BRANCHES.has(branch) || baseList.some((b) => b.split("/").pop() === branch);
@@ -274,7 +294,7 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
   // A branch with nothing a base lacks is only spoken for by a request it is the head of:
   // any author's are read, and a stranger's of the same name may well contain the base commit.
   const tip = state && merged ? (await r.git(repo, "rev-parse", `refs/heads/${branch}`))?.trim() : null;
-  const spoken = Boolean(state) && (!merged || byBranch[branch].some((p) => p.head === tip));
+  const spoken = Boolean(state) && (!merged || counted.some((p) => p.head === tip));
   const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch);
   const landed = Boolean(branch) && !notStarted && (state === "MERGED" || merged);
   // A request closed unmerged ends work done here, not a branch just tracked from origin
@@ -294,7 +314,9 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms) {
   else if (finished) verdict = "SAFE";
   else verdict = "KEEP";
 
-  const notes = [label || (!branch ? "detached" : onBase ? "base branch" : `no ${reqs.host === "gitlab" ? "MR" : "PR"}`)];
+  const skipped = before && `${before} ${earlier.every((p) => p.ended) ? "before this branch was made here" : "(no date, so not counted)"}`;
+  const notes = [label || (!branch ? "detached" : onBase ? "base branch" : skipped || `no ${reqs.host === "gitlab" ? "MR" : "PR"}`)];
+  if (label && skipped) notes.push(skipped);
   if (landed && !state) notes.push("merged into base");
   if (notStarted) notes.push("never committed to");
   if (gitFailed) notes.push("git status or git log failed here");

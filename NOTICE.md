@@ -111,6 +111,13 @@ repo with many requests is read right:
   when the branch is its head, so a stranger's of the same name can't finish it.
 - A request closed unmerged doesn't finish a branch with no commit made here
   (one tracked from origin again).
+- A merged or closed request counts only if it ended after the branch was made
+  here, by the reflog's first entry (`madeAt`), so a reopened bead's untouched
+  worktree isn't finished by its earlier request. `gh`'s `mergedAt` and
+  `closedAt` (GitLab's `merged_at` and `closed_at`) are read for that. A request
+  with no date is then left out, and a reflog that can't be read is treated as a
+  failed git call. `report` takes `over` to count them all, which the close-out
+  passes for a closed bead.
 
 ```
 MIT License

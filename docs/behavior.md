@@ -773,6 +773,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   blocked or with no status; extra or non-agent terminals in its space; a space
   on the worktree with other tabs; a terminal of another space in the worktree;
   and, with no terminal left, any verdict but finished (a running process).
+  Once the bead is closed, a request that ended before the branch was made still
+  counts (see **Worktree sweep**): a reopened bead with nothing left to do is
+  closed, not merged again.
   On `merge` the Captain asks, then integrates by the policy the repo documents
   (here: rebase, `herdr-app check` on touched mods, `merge --ff-only`, push); the
   merge is the only thing it does in the main checkout. `closeout` with
@@ -992,6 +995,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   branch's reflog; a worktree made by hand doesn't count). A branch without that work and
   with nothing a base lacks stays KEEP unless it is the very head of a request.
   A request closed unmerged finishes only a branch with a commit made here.
+  A merged or closed request counts only if it ended after the branch was made
+  here (the date of the reflog's first entry, when that is the branch's making:
+  git's, or Engage's); the row says when one is left out. One the host gives no
+  date for is left out too. With the reflog expired every request counts, and if
+  it can't be read the verdict is ASK (KEEP with a terminal open). The close-out
+  of a closed bead counts them all.
+  **Watch out:** a squash-merged branch can stay on origin, so a bead reopened
+  and engaged again is tracked at the merged request's very head: by the commits
+  alone its untouched worktree is finished, and reads SAFE.
   With no `origin/HEAD`, the
   bases are `main` or `master` and origin's copy of it. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`

@@ -113,8 +113,10 @@ async function statusOf(bead, cwd, on) {
   return (Array.isArray(shown) ? shown : [shown]).find((b) => b?.id === bead)?.status ?? null;
 }
 
-async function sweepRow(repo, bead, on) {
-  const row = (await report(repo, on, bead)).rows.find((r) => r.branch === bead);
+// `over` once the bead is closed: a request that ended before the crew's branch was made
+// (a bead reopened, with nothing left to do) still says its commits are merged.
+async function sweepRow(repo, bead, on, over) {
+  const row = (await report(repo, on, bead, over)).rows.find((r) => r.branch === bead);
   if (!row) throw new Error(await noRowMessage(repo, bead, on));
   return row;
 }
@@ -127,8 +129,8 @@ async function look(bead, { cwd, on }) {
   const git = (args) => out("git", ["-C", repo, ...args], { on });
   const has = async (ref) => (await exec("git", ["-C", repo, "rev-parse", "--verify", "-q", ref], { on })).code === 0;
 
-  const row = await sweepRow(repo, bead, on);
   const status = await statusOf(bead, cwd, on);
+  const row = await sweepRow(repo, bead, on, status === "closed");
 
   const head = await git(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).catch(() => "");
   const base = head.replace(/^origin\//, "") || (await has("refs/heads/main") ? "main" : await has("refs/heads/master") ? "master" : null);
@@ -185,8 +187,8 @@ async function closeOut(bead, loc) {
     closed = c.space.name;
   }
 
-  let row = await sweepRow(c.repo, bead, loc.on);
-  for (let i = 0; i < TRIES && row.verdict !== "SAFE"; i++) { await pause(); row = await sweepRow(c.repo, bead, loc.on); }
+  let row = await sweepRow(c.repo, bead, loc.on, true); // closed, or look() had a stop
+  for (let i = 0; i < TRIES && row.verdict !== "SAFE"; i++) { await pause(); row = await sweepRow(c.repo, bead, loc.on, true); }
   const kept = (why) => new Error(`${closed ? `Space "${closed}" is closed, but the` : "The"} worktree ${c.worktree} is kept: ${why}.`);
   if (row.verdict !== "SAFE") throw kept(`the worktree sweep says ${row.verdict} (${row.notes.join("; ")})`);
   const done = await remove(row.path, loc.on, c.repo).catch((e) => {

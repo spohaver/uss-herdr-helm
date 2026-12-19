@@ -562,6 +562,9 @@ an add box. Field text and comments are drawn as Markdown (see
   detached one on no branch (match it by folder or the rebase's `head-name`).
 - A bare repo writes no reflog for a new branch unless
   `core.logAllRefUpdates` is set, so it looks merged instead of untouched.
+- A squash-merged branch can stay on origin, so a reopened bead's new worktree
+  sits at the merged request's head: the sweep counts a request only if it ended
+  after the branch was made (its reflog), else untouched work reads SAFE.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
   Code's own `.claude/worktrees/`.
 
