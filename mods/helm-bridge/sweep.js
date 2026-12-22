@@ -174,6 +174,8 @@ async function unsavedCommits(r, path, baseList, landed) {
 // deletes them. So with such files, status runs on a copy of the index with the flags
 // cleared. A skip-worktree file that isn't there stays flagged: a sparse checkout.
 // status.showUntrackedFiles=no would likewise hide never-added files.
+// Checking runs no post-index-change hook: none for the copy's writes, and status
+// takes no optional lock, so it doesn't write an index it has refreshed.
 const AFTER_TAG = "${e#??}"; // the shell's: an ls-files -v line without its tag
 const STATUS = String.raw`
 cd "$1" || exit 1
@@ -185,10 +187,10 @@ xargs -0 sh -c 'for e; do case $e in [Ss]" "*) f=${AFTER_TAG}; if [ -e "$f" ] ||
 if [ -s "$d/assumed" ] || [ -s "$d/skipped" ]; then
   index=$(git rev-parse --git-path index) && cp -p "$index" "$d/index" || exit 1
   export GIT_INDEX_FILE="$d/index"
-  git update-index -z --no-assume-unchanged --stdin < "$d/assumed" || exit 1
-  git update-index -z --no-skip-worktree --stdin < "$d/skipped" || exit 1
+  git -c core.hooksPath=/dev/null update-index -z --no-assume-unchanged --stdin < "$d/assumed" || exit 1
+  git -c core.hooksPath=/dev/null update-index -z --no-skip-worktree --stdin < "$d/skipped" || exit 1
 fi
-git status --porcelain --untracked-files=normal
+git --no-optional-locks status --porcelain --untracked-files=normal
 `;
 
 async function dirtyFiles(r, path) {

@@ -319,6 +319,10 @@ checks for the layout and beads. These are for the areas detailed in
   `captain-watch.py --now`, never `READY TO CLEAN`, though `git status` there
   lists nothing. Flagged files that aren't edited, and a sparse checkout, read
   `clean`.
+- In a repo with a `post-index-change` hook, the sweep's report, a close-out's
+  check and `captain-watch.py --now` don't run it, in a worktree with flagged
+  files or without (`touch` a tracked file first, so `status` has something to
+  refresh).
 - With the watch running, launching a throwaway crew member wakes nobody while
   it works, and neither does another turn from one already reported ready to
   clean, its close-out, or having no crew left (the watch keeps running). Two

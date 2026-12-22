@@ -98,6 +98,8 @@ repo with many requests is read right:
   origin and a fork's `upstream`, six at a time, through `hostcli.js`) instead of
   one capped list, and the report carries `lookupCut` when one was cut. A failed
   lookup on `upstream` is left out.
+- The status check runs no `post-index-change` hook: `update-index` gets
+  `core.hooksPath=/dev/null`, and `status` takes no optional lock.
 - `terminals` leaves out panes whose tab is in another machine's space:
   `panes()` lists every machine's, and two machines may have the same paths.
 - An open request is ignored beside a merged or closed one when it is surely from

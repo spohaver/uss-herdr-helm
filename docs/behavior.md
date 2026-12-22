@@ -1150,6 +1150,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   uncommitted though plain `git status` there lists nothing; `git ls-files -v`
   names the flagged files. A skip-worktree file that isn't on disk keeps its
   flag, so a sparse checkout isn't a tree of deletions.
+  **Watch out:** writing an index runs the repo's `post-index-change` hook, the
+  copy's too, and `git status` writes the real one when it refreshes it. So
+  these checks run `update-index` with `-c core.hooksPath=/dev/null` (the null
+  device) and `status` with `--no-optional-locks`.
   **Watch out:** `panes()` lists every machine's terminals, and two machines can
   have the same paths. A pane carries no machine of its own, so the sweep leaves
   out those whose tab is in a space on another machine (`SpaceInfo.machine`). A
