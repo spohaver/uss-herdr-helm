@@ -503,7 +503,8 @@ With a scratch repo and remote:
   that is there, ▶ starts nothing and the notice names that worktree. With a
   worktree already on `<id>`, ▶ starts nothing either: the notice says to abort,
   or to `switch --detach` it, finish, and `switch <id>` back, which leaves it
-  clean.
+  clean. With the rebasing worktree's folder moved away, the missing-worktree
+  notice gives that same way to finish.
 - A deleted `--no-checkout` detached worktree is not said to hold staged changes.
 - With `<id>` still on origin after a merge-commit merge and the local branch
   gone, ▶ starts it on the default branch. After a squash merge it tracks

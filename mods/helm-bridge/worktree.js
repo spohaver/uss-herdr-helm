@@ -292,10 +292,17 @@ async function occupied(w, branch, main, cwd, on) {
   return lasting(`The folder for ${branch}'s worktree, ${w.path}, holds a worktree that ${state}, so nothing was started.${first}${keep}${use} ${unlock}git -C ${quoted(main)} worktree move ${quoted(w.path)} <new folder>. Then engage again.`);
 }
 
+// What to do about a rebase that will move `branch` while the checkout `at` is on it: finishing
+// it would leave that checkout with the old files staged against the new commit.
+function freeFirst(at, branch) {
+  const git = `git -C ${quoted(at)} switch`;
+  return `or to finish it run ${git} --detach first and ${git} ${quoted(branch)} after`;
+}
+
 // Why Engage stops at a worktree git still lists whose folder is missing or emptied, and what
 // to run. It is never replaced: the folder may only be moved or away (an unmounted drive), and
 // a new worktree would take over its record, so that the two shared one index and branch.
-async function stopped(w, branch, main, on) {
+async function stopped(w, branch, main, on, at = null) {
   const all = (await records(main, on) ?? []).filter((r) => !r.main);
   // By branch where git lists one, as a record's folder may be written another way.
   const recs = all.filter((r) => (w.branch ? r.branch === w.branch : r.path === w.path));
@@ -309,14 +316,16 @@ async function stopped(w, branch, main, on) {
     : " It is on a detached HEAD.";
   // git counts the branch as in use by it, so keeping the worktree alone doesn't let ▶ start.
   const busy = w.branch === branch ? null : rebasing === branch || queued ? "rebase" : bisecting === branch ? "bisect" : null;
-  const finish = busy ? ` If you keep it, finish or abort the ${busy} in it before engaging again.` : "";
+  // `at` is the bead's own checkout, when there is one.
+  const end = at && queued ? `abort the ${busy} in it, ${freeFirst(at, branch)}, before engaging again` : `finish or abort the ${busy} in it before engaging again`;
+  const finish = busy ? ` If you keep it, ${end}.` : "";
   const run = `git -C ${quoted(main)} worktree`;
-  const at = `The worktree for ${branch} at ${w.path}`;
-  if (w.locked) return lasting(`${at} is locked and its folder is missing or emptied, so nothing was started.${state} Put the folder back, or if you moved it run: ${run} repair <where it is now>.${finish} To give it up: ${run} unlock ${quoted(w.path)}, then engage again to be told how.`);
+  const what = `The worktree for ${branch} at ${w.path}`;
+  if (w.locked) return lasting(`${what} is locked and its folder is missing or emptied, so nothing was started.${state} Put the folder back, or if you moved it run: ${run} repair <where it is now>.${finish} To give it up: ${run} unlock ${quoted(w.path)}, then engage again to be told how.`);
   const only = await held(recs, main, on);
   const holds = only === null ? " What git still holds for it couldn't be checked, so look before discarding it."
     : only ? ` Git still holds ${only} for it, which discarding would delete.` : "";
-  return lasting(`${at} is missing or emptied, so nothing was started.${state}${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back.${finish} To discard it: move anything you want out of ${quoted(w.path)} and remove that folder, if it is there, then ${run} remove ${quoted(w.path)}. Then engage again.`);
+  return lasting(`${what} is missing or emptied, so nothing was started.${state}${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back.${finish} To discard it: move anything you want out of ${quoted(w.path)} and remove that folder, if it is there, then ${run} remove ${quoted(w.path)}. Then engage again.`);
 }
 
 // The main checkout's folder. Where git lists the git folder in its place (a submodule, a
@@ -346,9 +355,8 @@ async function heldElsewhere(rec, branch, cwd, on, at = null) {
   const other = rec.rebasing === branch || rec.bisecting === branch ? ""
     : ` The rebase${rec.rebasing && rec.rebasing !== "detached HEAD" ? ` of ${rec.rebasing}` : ""} moves ${branch} too (--update-refs).`;
   const where = rec.main ? await inMain(cwd, on) : `in the worktree at ${rec.path}`;
-  const git = at && `git -C ${quoted(at)} switch`;
   const todo = at
-    ? `Abort the ${busy} there, or to finish it run ${git} --detach first and ${git} ${quoted(branch)} after.`
+    ? `Abort the ${busy} there, ${freeFirst(at, branch)}.`
     : `Finish or abort the ${busy} there.`;
   return lasting(`${branch} is in an unfinished ${busy} ${where}, so nothing was started.${other} ${todo} Then engage again.`);
 }
@@ -385,7 +393,7 @@ export async function ensureWorktree({ cwd, on, branch }) {
     const mover = (await records(main, on))?.find((r) => r.queued.includes(branch));
     if (mover) {
       const w = list.slice(1).find((x) => x.path === mover.path);
-      throw await (w && await isGone(w, on) ? stopped(w, branch, main, on) : heldElsewhere(mover, branch, cwd, on, path));
+      throw await (w && await isGone(w, on) ? stopped(w, branch, main, on, path) : heldElsewhere(mover, branch, cwd, on, path));
     }
     return { path, created: false };
   }
