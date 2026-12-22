@@ -175,7 +175,8 @@ async function unsavedCommits(r, path, baseList, landed) {
 // cleared. A skip-worktree file that isn't there stays flagged: a sparse checkout.
 // status.showUntrackedFiles=no would likewise hide never-added files.
 // Checking runs no post-index-change hook: none for the copy's writes, and status
-// takes no optional lock, so it doesn't write an index it has refreshed.
+// takes no optional lock, so it doesn't write an index it has refreshed. Removing
+// turns hooks off too.
 const AFTER_TAG = "${e#??}"; // the shell's: an ls-files -v line without its tag
 const STATUS = String.raw`
 cd "$1" || exit 1
@@ -420,8 +421,9 @@ export async function remove(path, on, from = path, asks = undefined) {
     }
   }
 
-  // git's own check before removing runs status, so it needs the same override.
-  const removed = await r.exit("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", path]);
+  // git's own check before removing runs status, so it needs the same override, and
+  // no hooks: that status can write the index too.
+  const removed = await r.exit("git", ["-C", repo, "-c", "status.showUntrackedFiles=normal", "-c", "core.hooksPath=/dev/null", "worktree", "remove", path]);
   if (removed !== 0) {
     const stay = moves.length ? `; the parked files stay in ${parked}` : "";
     const unfinished = (why) => Object.assign(new Error(why), { unfinished: true });

@@ -99,7 +99,8 @@ repo with many requests is read right:
   one capped list, and the report carries `lookupCut` when one was cut. A failed
   lookup on `upstream` is left out.
 - The status check runs no `post-index-change` hook: `update-index` gets
-  `core.hooksPath=/dev/null`, and `status` takes no optional lock.
+  `core.hooksPath=/dev/null`, and `status` takes no optional lock. `git worktree
+  remove` gets the same `core.hooksPath`, for the `status` it runs itself.
 - `terminals` leaves out panes whose tab is in another machine's space:
   `panes()` lists every machine's, and two machines may have the same paths.
 - An open request is ignored beside a merged or closed one when it is surely from
