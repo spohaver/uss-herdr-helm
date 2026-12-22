@@ -268,6 +268,8 @@ checks for the layout and beads. These are for the areas detailed in
   doesn't.
 - An `http://` origin and a bead whose external ref is that repo's `http://`
   issue URL: New MR on its branch prefills `Closes #n`.
+- A bead whose external ref is the repo's issue URL with other letter case in
+  the host or path than `origin`: New PR/MR on its branch prefills `Closes #n`.
 
 ## Captain
 

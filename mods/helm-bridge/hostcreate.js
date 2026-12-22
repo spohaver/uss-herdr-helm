@@ -26,7 +26,7 @@ export function closesRef(repo, ref, web) {
   const url = String(ref).replace(/\/+$/, "");
   const hosts = web?.replace(/:\d+$/, "") === repo.host ? [repo.host, web] : [repo.host];
   const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  m = new RegExp(`^https?://(?:${hosts.map(literal).join("|")})/${literal(repo.path)}/(?:-/)?(?:issues|work_items)/(\\d+)$`).exec(url);
+  m = new RegExp(`^https?://(?:${hosts.map(literal).join("|")})/${literal(repo.path)}/(?:-/)?(?:issues|work_items)/(\\d+)$`, "i").exec(url);
   return m ? m[1] : null;
 }
 

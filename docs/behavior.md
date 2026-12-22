@@ -668,7 +668,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   a host served without TLS, `http://`; it may carry the
   port of a web `origin` that a sign-in by name alone leaves out; an ssh
   `origin` names no web port, so on GitLab the URL may carry the one in
-  `glab`'s `api_host` for that host). With no
+  `glab`'s `api_host` for that host). The URL
+  matches in any letter case, host and path, as both hosts read them. With no
   bead, the title is the last commit's subject. Notes say what will be pushed
   ("isn't on origin yet: opening pushes it first", "N commits not pushed yet") and
   warn when nothing is ahead of the base; the button reads PUSH AND OPEN then.
