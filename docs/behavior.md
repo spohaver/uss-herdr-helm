@@ -1023,7 +1023,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
     (when the repo has one), asks again, runs the screen, clean-worktree and
     terminals checks once more, then ends the terminal with `hc kill`, runs
     `lsof +D <worktree>` alone and removes the worktree and branch (`git worktree
-    remove`, `branch -d`, never forced) only when it ran and printed nothing. It
+    remove`, `branch -d`, never forced) only when it ran and printed nothing. When
+    `-d` refuses (work on origin's base while the local one is behind), it
+    fetches, sets the branch's upstream to origin's base and runs `-d` again, so
+    git still makes the merged check. It
     differs from the helm's close-out in two ways: there is no sweep verdict, and
     ignored files are named to the owner and deleted with the worktree, not parked
     under `.scratch/parked/`. The crew's space closed by itself when its terminal

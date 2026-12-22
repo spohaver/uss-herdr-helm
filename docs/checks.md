@@ -555,6 +555,10 @@ With a scratch repo and remote:
   left behind it, Remove and a close-out delete the branch too. With a tag of the
   same name on a merged commit and the branch itself not merged, the branch is
   not force-deleted.
+- By hand (`captain.md`, Closing out without the helm), with the branch merged
+  into origin's default branch and local `main` left behind it: the first
+  `branch -d` refuses, and after the fetch and `--set-upstream-to` the second
+  deletes it. With the branch not merged, both refuse and it stays.
 - With a tag named like an unmerged bead's branch on a base commit, the sweep
   doesn't say "merged into base" and `closeout.check` answers `merge` with the
   commits ahead. With a tag named `origin/<default branch>` (with no
