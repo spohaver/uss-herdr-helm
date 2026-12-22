@@ -65,13 +65,14 @@ export class HostCreate {
   // The branch, what of it is on origin, its base and its bead; then the prefill.
   async prepare() {
     const w = this.where;
-    const branch = out(await git(["rev-parse", "--abbrev-ref", "HEAD"], w));
+    // Not --abbrev-ref: beside a tag of the same name that answers "heads/<branch>".
+    const branch = out(await git(["rev-parse", "--symbolic-full-name", "HEAD"], w))?.replace(/^refs\/heads\//, "");
     if (!branch || branch === "HEAD") throw new Error("No branch is checked out here.");
     const upstream = out(await git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"], w));
     const unpushed = upstream ? Number(out(await git(["rev-list", "--count", "@{u}..HEAD"], w)) ?? 0) : null;
     const base = (await defaultBranch(this.repo, w)) ?? "main";
     this.base.set_value(base);
-    const ahead = Number(out(await git(["rev-list", "--count", `origin/${base}..HEAD`], w)) ?? NaN);
+    const ahead = Number(out(await git(["rev-list", "--count", `refs/remotes/origin/${base}..HEAD`], w)) ?? NaN);
     let bead = null;
     const prefix = beadPrefix(Object.keys(queue()?.titles ?? {}));
     for (const id of beadCandidates({ head: branch, title: "" }, prefix)) {
@@ -158,7 +159,7 @@ export class HostCreate {
           .child(div().min_w(0).truncate().font_family(MONO).text_size(12).text_color(t.foreground).child(`${GLYPH.branch} ${i.branch}`))
           .child(div().font_family(MONO).text_size(12).text_color(t.dim).child("→"))
           .child(box(Input.new(this.base).h(28)).w(180).font_family(MONO)))
-        .when(!i.upstream, (el) => el.child(note(`${i.branch} isn't on origin yet: opening pushes it first (git push -u origin ${i.branch}).`)))
+        .when(!i.upstream, (el) => el.child(note(`${i.branch} isn't on origin yet: opening pushes it first (git push -u origin refs/heads/${i.branch}).`)))
         .when(Boolean(i.upstream) && i.unpushed > 0, (el) => el.child(note(`${i.unpushed} commit${i.unpushed === 1 ? "" : "s"} not pushed yet: opening pushes ${i.unpushed === 1 ? "it" : "them"} first.`)))
         .when(i.ahead === 0, (el) => el.child(note(`No commits on ${i.branch} that ${this.base.value() || "the base"} doesn't have: there's nothing to review yet.`, true)))
         .when(Boolean(i.bead), (el) => el.child(note(`From ${i.bead.id}${i.closes ? `; closes #${i.closes} on merge` : ""}.`)));

@@ -134,7 +134,7 @@ export function defaultBranch(repo, where) {
 
 // Pushes a branch to origin, setting it as its upstream. A failure throws git's last line.
 export async function pushBranch(branch, where) {
-  const r = await exec("git", ["push", "-u", "origin", branch], { cwd: where.cwd, on: where.on, timeout: 120000 }).catch(() => null);
+  const r = await exec("git", ["push", "-u", "origin", `refs/heads/${branch}`], { cwd: where.cwd, on: where.on, timeout: 120000 }).catch(() => null);
   if (r?.code !== 0) throw new Error(`git push: ${(r?.stderr ?? "").split("\n").map((l) => l.trim()).filter((l) => l && !/^remote:\s*$/.test(l)).pop() ?? "failed"}`);
 }
 

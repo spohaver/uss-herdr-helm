@@ -454,7 +454,7 @@ an add box. Field text and comments are drawn as Markdown (see
   PRs/MRs, the watcher), `glab mr list` (PRs/MRs), `gh pr view|comment|ready|review|close|reopen`,
   `gh label list`, `gh repo view`, `gh pr merge|create`, `gh api` and `glab
   mr view|update|approve|revoke|merge|create` / `glab api` (the PR/MR brief
-  and New PR/MR), `git push -u origin <branch>` (New PR/MR, when the branch
+  and New PR/MR), `git push -u origin refs/heads/<branch>` (New PR/MR, when the branch
   or some commits aren't on origin), `gh issue view|close|reopen|comment|create`,
   `gh api graphql` and `glab issue view|update|create` / `glab api` (the
   issue brief and New issue), `gh issue list|view` and `glab

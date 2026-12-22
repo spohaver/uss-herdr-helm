@@ -433,7 +433,7 @@ export async function ensureWorktree({ cwd, on, branch }) {
     if (tracked && !merged) {
       // Made by hand rather than `worktree add --track -b`, to give its reflog that entry.
       await git(["-c", "core.logAllRefUpdates=true", "update-ref", "-m", TRACKED, `refs/heads/${branch}`, remote, ""], main, on);
-      await git(["branch", `--set-upstream-to=origin/${branch}`, branch], main, on);
+      await git(["branch", `--set-upstream-to=refs/remotes/origin/${branch}`, branch], main, on);
       if (!await holds(start, remote)) behind = start.replace(/^refs\/(remotes|heads)\//, "");
     } else add = ["worktree", "add", "--no-track", "-b", branch, path, merged ?? start];
   }

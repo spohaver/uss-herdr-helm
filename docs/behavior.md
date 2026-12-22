@@ -668,11 +668,13 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
 - **New PR/MR** (hostcreate.js, a 600×620 dialog, 600×560 for an issue, from the list's + or from
   a row at the top of the open list, "⎇ <branch> has no PR · NEW PR", shown
   when the checked-out branch isn't the default branch and has no open
-  PR/MR). It reads the branch (`git rev-parse --abbrev-ref HEAD`), its
+  PR/MR). It reads the branch (`git rev-parse --symbolic-full-name HEAD`, not
+  `--abbrev-ref`, which answers `heads/<branch>` beside a tag of the same
+  name; it pushes `refs/heads/<branch>`), its
   upstream (`@{u}`) and unpushed commits (`rev-list --count @{u}..HEAD`), the
   default branch (`gh repo view --json defaultBranchRef`, GitLab's
   `default_branch`; cached an hour) as the base, which can be edited, and
-  commits ahead of `origin/<base>`. The branch's bead (as the brief finds it)
+  commits ahead of `refs/remotes/origin/<base>`. The branch's bead (as the brief finds it)
   fills the title as `<title> (<id>)` and the description, plus `Closes #n`
   when the bead's external ref is one of this repo's issues (`gh-<n>` on
   github.com, `gl-<n>` on gitlab.com, or the issue's URL, `https://` or, for
