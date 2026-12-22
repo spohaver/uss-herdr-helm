@@ -480,7 +480,8 @@ With a scratch repo and remote:
   worktree list` is unchanged (never a second worktree at that path).
 - A worktree at the folder ▶ would make, left on another branch or detached:
   ▶ starts nothing, and the notice says to `switch` or `move` it (with commits on
-  no branch, to name them first). After either command, the next ▶ starts.
+  no branch, to name them first). After either command, the next ▶ starts. With
+  no local `<id>` branch it offers only `move`.
 - With the worktrees root a symlink to a folder that is gone, and the bead's
   folder registered on another branch, ▶ gives the missing-worktree notice.
 - With a missing worktree stopped in another branch's `rebase --update-refs`

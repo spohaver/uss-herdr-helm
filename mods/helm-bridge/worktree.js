@@ -260,14 +260,16 @@ async function occupied(w, branch, main, on) {
   const of = busy === "rebase" ? rec.rebasing : rec?.bisecting;
   const state = busy ? `is mid-${busy}${!of || of === "detached HEAD" || /^[0-9a-f]{40,64}$/.test(of) ? "" : ` of ${of}`}`
     : w.branch ? `is on ${w.branch}` : "is on a detached HEAD";
-  // A branch that is here or on origin is switched to; else it is made from what is there.
-  const exists = await hasRef(`refs/heads/${branch}`, main, on) || await hasRef(`refs/remotes/origin/${branch}`, main, on);
+  // Only a branch that is here is switched to. Making one there would start it from whatever
+  // is checked out, or an old copy of origin's: Engage does that properly once it is moved.
+  const exists = await hasRef(`refs/heads/${branch}`, main, on);
   const at = `git -C ${quoted(w.path)}`;
   const loose = !busy && w.detached && (await git(["rev-list", "-n1", "HEAD", "--not", "--branches", "--tags", "--remotes", "--"], w.path, on)).out;
   const keep = loose && exists ? ` It has commits on no branch, which switching would leave behind: name them first with ${at} branch <name>.` : "";
   const first = busy ? ` Finish or abort the ${busy} in it first.` : "";
   const unlock = w.locked ? `git -C ${quoted(main)} worktree unlock ${quoted(w.path)}, then ` : "";
-  return lasting(`The folder for ${branch}'s worktree, ${w.path}, holds a worktree that ${state}, so nothing was started.${first}${keep} To use it for this bead: ${at} switch ${exists ? "" : "-c "}${branch}. To keep it as it is, move it: ${unlock}git -C ${quoted(main)} worktree move ${quoted(w.path)} <new folder>. Then engage again.`);
+  const use = exists ? ` To use it for this bead: ${at} switch ${branch}. To keep it as it is, move it:` : " Move it:";
+  return lasting(`The folder for ${branch}'s worktree, ${w.path}, holds a worktree that ${state}, so nothing was started.${first}${keep}${use} ${unlock}git -C ${quoted(main)} worktree move ${quoted(w.path)} <new folder>. Then engage again.`);
 }
 
 // Why Engage stops at a worktree git still lists whose folder is missing or emptied, and what

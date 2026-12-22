@@ -160,11 +160,13 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   another branch then checked out); the notice says which, and for one holding
   it that way, to finish or abort the rebase or bisect if the worktree is kept.
   A worktree that **is** at that folder but detached, on another branch or left
-  mid-rebase or mid-bisect stops Engage too, with a five-minute notice: `git -C
-  <folder> switch <bead id>` (`switch -c` when the branch is neither here nor on
-  origin) or `git worktree move` it (`unlock` first if locked), after finishing
-  what is unfinished. A detached one with commits on no branch is told to name
-  them before switching. An existing branch is checked out as it is; else, after a `git fetch
+  mid-rebase or mid-bisect stops Engage too, with a five-minute notice: finish
+  what is unfinished, then `git -C <folder> switch <bead id>` or `git worktree
+  move` it (`unlock` first if locked). `switch` is offered only for a local
+  branch: making one there would start it from whatever is checked out, or a
+  stale copy of origin's, so it is only moved and the next Engage makes the
+  branch. A detached one with commits on no branch is told to name them before
+  switching. An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
   when it has commits the default branch lacks, and the agent's task says so if
   it also lacks some of the default branch's (merged by a squash, perhaps); one
