@@ -145,7 +145,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   checkout, the agent starts there (`mainCheckout`, as git lists the git folder
   for a submodule or a separate git dir). Where nothing records that folder (a
   linked worktree of a separate git dir), nothing is started and a notice that
-  stays five minutes says so. A worktree git still lists but whose folder is
+  stays five minutes says so. Engage lists the repository's worktrees from the
+  folder it was asked in, not from the top folder git names for it: in a
+  submodule's git folder that is `core.worktree`'s, which `submodule deinit`
+  may have emptied, where git acts on the superproject. A worktree git still
+  lists but whose folder is
   gone, moved or emptied (its `.git` file is gone, which covers a locked one:
   git never marks that prunable) is never replaced, as it may only be away (an
   unmounted drive) and a new one would take over its record: nothing is started,

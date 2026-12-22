@@ -366,21 +366,23 @@ export const TRACKED = "helm: tracked from origin, with work of its own";
 export async function ensureWorktree({ cwd, on, branch }) {
   const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
   if (!top.ok) throw new Error(`${cwd} is not in a git repository.`);
-  const list = parseList((await git(["worktree", "list", "--porcelain"], top.out, on)).out);
-  const main = list[0]?.path ?? top.out;
+  // git is asked from `cwd`, never from that top: in a git folder it is core.worktree's folder,
+  // which `submodule deinit` may have emptied, where git acts on the superproject.
+  const list = parseList((await git(["worktree", "list", "--porcelain"], cwd, on)).out);
+  const main = list[0]?.path ?? cwd;
   const existing = list.find((w) => w.branch === branch);
   if (existing) {
     if (await isGone(existing, on, existing !== list[0])) throw await stopped(existing, branch, main, on);
-    return { path: existing === list[0] ? await checkoutOf(existing.path, branch, top.out, on) : existing.path, created: false };
+    return { path: existing === list[0] ? await checkoutOf(existing.path, branch, cwd, on) : existing.path, created: false };
   }
 
   const root = await worktreeRoot(on);
   const place = `/${main.split("/").pop()}/${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
   const path = `${root}${place}`;
   const found = await inTheWay(list.slice(1), { branch, path, place, main, on });
-  if (found) throw await (found.gone ? stopped(found.w, branch, main, on) : occupied(found.w, branch, main, top.out, on));
+  if (found) throw await (found.gone ? stopped(found.w, branch, main, on) : occupied(found.w, branch, main, cwd, on));
   const inUse = (await records(main, on))?.find((r) => r.main && holdsBranch(r, branch));
-  if (inUse) throw await heldByMain(inUse, branch, top.out, on);
+  if (inUse) throw await heldByMain(inUse, branch, cwd, on);
   let add = ["worktree", "add", path, branch], behind = null, stale = null;
   if (!await hasRef(`refs/heads/${branch}`, main, on)) {
     // So that work from another machine is seen. No origin, or no answer: what is here.

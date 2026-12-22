@@ -320,7 +320,9 @@ checks for the layout and beads. These are for the areas detailed in
   Asked from the submodule's git folder, they answer the same: the checkout
   while it is there, the git folder after the deinit. After the deinit, Engage
   from that linked worktree on the branch the main checkout had stops rather
-  than using the emptied folder.
+  than using the emptied folder. So does Engage on that branch from the
+  submodule's git folder; on another bead it makes the submodule's worktree,
+  and the superproject gets no worktree or branch.
 - With the main checkout on a detached `HEAD`, or on another branch holding a
   crew worktree's commit, `captain-watch.py --now` reads that worktree `not
   merged`, never `READY TO CLEAN`, until the default branch holds the commit.
