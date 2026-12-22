@@ -16,10 +16,11 @@
 // is on is decided as everywhere else in the helm (common.js), not by name; requests
 // are read per branch, of any author, from origin and a fork's upstream, through the
 // helm's own gh/glab runner (hostcli.js); the main checkout is found by worktree.js,
-// and git's first worktree entry is never a candidate.
+// and git's first worktree entry is never a candidate; a branch named for a bead that
+// isn't closed is never finished.
 
 import { exec, panes, spaces } from "herdr";
-import { originRepo } from "./common.js";
+import { bd, oldBd, originRepo } from "./common.js";
 import { cli, ghRepo, glPages } from "./hostcli.js";
 import { mainCheckout, originDefault, staleNote, TRACKED } from "./worktree.js";
 
@@ -275,10 +276,29 @@ function worktreeList(out) {
   }).filter((w) => w.path);
 }
 
+// The beads that aren't closed among those named for `branches`, as { id: status }: git alone
+// takes a reopened bead's untouched worktree for a finished one. {} where there is no bd or
+// no database, or bd is one the helm won't run; null when bd didn't answer, so that nothing
+// is called finished unasked.
+async function openBeads(r, cwd, branches) {
+  const ids = branches.filter((b) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(b) && !PROTECTED_BRANCHES.has(b));
+  if (!ids.length || await oldBd(r.on)) return {};
+  const found = await r.exit("sh", ["-c", "command -v bd"]);
+  if (found !== 0) return found === null ? null : {};
+  try {
+    const list = (await bd(["list", "--all", "--limit", "0", "--id", ids.join(",")], { cwd, on: r.on })) ?? [];
+    return Object.fromEntries(list.filter((b) => b.status !== "closed").map((b) => [b.id, b.status]));
+  } catch (e) {
+    // Not common.js's noDatabase, which also takes any mention of bd init.
+    return /no beads database/i.test(String(e?.message ?? e)) ? {} : null;
+  }
+}
+
 // sweep.py report, for one repo: a row per worktree with its verdict and why. `only` keeps
 // to one branch's worktree (the close-out, which asks again and again). `over` says the work
-// there is known to be done (the close-out's bead is closed), so requests count however old.
-export async function report(repo, on, only, over = false, asks = undefined) {
+// there is known to be done (the close-out's bead is closed), so requests count however old
+// and bd isn't asked. `from` is the folder to ask bd in: a bare repo holds no database.
+export async function report(repo, on, only, over = false, asks = undefined, from = repo) {
   const r = runner(on);
   const listOut = await r.git(repo, "worktree", "list", "--porcelain");
   if (listOut === null) throw new Error(`git worktree list failed in ${repo}`);
@@ -286,18 +306,20 @@ export async function report(repo, on, only, over = false, asks = undefined) {
   const all = worktreeList(listOut).slice(1).filter((w) => w.path !== repo);
   const skipped = all.filter((w) => APP_WORKTREE_ROOTS.some((root) => w.path.includes(root)));
   const candidates = all.filter((w) => !skipped.includes(w) && (!only || w.branch === only));
-  const [{ list: baseList, stale }, reqs, procs, terms] = await Promise.all([
-    bases(r, repo, asks), requests(r, repo, candidates.map((w) => w.branch)), processes(r), terminals(r),
+  const branches = candidates.map((w) => w.branch);
+  const [{ list: baseList, stale }, reqs, procs, terms, beads] = await Promise.all([
+    bases(r, repo, asks), requests(r, repo, branches), processes(r), terminals(r),
+    over ? {} : openBeads(r, from, branches),
   ]);
   const rows = [];
   // A few at a time: each runs several git commands.
   for (let i = 0; i < candidates.length; i += 6) {
-    rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, stale, reqs, procs, terms, over))));
+    rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, stale, reqs, procs, terms, over, beads))));
   }
   return { repo, stale: stale && staleNote(stale), host: reqs.host, lookupFailed: reqs.byBranch === null, lookupCut: reqs.cut, rows, skipped: skipped.length };
 }
 
-async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, terms, over) {
+async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, terms, over, beads) {
   const byBranch = reqs.byBranch;
   // A request that had ended before the branch or this worktree was made here says nothing of
   // it: a bead reopened and engaged again sits at its squash-merged request's head, not yet
@@ -342,13 +364,17 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   // again (to carry it on), which sits at that request's head.
   const log = state === "CLOSED" ? await r.git(repo, "reflog", "show", "--format=%gs", ref) : null;
   const dropped = state === "CLOSED" && !unlogged && !(log && !madeHere(log));
-  const finished = !onBase && !notStarted && (landed || dropped);
+  const done = !onBase && !notStarted && (landed || dropped);
+  const status = beads && Object.hasOwn(beads, branch) ? beads[branch] : null;
+  const finished = done && !status;
+  const unasked = finished && beads === null;
 
   let verdict;
   if (onBase) verdict = "KEEP";
   else if (!branch || gitFailed) verdict = here.length ? "KEEP" : "ASK";
   else if (here.length && (dirty.length || unsaved)) verdict = "KEEP";
   else if (dirty.length || unsaved) verdict = "ASK";
+  else if (unasked) verdict = here.length ? "KEEP" : "ASK";
   else if (here.length) verdict = finished ? "CLOSE" : "KEEP";
   else if (pids === null) verdict = finished ? "ASK" : "KEEP"; // can't see processes: never SAFE
   else if (pids.length) verdict = "ASK";
@@ -361,6 +387,8 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   if (landed && !state) notes.push("merged into base");
   if (unlogged && !landed && (notStarted || state === "CLOSED")) notes.push("no reflog, so nothing shows it was committed to");
   else if (notStarted) notes.push(redone ? "not committed to in this worktree" : "never committed to");
+  if (done && status) notes.push(`its bead is ${status}, not closed`);
+  if (unasked) notes.push("couldn't ask bd whether its bead is closed");
   if (gitFailed) notes.push("git status or git log failed here");
   if (dirty?.length) notes.push(`${dirty.length} uncommitted`);
   if (unsaved) notes.push(`${unsaved} commit${unsaved === 1 ? "" : "s"} on no remote or base`);

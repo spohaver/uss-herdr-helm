@@ -36,7 +36,7 @@ export class Sweep {
       try {
         const repo = await mainCheckout(cwd, on);
         if (!repo) throw new Error(`${cwd} isn't in a git repo`);
-        this.data = await report(repo, on);
+        this.data = await report(repo, on, undefined, false, undefined, cwd);
       } catch (e) { this.error = String(e?.message ?? e); }
       finally { this.scanning = false; cx.notify(); }
     });

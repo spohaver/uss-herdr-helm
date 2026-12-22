@@ -367,7 +367,8 @@ an add box. Field text and comments are drawn as Markdown (see
   [Captain](docs/behavior.md#captain).
 - **Worktree sweep** (option `worktree_sweep`): a dialog giving each worktree
   SAFE, CLOSE, ASK or KEEP. It never removes one with uncommitted files,
-  unpushed commits, an open terminal or a running process. Untracked files count
+  unpushed commits, an open terminal or a running process. A branch named for a
+  bead that isn't closed is never finished. Untracked files count
   even where git config hides them from `status`, and so do edits to files
   flagged assume-unchanged or skip-worktree.
   [Worktree sweep](docs/behavior.md#worktree-sweep).
@@ -571,7 +572,8 @@ an add box. Field text and comments are drawn as Markdown (see
 - A squash-merged branch can stay on origin, so a reopened bead's new worktree
   sits at the merged request's head: the sweep counts a request only if it ended
   after the branch and worktree were made (their reflogs: an old local branch
-  may get a new worktree), else untouched work reads SAFE.
+  may get a new worktree), else untouched work reads SAFE. A reopened bead's
+  worktree that was never removed looks finished to git: ask the bead's status.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
   Code's own `.claude/worktrees/`.
 

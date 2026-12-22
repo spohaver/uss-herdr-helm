@@ -533,6 +533,13 @@ With a scratch repo and remote:
 
 ## Worktree sweep
 
+- With a merged bead's worktree never removed, reopen the bead and ▶ (the
+  worktree is reused): the sweep shows KEEP, "its bead is open, not closed" or
+  "in_progress", with the terminal open and after closing it. Close the bead and
+  it reads SAFE again. A finished worktree on a branch no bead is named for, and
+  one in a repo with no beads database, read as before.
+- With the repo's Dolt server stopped, a finished worktree shows ASK, "couldn't
+  ask bd", with no Remove button.
 - With the same repo at the same paths on this computer and on a machine, a
   terminal in a finished worktree on one leaves that worktree SAFE in the other's
   sweep, and Remove goes through there. A terminal on the swept machine still

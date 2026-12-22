@@ -1097,7 +1097,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Herdr terminal is open in it with uncommitted files or commits on no remote
   or base; ASK with those and no terminal; CLOSE when finished with a terminal
   open; ASK when processes run in it (`lsof`) or they can't be listed; SAFE when
-  finished; else KEEP. Finished means its MR/PR merged or closed (one counts
+  finished; else KEEP. A branch named for a bead that isn't closed is never
+  finished (the row says the bead's status). Otherwise finished means its MR/PR
+  merged or closed (one counts
   only if the branch holds nothing past its head) or the branch, once committed
   to, is an ancestor of a base. Requests are read per branch, six at a time, by
   any author, from origin and, in a fork, from `upstream` too (`gh pr list -R
@@ -1123,6 +1125,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   request counts, and an untouched worktree at a merged request's head reads
   SAFE.
   A request closed unmerged finishes only a branch with a commit made here.
+  The bead's status is asked with one `bd list --all --id <branches>` from the
+  shown folder (a bare repo holds no database of its own). A branch no bead is
+  named for, a repo with no beads database, a machine with no `bd` and one with
+  a `bd` too old to run are all judged by git and the requests alone. When `bd`
+  fails any other way, a worktree that would be finished is ASK instead (KEEP
+  with a terminal open), with the reason on its row. The close-out of a closed
+  bead doesn't ask.
+  **Watch out:** git alone can't tell a reopened bead's untouched worktree from
+  a finished one: its commits are the merged ones.
   A merged or closed request counts only if it ended after the branch and this
   worktree were made here: the later of the date of the branch reflog's first
   entry (when that is the branch's making: git's, or Engage's) and of the
@@ -1140,17 +1151,18 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   by more than the time since the merge counts the old request, and one fast by
   more than the time from making a worktree to its merge leaves that merged one
   KEEP. So does a worktree made only after its branch's squash merge, to look at
-  it, say. A kept branch merged by a merge commit or fast-forward is in the base
-  itself, so its new worktree still reads finished. So does one rebased or reset
-  onto the base before its old worktree was removed, and a reopened bead's
-  worktree that was never removed. A first entry that has expired dates nothing:
+  it, say. By git alone, a kept branch merged by a merge commit or fast-forward
+  is in the base itself, so its new worktree reads finished, as does one rebased
+  or reset onto the base before its old worktree was removed, and a worktree
+  that was never removed: only the bead's status keeps a reopened one. A first
+  entry that has expired dates nothing:
   with both expired every request and Engage's entry count, and if a reflog
   can't be read the verdict is ASK (KEEP with a terminal open). The close-out of
   a closed bead takes no account of dates or of what the tracked commit or the
   worktree's first one is in.
   **Watch out:** a squash-merged branch can stay on origin, so a bead reopened
   and engaged again is tracked at the merged request's very head: by the commits
-  alone its untouched worktree is finished, and reads SAFE.
+  alone its untouched worktree is finished.
   The base is `origin/HEAD`'s branch, or the new default when that one is gone
   from origin (see Engage). With no `origin/HEAD`, the
   bases are `main` or `master` and origin's copy of it. **Watch out:** git reads
