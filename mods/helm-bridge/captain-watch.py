@@ -217,9 +217,11 @@ def git_facts(path, base, bead):
         tips.append(f"refs/heads/{bead}")
     merged = all(any(sh(["git", "merge-base", "--is-ancestor", tip, ref], cwd=path).returncode == 0 for ref in refs)
                  for tip in tips)
-    # The bead's branch, else the one checked out; detached with neither, there is none to ask.
-    branch = bead if len(tips) > 1 else sh(["git", "symbolic-ref", "-q", "--short", "HEAD"], cwd=path).stdout.strip()
-    worked = not branch or has_work(path, branch)
+    # The bead's branch, else the one checked out (not --short: a tag of the same name lengthens
+    # that). Detached with neither, no branch shows work.
+    head = sh(["git", "symbolic-ref", "-q", "HEAD"], cwd=path).stdout.strip()
+    branch = bead if len(tips) > 1 else head.removeprefix("refs/heads/")
+    worked = bool(branch) and has_work(path, branch)
     return {"dirty": dirty, "merged": merged, "worked": worked, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
 
 

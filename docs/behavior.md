@@ -880,9 +880,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   leave commits on it. With no default branch nothing reads
   merged or ready. Merged alone isn't ready: a branch nothing was committed to
   sits on its base too, so the reflog of the bead's branch (else the one checked
-  out; a detached worktree with no bead branch has none to ask) must show work, as close-out asks
+  out) must show work, as close-out asks
   (a commit, cherry-pick or revert, or Engage's entry for one tracked from
-  origin with work of its own). Without it, or with no reflog, the worktree
+  origin with work of its own). Without it, with no reflog, or detached with no
+  bead branch, the worktree
   reads `no commits of its own`, never `READY TO CLEAN`. **Watch out:** don't go by the main checkout's `HEAD`:
   detached (common in submodules), every worktree's `HEAD` is an ancestor of its
   own `HEAD`, and on another branch it reads merged into that one. It blocks in `hc wait` on each working one (at
