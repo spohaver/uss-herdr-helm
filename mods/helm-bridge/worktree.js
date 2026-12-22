@@ -56,8 +56,8 @@ export async function mainCheckout(cwd, on) {
   }
   // A submodule's git folder says where its checkout is: in its config, or in config.worktree
   // once sparse-checkout has turned that on. Only these are read, as git ignores a global one.
-  // `submodule deinit` can't unset the latter, and git in the emptied folder is the
-  // superproject's, so a path from there has to have its .git still.
+  // `submodule deinit` can't unset the latter, so its path may since be emptied, where git is the
+  // superproject's, or hold another repository: git there has to be using this git folder.
   const own = await git(["config", "--file", `${common}/config`, "--bool", "--get", "extensions.worktreeConfig"], cwd, on);
   let set, fromWorktree;
   for (const file of own.out === "true" ? ["config.worktree", "config"] : ["config"]) {
@@ -68,7 +68,7 @@ export async function mainCheckout(cwd, on) {
   if (set.ok && set.out) {
     const real = await exec("realpath", [set.out.startsWith("/") ? set.out : `${common}/${set.out}`], { on, timeout: 10000 });
     const path = real.stdout.trim();
-    if (real.code === 0 && (!fromWorktree || (await exec("test", ["-e", `${path}/.git`], { on, timeout: 10000 })).code === 0)) return path;
+    if (real.code === 0 && (!fromWorktree || (await git(["rev-parse", "--path-format=absolute", "--git-dir"], path, on)).out === common)) return path;
   }
   return parseList((await git(["worktree", "list", "--porcelain"], cwd, on)).out)[0]?.path ?? common;
 }

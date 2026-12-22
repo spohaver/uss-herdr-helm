@@ -1088,10 +1088,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Engage and the close-out) finds it: its own top folder; from a linked
   worktree, the submodule's `core.worktree` (from its `config`, or
   `config.worktree` where sparse-checkout moved it; never a global one) or git's
-  first worktree entry. A path from `config.worktree` counts only while it has a
-  `.git`, as `submodule deinit` leaves it behind. A bare repo has no checkout, so
-  it is the bare folder; so is a separate git dir's git folder when asked from a
-  linked worktree (nothing records where the checkout is).
+  first worktree entry. From a linked worktree, a path from
+  `config.worktree` counts only while git there uses this git folder, as
+  `submodule deinit` leaves it behind. A bare repo has no checkout, so it is the
+  bare folder; so is a separate git dir's git folder when asked from a linked
+  worktree (nothing records where the checkout is).
   When a move or `git worktree remove` fails, the parked files are put back,
   including one whose move timed out after moving it. The error says they were
   put back only when each is confirmed in place; else it names the ones that
