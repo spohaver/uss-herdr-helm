@@ -505,8 +505,8 @@ With a scratch repo and remote:
   that bead.
 - In Current checkout mode, the same with that tab's terminal in a subfolder of
   the checkout and ▶ from its top, and with the tab at the top and ▶ from a
-  subfolder; a bead tab in a linked worktree nested inside the checkout isn't
-  named.
+  subfolder; a bead tab whose terminal and space are both in a linked worktree
+  nested inside the checkout isn't named.
 
 - In a clone of a throwaway repo, rename the default branch on origin (and its
   `HEAD`), leaving `origin/HEAD` here alone: ▶ on a new bead starts from the

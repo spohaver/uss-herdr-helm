@@ -29,9 +29,9 @@ export async function inGitRepo(cwd, on) {
 
 // The top of the Git working tree `dir` is in, so that two folders of one checkout compare
 // equal and a linked worktree nested in it doesn't. `dir` itself when git can't say (a plain
-// folder, or one that is gone).
+// folder, or one that is gone). Engage waits on it, so a folder that hangs gets 10 s.
 export async function topLevel(dir, on) {
-  const r = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], dir, on).catch(() => null);
+  const r = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], dir, on, 10000).catch(() => null);
   return r?.ok ? r.out : dir;
 }
 
