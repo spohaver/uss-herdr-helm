@@ -295,7 +295,9 @@ checks for the layout and beads. These are for the areas detailed in
 - With the main checkout on a detached `HEAD`, or on another branch holding a
   crew worktree's commit, `captain-watch.py --now` reads that worktree `not
   merged`, never `READY TO CLEAN`, until the default branch holds the commit.
-  With the default branch ahead of its upstream it is not ready either.
+  With the default branch ahead of its upstream (or of `origin`'s copy, with no
+  upstream set) it is not ready either, and neither is a worktree detached at the
+  default branch while the bead's branch holds an unmerged commit.
 - A crew worktree with an edit to a file flagged `update-index
   --assume-unchanged` or `--skip-worktree` reads `1 uncommitted` in
   `captain-watch.py --now`, never `READY TO CLEAN`, though `git status` there

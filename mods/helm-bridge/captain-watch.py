@@ -185,19 +185,26 @@ def default_branch(main):
     return None
 
 
-def git_facts(path, base):
+def git_facts(path, base, bead):
     dirty = uncommitted(path)
     # Origin's copy counts too: work can get there while the local branch is behind.
     refs = [f"refs/heads/{base}", f"refs/remotes/origin/{base}"] if base else []
-    merged = any(sh(["git", "merge-base", "--is-ancestor", "HEAD", ref], cwd=path).returncode == 0 for ref in refs)
+    # The bead's branch too: a detached worktree (a rebase stopped part way) can leave its commits behind.
+    tips = ["HEAD"]
+    if sh(["git", "rev-parse", "--verify", "-q", f"refs/heads/{bead}"], cwd=path).returncode == 0:
+        tips.append(f"refs/heads/{bead}")
+    merged = all(any(sh(["git", "merge-base", "--is-ancestor", tip, ref], cwd=path).returncode == 0 for ref in refs)
+                 for tip in tips)
     return {"dirty": dirty, "merged": merged, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
 
 
 def unpushed(main, base):
-    """Commits of the default branch its upstream lacks, whatever is checked out."""
+    """Commits of the default branch its upstream (else origin's copy) lacks, whatever is checked out."""
     if not base:
         return 0
     r = sh(["git", "rev-list", "--count", f"{base}@{{u}}..refs/heads/{base}"], cwd=main)
+    if r.returncode != 0:  # no upstream set
+        r = sh(["git", "rev-list", "--count", f"refs/remotes/origin/{base}..refs/heads/{base}"], cwd=main)
     return int(r.stdout.strip() or 0) if r.returncode == 0 else 0
 
 
@@ -255,7 +262,7 @@ def observe(repo, own):
         e = {"bead": bead, "term": term, "state": state, "status": known[bead], "status_ms": None,
              "tree": tree != main, "dirty": 0, "merged": True, "head": ""}
         if e["tree"]:
-            e.update(git_facts(tree, base))
+            e.update(git_facts(tree, base, bead))
         e["ready"] = (e["tree"] and state in ("idle", "exited", "no session") and known[bead] == "closed"
                       and e["dirty"] == 0 and e["merged"] and pushed_ahead == 0)
         entries[key] = e
@@ -351,7 +358,7 @@ def line(e, base):
     facts = [f"bead {e['status']}"]
     if e["tree"]:
         facts.append(f"{e['dirty']} uncommitted" if e["dirty"] else "clean")
-        facts.append(f"merged into {base}" if e["merged"] else "not merged" if base else
+        facts.append(f"merged into {base}" if e["merged"] else f"not merged into {base}" if base else
                      "not merged (no default branch: no origin/HEAD, main or master)")
     if e["ready"]:
         facts.append("READY TO CLEAN")
