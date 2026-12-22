@@ -76,7 +76,7 @@ export class JiraSetup {
     this.list = null;      // the site's projects once checked
     this.more = false;     // the site has more projects than were read: Find asks Jira
     this.found = null;     // { text, list?, error? }: Jira's answer to Find, when `more`
-    this.finding = 0;      // counts searches and checks, so a late answer to an old one is dropped
+    this.finding = 0;      // counts what makes a search old: its answer is dropped and its paging stops
     this.project = null;   // picked key, or MY_WORK
     this.every = false;    // true: the default for every space without its own; false: this repo
     this.advanced = false;
@@ -103,7 +103,7 @@ export class JiraSetup {
     this.cloud = InputState.new({ placeholder: "Found when needed" });
     const changed = (what) => (_e, cx) => {
       if (what === "vars") this.checkVars(cx);
-      if (what !== "find" && what !== "jql") { this.check = null; this.list = null; this.more = false; this.found = null; }
+      if (what !== "find" && what !== "jql") this.forget();
       if (what === "find") this.search(cx);
       cx.notify();
     };
@@ -161,16 +161,21 @@ export class JiraSetup {
 
   // Another way to sign in: what was checked no longer applies.
   setMode(mode, cx) {
-    this.mode = mode; this.check = null; this.list = null; this.more = false; this.found = null;
+    this.mode = mode; this.forget();
     if (mode === "api") this.checkVars(cx);
     cx.notify();
   }
 
   // The same for an API token sent the other way.
   setBearer(bearer, cx) {
-    this.bearer = bearer; this.check = null; this.list = null; this.more = false; this.found = null;
+    this.bearer = bearer; this.forget();
     this.checkVars(cx);
     cx.notify();
+  }
+
+  // What was checked, and any search of it, no longer applies.
+  forget() {
+    this.check = null; this.list = null; this.more = false; this.found = null; this.finding++;
   }
 
   async checkVars(cx) {
@@ -231,7 +236,7 @@ export class JiraSetup {
         }
         if (site && normalizeSite(site) === normalizeSite(this.site.value())) {
           // Save would bring it straight back: it takes another Check first.
-          this.check = null; this.list = null; this.more = false; this.found = null; this.finding++; this.removals++;
+          this.forget(); this.removals++;
         } else if (edited && this.check?.state === "checking") {
           this.runCheck(cx); // the one on its way was for the removed id: its answer is dropped
         }
@@ -248,7 +253,7 @@ export class JiraSetup {
     // One typed before there was a site is for the site it's first checked against.
     if (!this.cloudOf.site) this.keepCloud(this.cloudOf.id, c.site);
     const sent = JSON.stringify(c), removals = this.removals;
-    this.check = { state: "checking" }; this.list = null; this.more = false; this.found = null; this.finding++; cx.notify();
+    this.forget(); this.check = { state: "checking" }; cx.notify();
     cx.spawn(async (cx) => {
       let result;
       try {
@@ -287,7 +292,7 @@ export class JiraSetup {
       if (n !== this.finding) return;
       let found;
       // On a failure the list on hand stays.
-      try { found = { text, list: (await projects(c, text)).list }; }
+      try { found = { text, list: (await projects(c, text, () => n !== this.finding)).list }; }
       // Nothing asks a search again by itself, as the rate-limit message says of a panel.
       catch (e) { found = { text, error: e?.code === "ratelimit" ? "Jira is limiting requests. Edit the text to try again." : e?.message ?? String(e) }; }
       if (n !== this.finding) return;
@@ -341,6 +346,7 @@ export class JiraSetup {
   }
 
   close() {
+    this.finding++; // a search still paging stops
     for (const s of [this.site, this.email, this.token, this.jql, this.find, this.id, this.cloud]) s.release();
     closeOverlay(props().overlay);
   }

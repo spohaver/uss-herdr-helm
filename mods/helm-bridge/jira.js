@@ -297,9 +297,10 @@ export async function probe(c) {
 // The site's projects the account can see (or those matching a name or key), most recently
 // active first: { list, more }. Jira pages the answer (100 at most), so every page is read
 // until the last, up to MAX_PROJECTS; `more` is true when the site has more than that, so
-// the caller searches by text instead of trusting the list to hold what's wanted.
+// the caller searches by text instead of trusting the list to hold what's wanted. Once
+// `stale()` is true nobody wants the answer, so no further page is asked for.
 const MAX_PROJECTS = 5000;
-export async function projects(c, query = "") {
+export async function projects(c, query = "", stale = () => false) {
   const out = [];
   let more = false;
   for (;;) {
@@ -308,7 +309,7 @@ export async function projects(c, query = "") {
       : await get(c, "/rest/api/3/project/search", { maxResults: PAGE, startAt: out.length, orderBy: "-lastIssueUpdatedTime", query: query || undefined });
     const page = (isTwg(c) ? r?.projects : r?.values) ?? [];
     out.push(...page.map((p) => ({ key: p.key, name: p.name })));
-    if (r?.isLast !== false || !page.length) break;
+    if (r?.isLast !== false || !page.length || stale()) break;
     if (out.length >= MAX_PROJECTS) { more = true; break; }
   }
   return { list: out, more };

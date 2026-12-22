@@ -52,7 +52,9 @@ checks for the layout and beads. These are for the areas detailed in
   page; "No project matches." appears only when none does. On a site with more
   than 5000 (a fake `twg` can play one), the count reads `5000+` and Find lists
   a project past them, also for text typed during a check or left there on
-  Check again, and never one from the site entered before.
+  Check again, and never one from the site entered before. A one-letter Find
+  there stops asking for pages (the fake `twg` logs them) once the text is
+  edited or the dialog closed.
 - Jira shows a bound repo's project ("· this repo") and, in an unbound
   folder, the default ("My work · default" until one is chosen), with no setup
   dialog; Every space with a project shows that project in unbound folders

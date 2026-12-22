@@ -315,7 +315,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Jira for matches to the text, so a project past the list is still found;
   text already there when a check ends is asked too, a check drops any search
   still on its way, and where nothing on hand matches it says Searching Jira…
-  until the answer comes, or why the search failed), MY WORK (issues assigned to
+  until the answer comes, or why the search failed; a search that a newer
+  text, a change to the sign-in or closing the dialog makes old asks for no
+  further page), MY WORK (issues assigned to
   you, any project) first, or a JQL query instead; above them THIS REPO or
   EVERY SPACE. This repo writes a binding; Every space writes
   `preferences.jiraDefault` and drops this repo's own binding so it follows
