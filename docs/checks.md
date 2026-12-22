@@ -499,6 +499,10 @@ With a scratch repo and remote:
   stopped `rebase --update-refs` there, ▶ starts nothing and the notice names
   the checkout and says to finish or abort it. With a worktree at ▶'s folder on
   another branch, the notice says that before offering `switch`.
+- With `<id>` mid-rebase or mid-bisect in a worktree that is there, away from
+  ▶'s folder (`git worktree add ../else <id>`), and nothing at ▶'s folder, ▶
+  starts nothing: the notice names that worktree and says to finish or abort,
+  not git's `is already used by worktree` error.
 - With `<id>` listed in a `rebase --update-refs` stopped in another worktree
   that is there, ▶ starts nothing and the notice names that worktree. With a
   worktree already on `<id>`, ▶ starts nothing either: the notice says to abort,
