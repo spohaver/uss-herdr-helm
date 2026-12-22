@@ -173,7 +173,7 @@ def uncommitted(path):
 
 
 def default_branch(main):
-    """The branch work is merged into, as closeout.js finds it: the one origin/HEAD names, else
+    """The branch work is merged into: the one origin/HEAD names, else
     main or master. Never whatever is checked out, which may be another branch or none. None
     when the repo has no such branch, or origin/HEAD names one origin no longer has (renamed:
     a local branch of the old name is not where work goes)."""
@@ -203,11 +203,13 @@ def git_facts(path, base, bead):
 
 def unpushed(main, base):
     """Commits of the default branch its upstream lacks, whatever is checked out. With none set,
-    those on no remote, where there is a remote."""
+    those origin's copy lacks; with no such copy, those on no remote, where there is a remote."""
     if not base:
         return 0
     r = sh(["git", "rev-list", "--count", f"{base}@{{u}}..refs/heads/{base}"], cwd=main)
     if r.returncode != 0:  # no upstream set
+        r = sh(["git", "rev-list", "--count", f"refs/remotes/origin/{base}..refs/heads/{base}"], cwd=main)
+    if r.returncode != 0:  # nor a copy on origin
         if not ok(["git", "remote"], cwd=main).strip():
             return 0
         r = sh(["git", "rev-list", "--count", f"refs/heads/{base}", "--not", "--remotes"], cwd=main)
@@ -351,7 +353,7 @@ def compare(told, told_unpushed, cur, long_s):
         if key not in cur["entries"] and old["bead"] not in live and not (old["status"] == "closed" and not old["dirty"]):
             news[key] = ["session and worktree are gone"]
     if cur["unpushed"] and cur["unpushed"] != told_unpushed:
-        news["main"] = [f"{cur['base']} is {cur['unpushed']} commit(s) ahead of origin (not pushed)"]
+        news["main"] = [f"{cur['base']} is {cur['unpushed']} commit(s) ahead of the remote (not pushed)"]
     return news
 
 

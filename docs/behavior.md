@@ -847,8 +847,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   records the checkout, so there it still is the git folder). **Merged** means
   the crew worktree's `HEAD` is in the default branch (the one `origin/HEAD`
   names, else `main` or `master`), the local one or `origin`'s, and "not pushed"
-  counts that branch against its upstream, or against every remote when none is
-  set. An `origin/HEAD` naming a branch `origin` no longer has counts as no
+  counts that branch against its upstream; with none set, against `origin`'s
+  copy, and with no copy against every remote (another branch pushed there
+  doesn't make this one pushed). An `origin/HEAD` naming a branch `origin` no longer has counts as no
   default branch.
   A branch named for the bead must be in it too, since a detached worktree can
   leave commits on it. With no default branch nothing reads
