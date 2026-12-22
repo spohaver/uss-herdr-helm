@@ -526,9 +526,10 @@ With a scratch repo and remote:
   under an ignored `node_modules`, and another ignored file, Remove says git no
   longer has it as a worktree, to delete what is left by hand, that the branch
   wasn't deleted and where the parked file is; the parked file isn't in the
-  leftover folder. Through a close-out, the reply says removing didn't finish,
+  leftover folder. The row reads CHECK, not ASK, listed first and explained in
+  the legend, and the refresh button drops it. Through a close-out, the reply says removing didn't finish,
   not that the worktree is kept. A locked worktree still says the parked files
-  were put back.
+  were put back, and its row reads ASK.
 
 With a stubbed `exec` over a scratch repo (a dropped connection can't be staged
 from the window):

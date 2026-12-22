@@ -13,6 +13,8 @@ const MEANING = {
   ASK: "Removing it would lose work, or something still runs in it",
   KEEP: "In use or not finished",
 };
+// Not a verdict of a scan: a Remove whose `git worktree remove` didn't finish (sweep.js).
+const CHECK_MEANING = "Removing didn't finish, see the row";
 
 export class Sweep {
   constructor(view) { this.view = view; }
@@ -52,7 +54,8 @@ export class Sweep {
       ].filter(Boolean).join(" · ");
     } catch (e) {
       row.error = String(e?.message ?? e);
-      row.verdict = "ASK";
+      // ASK would say the worktree is there and kept.
+      row.verdict = e?.unfinished ? "CHECK" : "ASK";
     }
   }
 
@@ -75,7 +78,7 @@ export class Sweep {
 
   render(cx) {
     const t = theme();
-    const color = { SAFE: t.done, CLOSE: t.accent, ASK: t.blocked, KEEP: t.dim, DONE: t.done };
+    const color = { SAFE: t.done, CLOSE: t.accent, ASK: t.blocked, KEEP: t.dim, DONE: t.done, CHECK: t.blocked };
     const button = (id, text, tone, action, disabled = false) => h_flex().id(id).h(26).px(10).gap(5).items_center().rounded(4).flex_none()
       .border_1().border_color(tone === "solid" ? t.accent : t.input).bg(tone === "solid" ? t.accent : "#00000000")
       .font_family(LABEL_FONT()).font_weight(600).text_size(10.5)
@@ -86,7 +89,8 @@ export class Sweep {
 
     const rows = this.data?.rows ?? [];
     const safe = rows.filter((r) => r.verdict === "SAFE");
-    const order = [...VERDICTS, "DONE"];
+    const order = ["CHECK", ...VERDICTS, "DONE"];
+    const legend = rows.some((r) => r.verdict === "CHECK") ? [...VERDICTS, "CHECK"] : VERDICTS;
     const sorted = [...rows].sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict));
 
     const rowEl = (r) => v_flex().id(`wt-${r.path}`).py(7).px(10).gap(3).rounded(4).flex_none().bg(t.background)
@@ -131,9 +135,9 @@ export class Sweep {
           .on_click(() => this.close()).child(GLYPH.close)))
       .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(d?.repo ?? props()?.cwd ?? ""))
       .when(Boolean(d?.stale), (el) => el.child(div().id("sw-stale").text_size(12).text_color(t.blocked).child(d.stale)))
-      .child(h_flex().gap(10).flex_wrap().children(VERDICTS.map((v) => h_flex().gap(5).items_center()
+      .child(h_flex().gap(10).flex_wrap().children(legend.map((v) => h_flex().gap(5).items_center()
         .child(div().font_family(MONO).text_size(10.5).text_color(color[v]).child(v))
-        .child(div().text_size(11).text_color(t.dim).child(MEANING[v])))))
+        .child(div().text_size(11).text_color(t.dim).child(MEANING[v] ?? CHECK_MEANING)))))
       .child(v_flex().id("sw-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
       .child(v_flex().gap(3).children(foot.map((line) => div().text_size(11).text_color(t.dim).child(line))))
       .child(h_flex().gap(8).items_center()

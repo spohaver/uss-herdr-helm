@@ -1132,6 +1132,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   delete what is left of the folder by hand and that the branch wasn't deleted.
   If it can't be checked whether git still has it, the error says that and the
   files stay parked.
+  In the dialog a failed Remove turns the row ASK, but one where `git worktree
+  remove` got no answer, stopped part way or couldn't be checked turns it CHECK
+  (listed first, and in the legend while there is one), as the worktree may not
+  be there to keep. The next scan judges it afresh, or drops it when git no
+  longer has it.
   **Watch out:** once past its own checks, `git worktree remove` drops its
   record of the worktree even when it can't delete the whole folder (exit 255,
   say for a read-only folder under `node_modules`). What is left is no longer a
