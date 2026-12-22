@@ -258,7 +258,7 @@ async function inTheWay(linked, { branch, path, place, main, on }) {
   return there;
 }
 
-// Whether a stopped rebase or bisect in this record keeps git from checking `branch` out elsewhere.
+// Whether a stopped rebase or bisect in this record holds `branch`: it is on it, or will move it.
 const holdsBranch = (r, branch) => r.rebasing === branch || r.bisecting === branch || r.queued.includes(branch);
 
 // For a command the person is asked to copy.
@@ -272,7 +272,7 @@ const lasting = (message) => Object.assign(new Error(message), { timeout: 300000
 async function occupied(w, branch, main, cwd, on) {
   const recs = await records(main, on) ?? [];
   const rec = recs.find((r) => r.path === w.path);
-  // git refuses to switch to a branch that a rebase or bisect stopped elsewhere holds.
+  // A rebase or bisect stopped elsewhere that holds the branch has to end before a switch to it.
   const holder = recs.find((r) => r.path !== w.path && holdsBranch(r, branch));
   const busy = rec?.rebasing ? "rebase" : rec?.bisecting ? "bisect" : null;
   const of = busy === "rebase" ? rec.rebasing : rec?.bisecting;
@@ -336,8 +336,9 @@ async function inMain(cwd, on) {
   return folder ? `in the main checkout at ${folder}` : "in this repository's main checkout";
 }
 
-// Why Engage stops when a rebase or bisect stopped in the main checkout holds the branch:
-// git lists that checkout on no branch, or another, and refuses to make the worktree.
+// Why Engage stops when a rebase or bisect stopped in the main checkout holds the branch. git
+// lists that checkout on no branch, or another, and refuses to make the worktree, except for a
+// branch the rebase only moves later (--update-refs), where it would be moved under the agent.
 async function heldByMain(rec, branch, cwd, on) {
   const busy = rec.bisecting === branch ? "bisect" : "rebase";
   const other = rec.rebasing === branch || rec.bisecting === branch ? ""
