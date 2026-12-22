@@ -80,6 +80,8 @@ def main_checkout(repo, listed):
             return top.stdout.rstrip("\n")
     # A submodule's git folder says where its checkout is: in its config, or in config.worktree
     # once sparse-checkout has turned that on. Only these are read, as git ignores a global one.
+    # `submodule deinit` can't unset the latter, and git in the emptied folder is the
+    # superproject's, so a path from there has to have its .git still.
     own = sh(["git", "config", "--file", f"{common}/config", "--bool", "--get", "extensions.worktreeConfig"], cwd=repo)
     for name in ["config.worktree", "config"] if own.stdout.strip() == "true" else ["config"]:
         r = sh(["git", "config", "--file", f"{common}/{name}", "--get", "core.worktree"], cwd=repo)
@@ -88,7 +90,7 @@ def main_checkout(repo, listed):
     worktree = r.stdout.rstrip("\n")
     if r.returncode == 0 and worktree:
         path = os.path.realpath(os.path.join(common, worktree))
-        if os.path.isdir(path):
+        if os.path.isdir(path) and (name == "config" or os.path.exists(os.path.join(path, ".git"))):
             return path
     return listed
 
