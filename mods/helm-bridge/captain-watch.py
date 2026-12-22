@@ -175,9 +175,12 @@ def uncommitted(path):
 def default_branch(main):
     """The branch work is merged into, as closeout.js finds it: the one origin/HEAD names, else
     main or master. Never whatever is checked out, which may be another branch or none. None
-    when the repo has no such branch."""
+    when the repo has no such branch, or origin/HEAD names one origin no longer has (renamed:
+    a local branch of the old name is not where work goes)."""
     head = sh(["git", "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], cwd=main).stdout.strip()
     if head:
+        if sh(["git", "rev-parse", "--verify", "-q", head], cwd=main).returncode != 0:
+            return None
         return head.removeprefix("refs/remotes/origin/")
     for name in ("main", "master"):
         if sh(["git", "rev-parse", "--verify", "-q", f"refs/heads/{name}"], cwd=main).returncode == 0:
@@ -199,12 +202,15 @@ def git_facts(path, base, bead):
 
 
 def unpushed(main, base):
-    """Commits of the default branch its upstream (else origin's copy) lacks, whatever is checked out."""
+    """Commits of the default branch its upstream lacks, whatever is checked out. With none set,
+    those on no remote, where there is a remote."""
     if not base:
         return 0
     r = sh(["git", "rev-list", "--count", f"{base}@{{u}}..refs/heads/{base}"], cwd=main)
     if r.returncode != 0:  # no upstream set
-        r = sh(["git", "rev-list", "--count", f"refs/remotes/origin/{base}..refs/heads/{base}"], cwd=main)
+        if not ok(["git", "remote"], cwd=main).strip():
+            return 0
+        r = sh(["git", "rev-list", "--count", f"refs/heads/{base}", "--not", "--remotes"], cwd=main)
     return int(r.stdout.strip() or 0) if r.returncode == 0 else 0
 
 
@@ -359,7 +365,7 @@ def line(e, base):
     if e["tree"]:
         facts.append(f"{e['dirty']} uncommitted" if e["dirty"] else "clean")
         facts.append(f"merged into {base}" if e["merged"] else f"not merged into {base}" if base else
-                     "not merged (no default branch: no origin/HEAD, main or master)")
+                     "not merged (default branch unknown: origin/HEAD names a missing branch, or no main or master)")
     if e["ready"]:
         facts.append("READY TO CLEAN")
     term = f" ({e['term']})" if e["term"] else ""
