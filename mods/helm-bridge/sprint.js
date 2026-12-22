@@ -20,12 +20,14 @@ async function cached(key, ms, fn) {
   if (hit && Date.now() - hit.at < ms) return hit.value;
   const pending = fn();
   cache.set(key, { pending });
+  // A read that forget() overtook is for the old settings: it isn't kept.
+  const current = () => cache.get(key)?.pending === pending;
   try {
     const value = await pending;
-    cache.set(key, { at: Date.now(), value });
+    if (current()) cache.set(key, { at: Date.now(), value });
     return value;
   } catch (e) {
-    cache.delete(key);
+    if (current()) cache.delete(key);
     throw e;
   }
 }

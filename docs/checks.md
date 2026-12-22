@@ -24,6 +24,11 @@ checks for the layout and beads. These are for the areas detailed in
   keep reading `acme`; saving with MOVE IT leaves one connection, and all of them
   read `newname` with the same project. With `newname` already saved as a second
   connection, MOVE IT leaves only that one.
+- With `acme` and `newname` saved with different sign-ins, entering `newname`'s
+  site in a repo bound to `acme` says under KEEP BOTH that `newname` takes the
+  sign-in set here; typing `newname`'s id into Profile id says it too. When
+  `newname`'s site is saved only under another id (so Save makes a new
+  connection), KEEP BOTH says nothing of it.
 - Advanced > Saved connections > REMOVE says what will happen and does nothing
   until REMOVE IT; then the connection, the bindings to it and a default that was
   its own are gone, those folders show what's left (or ask, with several left and

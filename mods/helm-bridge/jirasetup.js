@@ -36,6 +36,9 @@ function idToSave(connections, site, typed, editing) {
 
 const siteName = (c) => (normalizeSite(c.site) ?? c.site).replace(/^https:\/\//, "");
 
+// Said wherever Save would write the dialog's sign-in over another saved connection's.
+const overwrites = (c) => `${siteName(c)} is already saved as ${c.id}: it takes the sign-in set here, also for what reads it now.`;
+
 // Who reads a connection: how many repos are bound to it (`skip` is left out), and whether
 // folders with no binding do.
 function readers(s, id, skip) {
@@ -200,6 +203,16 @@ export class JiraSetup {
     return old && site && normalizeSite(old.site) !== site && (!typed || typed === old.id) ? old : null;
   }
 
+  // The other saved connection that a save keeping both writes over: it has the entered site
+  // and the id the save resolves to, so it takes the dialog's sign-in.
+  overwritten() {
+    const all = this.settings?.connections ?? {}, c = this.connection();
+    if (!c) return null;
+    let id;
+    try { id = idToSave(all, c.site, this.id.value().trim(), this.existing?.id); } catch { return null; }
+    return id !== this.existing?.id && usable(all[id]) ? all[id] : null;
+  }
+
   // Whether MOVE IT is picked for the site now entered.
   moving() { return this.moveTo !== null && this.moveTo === normalizeSite(this.site.value()); }
 
@@ -361,19 +374,20 @@ export class JiraSetup {
     const r = readers(this.settings ?? {}, old.id, this.key);
     // "Every space" gives those spaces what's picked here, so neither choice speaks for them.
     const unbound = r.unbound && !this.every;
-    // Saving writes this dialog's sign-in over the one a connection with that site has.
-    const held = holder(this.settings ?? {}, normalizeSite(this.site.value()), old.id);
+    // Saving writes this dialog's sign-in over the one a connection with that site has:
+    // moving, over the one that has it; keeping both, only over the one saved under.
+    const held = move ? holder(this.settings ?? {}, normalizeSite(this.site.value()), old.id) : this.overwritten();
     const who = [r.repos ? repoCount(r.repos, "other ") : null, unbound ? "spaces without their own project" : null].filter(Boolean).join(" and ");
     const one = r.repos === 1 && !unbound;
     const says = move
-      ? `For a renamed site. ${was} is dropped${who ? `, and ${who} ${one ? "reads" : "read"} ${now} instead, with the same projects and queries` : ""}.${held ? ` ${now} is already saved: it takes the sign-in set here, also for what reads it now.` : ""}`
+      ? `For a renamed site. ${was} is dropped${who ? `, and ${who} ${one ? "reads" : "read"} ${now} instead, with the same projects and queries` : ""}.`
       : who ? `${who[0].toUpperCase()}${who.slice(1)} ${one ? "keeps" : "keep"} reading ${was}.`
       : `Nothing else reads ${was}. It stays saved until removed under Advanced.`;
     const choice = (id, text, to) => this.button(t, id, text, (_e, cx) => { this.moveTo = to ? normalizeSite(this.site.value()) : null; cx.notify(); }, { primary: move === to });
     return v_flex().gap(6).p(8).rounded(4).border_1().border_color(t.border)
       .child(div().text_size(11.5).text_color(t.foreground).child(`This was set up for ${was}.`))
       .child(h_flex().gap(6).child(choice("js-both", "Keep both", false)).child(choice("js-move", "Move it", true)))
-      .child(div().text_size(11).text_color(t.muted).child(says));
+      .child(div().text_size(11).text_color(t.muted).child(held ? `${says} ${overwrites(held)}` : says));
   }
 
   // What removing a connection does, said before it's done.
@@ -438,6 +452,8 @@ export class JiraSetup {
       : answer?.error ? `Couldn't search Jira: ${answer.error}` : "No project matches.";
     const jql = this.jql.value().trim();
     const old = this.changedFrom(), saved = this.saved(t);
+    // With no site change to ask about (a Profile id, or nothing being edited) it's said alone.
+    const over = old ? null : this.overwritten();
     const ready = ck?.state === "ok" && (this.project || jql);
 
     const checkLine = !ck ? div().text_size(11.5).text_color(t.dim).child(site ? (this.mode === "twg" ? `Reads ${site} through twg.` : `Signs in to ${site} with the variables above.`) : "Enter the site first.")
@@ -493,7 +509,8 @@ export class JiraSetup {
       .child(v_flex().id("js-body").flex_1().min_h(0).overflow_y_scrollbar().px(16).py(12).gap(14)
         .child(this.step(t, 1, "Site", v_flex().gap(3).child(this.field(t, this.site))
           .when(Boolean(site), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(site)))
-          .when(Boolean(old), (el) => el.child(this.siteChange(t, old)))))
+          .when(Boolean(old), (el) => el.child(this.siteChange(t, old)))
+          .when(Boolean(over), (el) => el.child(div().text_size(11).text_color(t.muted).child(overwrites(over))))))
         .child(this.step(t, 2, "Sign in with", v_flex().gap(8)
           .child(h_flex().gap(6)
             .child(this.button(t, "jm-twg", "twg", (_e, cx) => this.setMode("twg", cx), { primary: this.mode === "twg" }))

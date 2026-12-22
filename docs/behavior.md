@@ -316,7 +316,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   project (when it is the default or the only one). KEEP BOTH, the start, saves
   a new connection as above, and the line says who keeps reading the old site.
   (When a connection with the new site is already saved under the id made from
-  it, that one is used instead, and takes the dialog's sign-in.)
+  it, that one is used instead, and takes the dialog's sign-in; the line says
+  so. The same is said under the site when Save would write over another saved
+  connection with no site change to ask about: its id typed into Profile id, or
+  no connection being edited.)
   MOVE IT, for a renamed site, gives the connection the new site: it keeps its
   id, so its bindings and the default follow, with the same projects and
   queries. When another saved connection already has the new site, the two
