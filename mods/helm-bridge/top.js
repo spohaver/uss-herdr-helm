@@ -3,7 +3,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, theme, run, window, checking, settings, openOverlay, shared, layoutOptions, nextCommand, notify } from "herdr";
 import { LABEL_FONT, MONO, GLYPH, label, queueHere, location } from "./common.js";
 import { Watcher } from "./watcher.js";
-import { lanesFor, lanesNote, forget, LANES_MS } from "./sprint.js";
+import { lanesFor, lanesNote, LANES_MS } from "./sprint.js";
 import { answer } from "./liaison.js";
 import { captains, captainState, captainNeeds } from "./captains.js";
 import { mainCheckout } from "./worktree.js";
@@ -66,8 +66,7 @@ export class Top {
     const changed = shared("helm.jira.changed") ?? 0;
     const key = JSON.stringify([location(), changed]);
     if (key === this.lanesKey) return;
-    if (this.lanesKey && changed !== this.jiraChanged) forget();
-    this.lanesKey = key; this.jiraChanged = changed;
+    this.lanesKey = key;
     this.loadLanes(cx);
   }
 

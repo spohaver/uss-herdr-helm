@@ -1,10 +1,12 @@
+import { shared } from "herdr";
 import { scopeFor, boards, columns, activeSprint, sprintIssues, boardIssues, search, MY_WORK_JQL } from "./jira.js";
 
 // The top bar's Jira lanes: for a folder, the project it shows (its repo's binding, else
 // the default, as in the Jira panel), that project's board, the board's active sprint
 // (scrum) or the board itself (kanban: no sprints), and the person's issues counted per
 // board column. Results are cached per connection and project, so the top bar's timer and
-// the overview share them; board layouts change rarely and are kept longer.
+// the overview share them; board layouts change rarely and are kept longer. A change to
+// Jira or its settings (shared helm.jira.changed) drops them all.
 
 export const LANES_MS = 300000;        // the person's issues: every 5 min
 const BOARD_MS = 1800000;              // board and its columns: every 30 min
@@ -20,7 +22,7 @@ async function cached(key, ms, fn) {
   if (hit && Date.now() - hit.at < ms) return hit.value;
   const pending = fn();
   cache.set(key, { pending });
-  // A read that forget() overtook is for the old settings: it isn't kept.
+  // A read that a change overtook (the cache was dropped) isn't kept.
   const current = () => cache.get(key)?.pending === pending;
   try {
     const value = await pending;
@@ -32,8 +34,9 @@ async function cached(key, ms, fn) {
   }
 }
 
-// Drops what's cached, so the next read asks Jira again (refresh, or settings changed).
-export const forget = () => cache.clear();
+// The helm.jira.changed the cache was filled under. It is also part of every key, so a call
+// still reading the old settings when a change lands can't fill in for a later one.
+let cachedFor = 0;
 
 // What the top bar shows for a folder ({ cwd, on }):
 //   { state: "off" }                         no Jira connection: show nothing
@@ -47,6 +50,9 @@ export const forget = () => cache.clear();
 //   "Query", name, more, lanes: To do / In progress / Done } counting the query's issues
 export async function lanesFor(loc) {
   if (!loc?.cwd) return { state: "off" };
+  // Read before the settings are.
+  const changed = shared("helm.jira.changed") ?? 0;
+  if (changed !== cachedFor) { cachedFor = changed; cache.clear(); }
   let scope;
   try {
     scope = (await scopeFor(loc)).scope;
@@ -56,8 +62,8 @@ export async function lanesFor(loc) {
   if (scope.none === "noconnection") return { state: "off" };
   if (scope.none) return { state: "ambiguous" };
   const project = scope.project, c = scope.connection;
-  if (!project) return queryLanes(c, scope);
-  const key = `${c.id}|${project}`;
+  if (!project) return queryLanes(c, scope, changed);
+  const key = `${changed}|${c.id}|${project}`;
   try {
     return await cached(key, LANES_MS - 5000, async () => {
       const board = await cached(`board|${key}`, BOARD_MS, async () => {
@@ -85,10 +91,10 @@ export async function lanesFor(loc) {
 // The lanes for My work or a JQL query: the query's issues counted by status category
 // (as the Jira panel groups them), as there's no board to take columns from. A query
 // returns at most MAX_ISSUES, so `more` says the counts are a floor.
-async function queryLanes(c, scope) {
+async function queryLanes(c, scope, changed) {
   const jql = scope.jql, mine = jql === MY_WORK_JQL;
   try {
-    return await cached(`${c.id}|query|${jql}`, LANES_MS - 5000, async () => {
+    return await cached(`${changed}|${c.id}|query|${jql}`, LANES_MS - 5000, async () => {
       const { issues, more } = await search(c, jql);
       const count = (g) => issues.filter((x) => x.group === g).length;
       return {

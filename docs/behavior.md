@@ -238,6 +238,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   (shared `helm.jira.changed`) and every 5 min while the window is visible;
   results are cached per connection and project for that long, so spaces on
   the same project and the overview share one request. Errors aren't cached.
+  A change of `helm.jira.changed` drops the cache, even with the Jira option
+  off (the overview still reads lanes), and a read that began before the
+  change is never served after it.
   Hidden when there's no Jira connection or the Jira option is off. Clicking
   the lanes opens the **overview** (overview.js, a 620×420 popup): one row per
   space with its name and branch, READY, FLIGHT and BLOCKED (counted as the
