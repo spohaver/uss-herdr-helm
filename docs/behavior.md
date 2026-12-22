@@ -129,8 +129,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   current checkout (option "Engage in" = Current checkout, or a plain folder),
   other bead tabs already in that checkout (tabs named a bead's id, closed ones
   too, or `<id>-plan`; `captain`, `server` and the like don't count; a tab is in
-  the checkout when its space's folder is, or one of its own terminals is there,
-  in whatever space), show a
+  the checkout when its space's folder, or one of its own terminals, is in the
+  same Git working tree, in whatever space: a subfolder counts, a linked
+  worktree nested inside doesn't, and a plain folder must match exactly), show a
   banner under the queue header
   (the notes, CANCEL, ENGAGE ANYWAY) and start nothing until ENGAGE ANYWAY. Other
   beads in progress (epics left out) only raise a warning toast naming them. A

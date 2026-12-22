@@ -503,6 +503,10 @@ With a scratch repo and remote:
 - In Current checkout mode, with another bead's tab working in the checkout from
   a space made in some other folder, ▶ (or the Captain's engage) asks and names
   that bead.
+- In Current checkout mode, the same with that tab's terminal in a subfolder of
+  the checkout and ▶ from its top, and with the tab at the top and ▶ from a
+  subfolder; a bead tab in a linked worktree nested inside the checkout isn't
+  named.
 
 - In a clone of a throwaway repo, rename the default branch on origin (and its
   `HEAD`), leaving `origin/HEAD` here alone: ▶ on a new bead starts from the

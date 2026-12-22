@@ -1,7 +1,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { spaces, panes, exec, readTextFile, appHome, theme, run, shared, setShared, window, checking, notify, layoutOptions, openOverlay } from "herdr";
-import { ensureWorktree, inGitRepo, mainCheckout } from "./worktree.js";
+import { ensureWorktree, inGitRepo, mainCheckout, topLevel } from "./worktree.js";
 import { engageNotes } from "./guard.js";
 import { reply as replyTo, putScript } from "./remote.js";
 import { emptyFilter, isActive, applyFilter, labelGroups, toggle, shortTitles } from "./filter.js";
@@ -49,22 +49,30 @@ function captainIn(s, tab, dir) {
   return at.length ? at.includes(dir) : s.folder === dir;
 }
 
-// The other beads' tabs open in the folder: those named a bead's id, or "<id>-plan". Other
+// The other beads' tabs open in the checkout: those named a bead's id, or "<id>-plan". Other
 // named tabs ("captain", "server") aren't taken for agents working the tree. Closed beads count
 // (their agent may still be there), and so does one that hasn't claimed its bead yet. A tab is
-// the folder's when its space's folder is, or one of its own terminals is there: an engage puts
-// its tab in the shown space, wherever that was made.
+// the checkout's when its space's folder, or the folder of one of its own terminals, is in the
+// same working tree as `loc`'s (topLevel): an engage puts its tab in the shown space, wherever
+// that was made.
 async function beadTabs(bead, loc) {
   const { cwd, on } = loc;
-  const at = new Set(panes().filter((p) => p.cwd === cwd).map((p) => p.tab));
-  const names = [...new Set(spaces().filter((s) => (s.machine ?? null) === (on ?? null))
-    .flatMap((s) => s.tabs.filter((x) => x.named && x.name !== bead && (s.folder === cwd || at.has(x.id))).map((x) => x.name)))];
-  if (!names.length) return names;
+  const tabs = spaces().filter((s) => (s.machine ?? null) === (on ?? null))
+    .flatMap((s) => s.tabs.filter((x) => x.named && x.name !== bead && !/[\s,]/.test(x.name))
+      .map((x) => ({ name: x.name, dirs: [s.folder, ...panes().filter((p) => p.tab === x.id).map((p) => p.cwd)].filter(Boolean) })));
+  if (!tabs.length) return [];
   const idOf = (n) => (n.endsWith(PLAN_SUFFIX) ? n.slice(0, -PLAN_SUFFIX.length) : n);
   // `bd list --id` returns the ids that are beads here and passes over the rest.
-  const found = await runBd(["list", "--all", "--brief", "--limit", "0", "--id", names.map(idOf).join(",")], loc);
+  const found = await runBd(["list", "--all", "--brief", "--limit", "0", "--id", [...new Set(tabs.map((t) => idOf(t.name)))].join(",")], loc);
   const beads = new Set((found ?? []).map((x) => x.id));
-  return names.filter((n) => beads.has(idOf(n)));
+  const mine = tabs.filter((t) => beads.has(idOf(t.name)));
+  if (!mine.length) return [];
+  // git is asked once per folder.
+  const asked = new Map();
+  const top = (dir) => asked.get(dir) ?? asked.set(dir, topLevel(dir, on)).get(dir);
+  const here = await top(cwd);
+  const hits = await Promise.all(mine.map(async (t) => (await Promise.all(t.dirs.map(top))).includes(here)));
+  return [...new Set(mine.filter((_, i) => hits[i]).map((t) => t.name))];
 }
 
 // The Captain's first message (its rules are in its system prompt): where it is, and what to report.
@@ -147,7 +155,7 @@ export class Queue {
     this.showFilter = false;
     this.confirmClose = null; // epic id while its Close asks to confirm
     this.guard = null;        // { bead, key, notes } while Engage asks to confirm
-    this.engaging = new Map(); // bead id -> { key, going, settle }, while Engage looks and starts it
+    this.engaging = new Map(); // bead id -> { loc, going, settle }, while Engage looks and starts it
     this.oldBd = null;        // { on, version } while that machine's bd needs an upgrade
     this.captainSeq = Math.max(0, ...(shared("helm.captain")?.reqs ?? []).map((r) => r.seq));
     this.draining = false;
@@ -432,7 +440,7 @@ export class Queue {
   hold(id, loc) {
     let settle;
     const going = new Promise((r) => { settle = r; });
-    this.engaging.set(id, { key: JSON.stringify(loc), going, settle });
+    this.engaging.set(id, { loc, going, settle });
   }
 
   // A bead that needs a person gets a research agent in the current checkout: nothing to
@@ -461,11 +469,11 @@ export class Queue {
   // other beads in progress are only mentioned. Runs in a task, with b in this.engaging.
   async vet(b, cx, loc = location(), opts = {}) {
     const { cwd, on } = loc;
-    // Beads engaged just before this one in the same folder may have no tab to be seen by yet.
+    // Beads engaged just before this one in the same checkout may have no tab to be seen by yet.
     const earlier = [];
     for (const [id, e] of this.engaging) {
       if (id === b.id) break;
-      if (e.key === JSON.stringify(loc)) earlier.push([id, e.going]);
+      if ((e.loc.on ?? null) === (on ?? null)) earlier.push([id, e]);
     }
     const mine = this.engaging.get(b.id);
     let notes, now, mates;
@@ -475,7 +483,10 @@ export class Queue {
       const inCheckout = layoutOptions().engage_in === "checkout" || !(await inGitRepo(cwd, on));
       // One of those that only asked has no agent, so wait for their answers.
       const ahead = [];
-      if (inCheckout) for (const [id, going] of earlier) if (await going) ahead.push(id);
+      if (inCheckout && earlier.length) {
+        const here = await topLevel(cwd, on);
+        for (const [id, e] of earlier) if (await topLevel(e.loc.cwd, on) === here && await e.going) ahead.push(id);
+      }
       mates = inCheckout ? [...new Set([...await beadTabs(b.id, loc), ...ahead])] : null;
       notes = engageNotes({
         bead: { id: b.id, status: now.status, assignee: now.assignee },

@@ -27,6 +27,14 @@ export async function inGitRepo(cwd, on) {
   return (await git(["rev-parse", "--is-inside-work-tree"], cwd, on)).ok;
 }
 
+// The top of the Git working tree `dir` is in, so that two folders of one checkout compare
+// equal and a linked worktree nested in it doesn't. `dir` itself when git can't say (a plain
+// folder, or one that is gone).
+export async function topLevel(dir, on) {
+  const r = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], dir, on).catch(() => null);
+  return r?.ok ? r.out : dir;
+}
+
 function parseList(text) {
   const out = [];
   let cur = null;
