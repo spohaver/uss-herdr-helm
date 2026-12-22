@@ -90,6 +90,7 @@ export class JiraSetup {
     this.removing = null;  // the id of a connection whose Remove waits for a second click
     this.dropping = false; // a removal is being written
     this.removals = 0;     // counts removals of the entered site, so a check from before one is dropped
+    this.checks = 0;       // counts checks, so only the newest is kept
     this.cloudOf = { site: null, id: "" };  // the Cloud ID field's text, and the site it's for
     this.gone = false;     // the dialog has closed: nothing is searched any more
   }
@@ -254,19 +255,25 @@ export class JiraSetup {
     if (!c) { this.check = { state: "error", message: "That doesn't look like a Jira site." }; cx.notify(); return; }
     // One typed before there was a site is for the site it's first checked against.
     if (!this.cloudOf.site) this.keepCloud(this.cloudOf.id, c.site);
-    const sent = this.signIn(), removals = this.removals;
+    const sent = this.signIn(), removals = this.removals, n = ++this.checks;
+    // True once this check is superseded, and from then on: a listing it stopped is cut
+    // short, so it isn't kept even when the site is edited back. (`gone` comes first: a
+    // closed dialog's fields are released.)
+    let dropped = false;
+    const stale = () => dropped ||= this.gone || n !== this.checks || removals !== this.removals || this.signIn() !== sent;
     this.forget(); this.check = { state: "checking" }; cx.notify();
     cx.spawn(async (cx) => {
       let result;
       try {
         const signed = await probe(c);
+        if (stale()) return;
         const withId = { ...c, cloudId: signed.cloudId ?? undefined };
-        const { list, more } = await projects(withId);
+        const { list, more } = await projects(withId, "", stale);
         result = { state: "ok", who: signed.who, cloudId: signed.cloudId, otherId: signed.otherId, list, more };
       } catch (e) {
         result = { state: "error", message: e?.message ?? String(e), detail: e?.detail, vars: e?.vars };
       }
-      if (removals !== this.removals || this.signIn() !== sent) return; // removed or edited meanwhile
+      if (stale()) return;
       this.check = result;
       this.list = result.list ?? null;
       this.more = Boolean(result.more);
@@ -347,8 +354,8 @@ export class JiraSetup {
     });
   }
 
-  // The dialog is going, by its own buttons or by Herdr (Escape): a search still paging
-  // stops, and a check that ends later starts none.
+  // The dialog is going, by its own buttons or by Herdr (Escape): a check or a search
+  // still paging stops.
   dispose() { this.gone = true; this.finding++; }
 
   close() {
