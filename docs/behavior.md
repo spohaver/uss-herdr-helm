@@ -131,8 +131,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   too, or `<id>-plan`; `captain`, `server` and the like don't count; a tab is in
   the checkout when its space's folder, or one of its own terminals, is in the
   same Git working tree, in whatever space: a subfolder counts, a folder in a
-  linked worktree nested inside doesn't (the tab still counts if another of its
-  folders does), and a plain folder must match exactly), show a
+  linked worktree, submodule or other repository nested inside doesn't (the tab
+  still counts if another of its folders does), and a plain folder must match
+  exactly), show a
   banner under the queue header
   (the notes, CANCEL, ENGAGE ANYWAY) and start nothing until ENGAGE ANYWAY. Other
   beads in progress (epics left out) only raise a warning toast naming them. A
