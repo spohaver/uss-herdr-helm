@@ -1114,7 +1114,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   more than the time from making a worktree to its merge leaves that merged one
   KEEP. So does a worktree made only after its branch's squash merge, to look at
   it, say. A kept branch merged by a merge commit or fast-forward is in the base
-  itself, so its new worktree still reads finished, and so does a reopened bead's
+  itself, so its new worktree still reads finished. So does one rebased or reset
+  onto the base before its old worktree was removed, and a reopened bead's
   worktree that was never removed. A first entry that has expired dates nothing:
   with both expired every request and Engage's entry count, and if a reflog
   can't be read the verdict is ASK (KEEP with a terminal open). The close-out of
