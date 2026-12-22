@@ -1063,6 +1063,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   closed unmerged doesn't finish such a branch either, and the row says it has no
   reflog. It is dated by its worktree's making (the oldest entry of the
   worktree's HEAD), so a request that ended before that is left out as below.
+  With no such entry (`core.logAllRefUpdates` false, or the entry expired) every
+  request counts, and an untouched worktree at a merged request's head reads
+  SAFE.
   A request closed unmerged finishes only a branch with a commit made here.
   A merged or closed request counts only if it ended after the branch was made
   here (the date of the reflog's first entry, when that is the branch's making:
