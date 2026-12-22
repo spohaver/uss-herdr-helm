@@ -257,8 +257,18 @@ async function twg(c, args, write = false) {
   throw new JiraError("http", "twg couldn't read Jira.", { detail });
 }
 
+// The cloud ID the site gives for itself, or null when it can't be read.
+async function tenantId(c) {
+  try {
+    const id = (await (await fetch(`${site(c)}/_edge/tenant_info`)).json())?.cloudId ?? "";
+    return /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null;
+  } catch { return null; }
+}
+
 // Checks a connection: who it signs in as, and its cloud ID when only Atlassian's gateway
-// accepts the token (scoped tokens). { who, cloudId } or throws a JiraError.
+// accepts the token (scoped tokens). A cloud ID that the site says isn't its own is left
+// out, as it would sign in to another site; one that can't be compared is used as it is.
+// { who, cloudId, otherId? } (otherId: the given one was left out) or throws a JiraError.
 export async function probe(c) {
   if (isTwg(c)) {
     // twg has no "who am I"; reading the person's own issues proves the sign-in works.
@@ -270,15 +280,17 @@ export async function probe(c) {
     const me = await get(conn, "/rest/api/3/myself");
     return { who: me.displayName ?? me.emailAddress ?? "you", cloudId: conn.cloudId ?? null };
   };
+  const own = c.cloudId ? await tenantId(c) : null;
+  const otherId = Boolean(own) && own !== c.cloudId.toLowerCase();
+  const conn = otherId ? { ...c, cloudId: undefined } : c;
   try {
-    return await myself(c);
+    return { ...await myself(conn), otherId };
   } catch (e) {
-    if (e.code !== "auth" || c.cloudId) throw e;
+    if (e.code !== "auth" || conn.cloudId) throw e;
     // A scoped token is refused by the site itself; the gateway takes it, by cloud ID.
-    let info;
-    try { info = await (await fetch(`${site(c)}/_edge/tenant_info`)).json(); } catch { throw e; }
-    if (!/^[0-9a-f-]{36}$/i.test(info?.cloudId ?? "")) throw e;
-    return myself({ ...c, cloudId: info.cloudId.toLowerCase() });
+    const cloudId = own ?? await tenantId(c);
+    if (!cloudId) throw e;
+    return { ...await myself({ ...c, cloudId }), otherId };
   }
 }
 

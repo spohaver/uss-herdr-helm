@@ -72,7 +72,7 @@ export class JiraSetup {
     this.view = view;
     this.mode = "twg";     // "twg" (its own sign-in) or "api" (email and token variables)
     this.vars = { email: null, token: null };  // true / false / null (unknown or not a name)
-    this.check = null;     // { state: "checking" | "ok" | "error", who?, cloudId?, message?, detail? }
+    this.check = null;     // { state: "checking" | "ok" | "error", who?, cloudId?, otherId?, message?, detail? }
     this.list = null;      // the site's projects once checked
     this.more = false;     // the site has more projects than were read: Find asks Jira
     this.found = null;     // { text, list?, error? }: Jira's answer to Find, when `more`
@@ -253,9 +253,9 @@ export class JiraSetup {
       let result;
       try {
         const signed = await probe(c);
-        const withId = signed.cloudId ? { ...c, cloudId: signed.cloudId } : c;
+        const withId = { ...c, cloudId: signed.cloudId ?? undefined };
         const { list, more } = await projects(withId);
-        result = { state: "ok", who: signed.who, cloudId: signed.cloudId, list, more };
+        result = { state: "ok", who: signed.who, cloudId: signed.cloudId, otherId: signed.otherId, list, more };
       } catch (e) {
         result = { state: "error", message: e?.message ?? String(e), detail: e?.detail, vars: e?.vars };
       }
@@ -263,7 +263,11 @@ export class JiraSetup {
       this.check = result;
       this.list = result.list ?? null;
       this.more = Boolean(result.more);
-      if (result.cloudId && !this.cloud.value().trim()) { this.cloud.set_value(result.cloudId); this.keepCloud(result.cloudId, c.site); }
+      // The field takes the ID found, and loses one that was another site's, so Save does too.
+      if (result.otherId || result.cloudId && !this.cloud.value().trim()) {
+        this.cloud.set_value(result.cloudId ?? "");
+        this.keepCloud(result.cloudId ?? "", c.site);
+      }
       this.search(cx);
       cx.notify();
     });
@@ -458,7 +462,9 @@ export class JiraSetup {
 
     const checkLine = !ck ? div().text_size(11.5).text_color(t.dim).child(site ? (this.mode === "twg" ? `Reads ${site} through twg.` : `Signs in to ${site} with the variables above.`) : "Enter the site first.")
       : ck.state === "checking" ? div().text_size(11.5).text_color(t.accent).child("Checking…")
-      : ck.state === "ok" ? div().text_size(11.5).text_color(t.done).child(`${GLYPH.check} Signed in as ${ck.who}${ck.cloudId ? " · through Atlassian's gateway (scoped token)" : ""}`)
+      : ck.state === "ok" ? v_flex().gap(2).child(div().text_size(11.5).text_color(t.done).child(`${GLYPH.check} Signed in as ${ck.who}${ck.cloudId ? " · through Atlassian's gateway (scoped token)" : ""}`))
+        .when(Boolean(ck.otherId), (el) => el.child(div().text_size(11).text_color(t.muted)
+          .child(`The Cloud ID wasn't this site's. Save ${ck.cloudId ? "stores the right one" : "removes it"}.`)))
       : v_flex().gap(2).child(div().text_size(11.5).text_color(t.blocked).child(ck.message))
         .when(Boolean(ck.detail), (el) => el.child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(ck.detail)));
 

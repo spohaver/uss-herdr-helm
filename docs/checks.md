@@ -14,6 +14,10 @@ checks for the layout and beads. These are for the areas detailed in
   Cloud ID; Check asks the new site, and Save writes the new site's cloud ID (or
   none), never the old one's. Retyping the first site before another check
   brings its ID back.
+- Opening setup on a connection saved with another site's cloud ID checks its
+  own site, says the Cloud ID wasn't this site's, and Save writes the right one
+  (scoped token) or none. A typed cloud ID is still used when the site's
+  `/_edge/tenant_info` can't be read.
 - With one connection saved for `acme.atlassian.net`, setting up
   `acme.example.com` in another repo saves it as `acme-2` and the first repo
   still reads `acme.atlassian.net`; typing an id that another site holds into

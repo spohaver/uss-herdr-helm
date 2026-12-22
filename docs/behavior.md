@@ -303,7 +303,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   in as …"; with twg, a read of your own issues, naming you when you have one
   and else the site); on a 401 it reads the site's cloud ID from `/_edge/tenant_info`
   and retries through the gateway, keeping the cloud ID only when that's what
-  worked (scoped tokens); 4 the site's projects (`/rest/api/3/project/search`,
+  worked (scoped tokens). A cloud ID already set (saved with the connection, or
+  typed) is first compared with that `tenant_info`: a different one is another
+  site's, so it is left out, the check runs as if none were set, and the line
+  says Save stores the right one or removes it. When `tenant_info` can't be
+  read, the ID is used as it is; 4 the site's projects (`/rest/api/3/project/search`,
   most recently active first; Jira pages it 100 at a time, so every page is
   read, up to 5000, and a line under the list counts them) with a find box
   (on a site with more than 5000, the count reads `5000+` and Find also asks
