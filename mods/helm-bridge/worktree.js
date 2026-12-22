@@ -54,11 +54,12 @@ function parseList(text) {
 // has no checkout: it is the repository itself. From a linked worktree of a separate git dir
 // nothing records where the checkout is, so the git folder is the answer there too.
 export async function mainCheckout(cwd, on) {
-  const at = await git(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], cwd, on);
+  const at = await git(["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--is-inside-work-tree"], cwd, on);
   if (!at.ok) return null;
-  const [dir, common] = at.out.split("\n");
-  // Asked from the main checkout itself: the folder at its top.
-  if (dir === common) {
+  const [dir, common, inside] = at.out.split("\n");
+  // Asked from the main checkout itself: the folder at its top. Not from the git folder, where
+  // git names core.worktree's folder even once `submodule deinit` has emptied it.
+  if (dir === common && inside === "true") {
     const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
     if (top.ok) return top.out;
   }
@@ -318,10 +319,10 @@ async function stopped(w, branch, main, on) {
 async function checkoutOf(listed, branch, cwd, on) {
   const common = (await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd, on)).out;
   const found = await mainCheckout(cwd, on);
-  // exec rejects in a folder that isn't there.
-  const at = await git(["rev-parse", "--path-format=absolute", "--git-dir", "--show-toplevel"], found, on).catch(() => null);
-  const [dir, top] = at?.ok ? at.out.split("\n") : [];
-  if (dir === common) return top;
+  // exec rejects in a folder that isn't there. A git folder answered is outside any work tree.
+  const at = await git(["rev-parse", "--path-format=absolute", "--git-dir", "--is-inside-work-tree", "--show-toplevel"], found, on).catch(() => null);
+  const [dir, inside, top] = at?.ok ? at.out.split("\n") : [];
+  if (dir === common && inside === "true") return top;
   throw lasting(`${branch} is checked out in this repository's main checkout, but git names only ${listed} for it here, not a folder an agent can work in, so nothing was started. Engage from a space on the main checkout, or switch the main checkout to another branch and engage again.`);
 }
 

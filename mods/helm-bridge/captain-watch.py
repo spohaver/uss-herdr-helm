@@ -73,10 +73,11 @@ def main_checkout(repo, listed):
     """The main checkout, found as mainCheckout in worktree.js finds it. git's list starts with it
     in an ordinary clone (`listed`), but names the git folder for a submodule or a separate git dir."""
     # Resolved here, not by --path-format: git before 2.31 echoes that flag back as a line.
-    dirs = ok(["git", "rev-parse", "--git-dir", "--git-common-dir"], cwd=repo).splitlines()
-    git_dir, common = (os.path.realpath(os.path.join(repo, d)) for d in dirs)
-    # Asked from the main checkout itself: the folder at its top.
-    if git_dir == common:
+    dirs = ok(["git", "rev-parse", "--git-dir", "--git-common-dir", "--is-inside-work-tree"], cwd=repo).splitlines()
+    git_dir, common = (os.path.realpath(os.path.join(repo, d)) for d in dirs[:2])
+    # Asked from the main checkout itself: the folder at its top. Not from the git folder, where
+    # git names core.worktree's folder even once `submodule deinit` has emptied it.
+    if git_dir == common and dirs[2] == "true":
         top = sh(["git", "rev-parse", "--show-toplevel"], cwd=repo)
         if top.returncode == 0 and top.stdout.strip():  # git before 2.25: 0 and nothing
             return top.stdout.rstrip("\n")

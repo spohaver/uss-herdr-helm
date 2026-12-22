@@ -1154,10 +1154,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Each removal parks into a folder it makes itself (`<name>`, or
   `<name>-<time>` when that exists); if it can't, nothing is moved or removed.
   `<main>` is the main checkout as `mainCheckout` (worktree.js, also used by
-  Engage and the close-out) finds it: its own top folder; from a linked
-  worktree, the submodule's `core.worktree` (from its `config`, or
-  `config.worktree` where sparse-checkout moved it; never a global one) or git's
-  first worktree entry. From a linked worktree, a path from
+  Engage and the close-out) finds it: asked from inside it, its own top folder;
+  from a linked worktree or the git folder, the submodule's `core.worktree`
+  (from its `config`, or `config.worktree` where sparse-checkout moved it; never a global one) or git's
+  first worktree entry. From either of those, a path from
   `config.worktree` counts only while git there uses this git folder, as
   `submodule deinit` leaves it behind. A bare repo has no checkout, so it is the
   bare folder; so is a separate git dir's git folder when asked from a linked
