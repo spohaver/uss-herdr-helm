@@ -33,6 +33,9 @@ export default class Helm extends View {
     this.impl?.init(cx);
   }
 
+  // Herdr's last call to a view, however its overlay went (Escape doesn't ask the view).
+  close() { this.impl?.dispose?.(); }
+
   render(cx) {
     if (!this.impl) return div().size_full().bg(theme().chrome).p(8).text_color(theme().blocked)
       .child(`helm-bridge: unknown view "${props()?.view}"`);

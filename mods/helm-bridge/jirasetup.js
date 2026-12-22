@@ -91,6 +91,7 @@ export class JiraSetup {
     this.dropping = false; // a removal is being written
     this.removals = 0;     // counts removals of the entered site, so a check from before one is dropped
     this.cloudOf = { site: null, id: "" };  // the Cloud ID field's text, and the site it's for
+    this.gone = false;     // the dialog has closed: nothing is searched any more
   }
 
   init(cx) {
@@ -284,7 +285,7 @@ export class JiraSetup {
   // (after a short pause for typing), so a project outside the list is still found.
   search(cx) {
     const text = this.find.value().trim(), c = this.connection(), n = ++this.finding;
-    if (!this.more || !text || !c || this.check?.state !== "ok") { this.found = null; return; }
+    if (this.gone || !this.more || !text || !c || this.check?.state !== "ok") { this.found = null; return; }
     if (this.found?.error) this.found = null; // a failure isn't shown while asking again
     if (this.check.cloudId) c.cloudId = this.check.cloudId;
     cx.spawn(async (cx) => {
@@ -345,8 +346,12 @@ export class JiraSetup {
     });
   }
 
+  // The dialog is going, by its own buttons or by Herdr (Escape): a search still paging
+  // stops, and a check that ends later starts none.
+  dispose() { this.gone = true; this.finding++; }
+
   close() {
-    this.finding++; // a search still paging stops
+    this.dispose();
     for (const s of [this.site, this.email, this.token, this.jql, this.find, this.id, this.cloud]) s.release();
     closeOverlay(props().overlay);
   }
