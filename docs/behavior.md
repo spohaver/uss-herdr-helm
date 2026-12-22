@@ -161,7 +161,24 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   or `master`): origin's copy when the local one is behind it or missing, else
   the local one, which keeps unpushed commits. It tracks nothing. A fetch that
   fails doesn't stop Engage. With none of those names it starts from HEAD. The
-  branch gets a reflog even in a bare repo, which the sweep needs. Then
+  branch gets a reflog even in a bare repo, which the sweep needs.
+  **A default renamed on origin:** no fetch moves `origin/HEAD`, and the old
+  tracking ref stays. So Engage, the sweep and close-out ask `git ls-remote
+  --symref origin HEAD` for the branch it names (`originDefault`, worktree.js).
+  Only when origin no longer has it do they use what origin's `HEAD` names now,
+  and say so with `git fetch origin && git remote set-head origin -a` (the helm
+  doesn't change `origin/HEAD` itself): a five-minute notice on Engage (and the
+  Captain's reply), a line in the sweep dialog, `stale` in `closeout.check`.
+  With neither copy of the new branch here (a fetch that failed, a
+  single-branch clone, whose note starts with `git remote set-branches`), or
+  with origin's `HEAD` naming nothing it has, Engage starts nothing, the sweep
+  has no base (nothing reads merged without a request) and close-out changes
+  nothing. A worktree on the old or new default stays KEEP "base branch". One
+  `ls-remote` answer serves a minute, as close-out sweeps several times. A
+  default
+  switched while the old branch stays is not overruled, since `set-head` may
+  have chosen it; an origin that can't be reached leaves `origin/HEAD` as is.
+  Then
   `space.new` there with tab
   `<bead id>`, argv `["claude"]` and a task telling the agent to `bd show`,
   claim (`bd update --claim`) and close (`bd close`) the bead. "Current
@@ -1053,7 +1070,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   **Watch out:** a squash-merged branch can stay on origin, so a bead reopened
   and engaged again is tracked at the merged request's very head: by the commits
   alone its untouched worktree is finished, and reads SAFE.
-  With no `origin/HEAD`, the
+  The base is `origin/HEAD`'s branch, or the new default when that one is gone
+  from origin (see Engage). With no `origin/HEAD`, the
   bases are `main` or `master` and origin's copy of it. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and

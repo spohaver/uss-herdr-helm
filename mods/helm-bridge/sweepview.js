@@ -130,6 +130,7 @@ export class Sweep {
           .font_family(MONO).text_size(13).text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => this.close()).child(GLYPH.close)))
       .child(div().font_family(MONO).text_size(10.5).text_color(t.dim).child(d?.repo ?? props()?.cwd ?? ""))
+      .when(Boolean(d?.stale), (el) => el.child(div().id("sw-stale").text_size(12).text_color(t.blocked).child(d.stale)))
       .child(h_flex().gap(10).flex_wrap().children(VERDICTS.map((v) => h_flex().gap(5).items_center()
         .child(div().font_family(MONO).text_size(10.5).text_color(color[v]).child(v))
         .child(div().text_size(11).text_color(t.dim).child(MEANING[v])))))

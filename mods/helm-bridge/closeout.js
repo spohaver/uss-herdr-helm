@@ -1,6 +1,6 @@
 import { exec, spaces, panes, run } from "herdr";
 import { report, remove, uncommitted, hasWork } from "./sweep.js";
-import { mainCheckout } from "./worktree.js";
+import { mainCheckout, originDefault, staleNote } from "./worktree.js";
 import { bdErrorLine } from "./common.js";
 
 // The Captain's close-out of one crew member: its bead's worktree, the space ▶ Engage opened
@@ -132,14 +132,17 @@ async function look(bead, { cwd, on }) {
   const status = await statusOf(bead, cwd, on);
   const row = await sweepRow(repo, bead, on, status === "closed");
 
-  const head = await git(["symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"]).catch(() => "");
-  const base = head.replace(/^origin\//, "") || (await has("refs/heads/main") ? "main" : await has("refs/heads/master") ? "master" : null);
+  const def = await originDefault(repo, on);
+  const stale = def?.stale ? staleNote(def.stale) : null;
+  if (def && !def.name) throw new Error(`${stale}. Nothing was changed.`);
+  const base = def?.name ?? (await has("refs/heads/main") ? "main" : await has("refs/heads/master") ? "master" : null);
   if (!base) throw new Error("Couldn't tell the base branch (no origin/HEAD, main or master).");
 
   // Commits the branch adds to the base, local or origin's: a new one may start from origin's,
   // ahead of a local base that's behind.
   const bases = [];
   for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`]) if (await has(ref)) bases.push(ref);
+  if (stale && !bases.length) throw new Error(`${stale}. Nothing was changed.`);
   const ahead = Number(await git(["rev-list", "--count", bead, "--not", ...bases]));
   // A branch nothing was committed to sits on its base like a merged one (sweep.js).
   const committed = hasWork(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`]));
@@ -163,7 +166,7 @@ async function look(bead, { cwd, on }) {
   if (integrated && !finished && !stops.length) stops.push(`the worktree sweep says ${row.verdict}: ${row.notes.join("; ")}`);
 
   return {
-    bead, beadStatus: status, repo, base, worktree: row.path, branch: bead, ahead, integrated, dirty, unpushed,
+    bead, beadStatus: status, repo, base, stale, worktree: row.path, branch: bead, ahead, integrated, dirty, unpushed,
     space: around.space, verdict: row.verdict, notes: row.notes, stops,
     next: stops.length ? "stop" : integrated ? "close" : "merge",
   };

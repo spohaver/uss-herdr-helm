@@ -550,6 +550,8 @@ export class Queue {
       }
       const wt = await ensureWorktree({ cwd, on, branch: b.id });
       if (!quiet) setShared("helm.bead", { id: b.id, cwd: wt.path, on, at: Date.now() });
+      // A branch just made from the new default, while this clone still names the old one.
+      if (wt.stale) notify({ title: `${b.id}: origin's default branch changed`, body: wt.stale, level: "warning", timeout: 300000 });
       const full = wt.behind ? `${task} The branch ${b.id} came from origin and lacks commits that are on ${wt.behind}: check whether its work is already merged, and bring it up to date before building on it.` : task;
       const space = spaces().find((s) => s.folder === wt.path && (s.machine ?? null) === (on ?? null));
       if (space) {
@@ -558,7 +560,7 @@ export class Queue {
       } else {
         run("space.new", { folder: wt.path, machine: on ?? "", tab: b.id, argv: ["claude"], task: full, ...focus });
       }
-      return { status: "started", text: `Started ${b.id}: worktree ${wt.path}, a space and a tab named ${b.id}. Once its session is up, send it the standing notes.` };
+      return { status: "started", text: `Started ${b.id}: worktree ${wt.path}, a space and a tab named ${b.id}. Once its session is up, send it the standing notes.${wt.stale ? ` Tell the owner: ${wt.stale}.` : ""}` };
     } catch (e) {
       notify({ title: `Couldn't engage ${b.id}`, body: String(e?.message ?? e), level: "error", ...(e?.timeout && { timeout: e.timeout }) });
       return { status: "error", text: String(e?.message ?? e) };

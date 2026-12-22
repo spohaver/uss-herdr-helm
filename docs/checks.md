@@ -451,6 +451,12 @@ With a scratch repo and remote:
 - In Current checkout mode, a Captain's engage with no space on the repo's
   folder makes one there, not in the shown space.
 
+- In a clone of a throwaway repo, rename the default branch on origin (and its
+  `HEAD`), leaving `origin/HEAD` here alone: ▶ on a new bead starts from the
+  new branch with a notice naming both, the sweep dialog says the same and judges
+  merges against the new one, and `closeout.check` answers with it as `base`.
+  After `git fetch origin && git remote set-head origin -a` nothing is said.
+
 ## Needs you
 
 - With `gh` signed out (a scratch `GH_CONFIG_DIR`), or `origin` naming a repo

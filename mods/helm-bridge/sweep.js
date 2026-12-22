@@ -21,7 +21,7 @@
 import { exec, panes, spaces } from "herdr";
 import { originRepo } from "./common.js";
 import { cli, ghRepo, glPages } from "./hostcli.js";
-import { mainCheckout, TRACKED } from "./worktree.js";
+import { mainCheckout, originDefault, staleNote, TRACKED } from "./worktree.js";
 
 export const VERDICTS = ["SAFE", "CLOSE", "ASK", "KEEP"];
 
@@ -141,14 +141,20 @@ function summary(reqs) {
   return [states.has("OPEN") ? "OPEN" : states.has("MERGED") ? "MERGED" : "CLOSED", label];
 }
 
+// The refs work is merged into, and originDefault's `stale`. With a stale origin/HEAD the old
+// branch is no base; until the new one is known and fetched there is none.
 async function bases(r, repo) {
-  const head = (await r.git(repo, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"))?.trim();
-  if (head) return [head];
-  for (const b of ["main", "master"]) if (await r.git(repo, "rev-parse", "--verify", "-q", `refs/heads/${b}`)) {
-    // Origin's copy is a base too: work can get there while the local one is behind.
-    return await r.git(repo, "rev-parse", "--verify", "-q", `refs/remotes/origin/${b}`) ? [b, `origin/${b}`] : [b];
+  const has = (ref) => r.git(repo, "rev-parse", "--verify", "-q", ref);
+  const def = await originDefault(repo, r.on);
+  if (def) {
+    const ref = `origin/${def.name}`;
+    return { list: !def.stale || (def.name && await has(`refs/remotes/${ref}`)) ? [ref] : [], stale: def.stale };
   }
-  return [];
+  for (const b of ["main", "master"]) if (await has(`refs/heads/${b}`)) {
+    // Origin's copy is a base too: work can get there while the local one is behind.
+    return { list: await has(`refs/remotes/origin/${b}`) ? [b, `origin/${b}`] : [b], stale: null };
+  }
+  return { list: [], stale: null };
 }
 
 // [HEAD] when it's the head of a merged request (squash merges leave no ancestry).
@@ -262,18 +268,18 @@ export async function report(repo, on, only, over = false) {
   const all = worktreeList(listOut).slice(1).filter((w) => w.path !== repo);
   const skipped = all.filter((w) => APP_WORKTREE_ROOTS.some((root) => w.path.includes(root)));
   const candidates = all.filter((w) => !skipped.includes(w) && (!only || w.branch === only));
-  const [baseList, reqs, procs, terms] = await Promise.all([
+  const [{ list: baseList, stale }, reqs, procs, terms] = await Promise.all([
     bases(r, repo), requests(r, repo, candidates.map((w) => w.branch)), processes(r), terminals(r),
   ]);
   const rows = [];
   // A few at a time: each runs several git commands.
   for (let i = 0; i < candidates.length; i += 6) {
-    rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, reqs, procs, terms, over))));
+    rows.push(...await Promise.all(candidates.slice(i, i + 6).map((w) => row(r, repo, w, baseList, stale, reqs, procs, terms, over))));
   }
-  return { repo, host: reqs.host, lookupFailed: reqs.byBranch === null, lookupCut: reqs.cut, rows, skipped: skipped.length };
+  return { repo, stale: stale && staleNote(stale), host: reqs.host, lookupFailed: reqs.byBranch === null, lookupCut: reqs.cut, rows, skipped: skipped.length };
 }
 
-async function row(r, repo, { path, branch }, baseList, reqs, procs, terms, over) {
+async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, terms, over) {
   const byBranch = reqs.byBranch;
   // A request that had ended before the branch was made here says nothing of this worktree: a
   // bead reopened and engaged again sits at its squash-merged request's head, not yet worked on.
@@ -289,7 +295,7 @@ async function row(r, repo, { path, branch }, baseList, reqs, procs, terms, over
   const gitFailed = dirty === null || unsaved === null || made === undefined;
   const here = terms.filter((t) => inside(t.cwd, path));
   const pids = procs === null ? null : processesInside(procs, path);
-  const onBase = PROTECTED_BRANCHES.has(branch) || baseList.some((b) => b.split("/").pop() === branch);
+  const onBase = PROTECTED_BRANCHES.has(branch) || (Boolean(branch) && (branch === stale?.was || branch === stale?.now)) || baseList.some((b) => b.split("/").pop() === branch);
   const merged = Boolean(branch)
     && (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", branch, b])))).some(Boolean);
   // A branch with nothing a base lacks is only spoken for by a request it is the head of:
@@ -349,7 +355,7 @@ export async function remove(path, on, from = path) {
   if (!repo) throw new Error(`${path} is not a git worktree`);
   if (repo === path) throw new Error(`${path} is the main checkout`);
   const branch = (await r.git(path, "symbolic-ref", "--short", "-q", "HEAD"))?.trim() ?? "";
-  const [baseList, reqs, procs, terms] = await Promise.all([bases(r, repo), requests(r, repo, [branch]), processes(r), terminals(r)]);
+  const [{ list: baseList }, reqs, procs, terms] = await Promise.all([bases(r, repo), requests(r, repo, [branch]), processes(r), terminals(r)]);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, reqs.byBranch));
   if (dirty === null || unsaved === null) throw new Error("git status or git log failed in this worktree");

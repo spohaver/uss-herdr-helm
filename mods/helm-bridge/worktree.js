@@ -74,17 +74,58 @@ async function onOrigin(branch, main, on) {
   return asked?.code !== 2;
 }
 
-// Where a new branch starts: the default branch (origin/HEAD, else main or master), never
+// The default branch as origin/HEAD names it here, checked with origin: no fetch moves
+// origin/HEAD when the default is renamed there, and the old tracking ref stays. Only a name
+// origin no longer has is overruled (one chosen with `git remote set-head` is kept), by what
+// origin's HEAD names now; `stale` then says so, and `name` is null when origin doesn't say.
+// An origin that can't be reached leaves it. null with no origin/HEAD.
+export async function originDefault(main, on) {
+  const head = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], main, on);
+  if (!head.ok) return null;
+  const was = head.out.replace(/^origin\//, "");
+  const asked = await askOrigin(main, was, on);
+  if (!asked?.ok || asked.out.split("\n").some((l) => l.endsWith(`\trefs/heads/${was}`))) return { name: was, stale: null };
+  const now = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(asked.out)?.[1] ?? null;
+  // A clone that fetches branches by name (--single-branch) can't fetch a missing one, so
+  // its list has to change first.
+  const specs = (await git(["config", "--get-all", "remote.origin.fetch"], main, on)).out.split("\n");
+  const named = specs.map((s) => /^\+?refs\/heads\/([^*:]+):/.exec(s)?.[1]);
+  const branches = now && named.every(Boolean) && named.includes(was) ? named.map((n) => (n === was ? now : n)) : null;
+  return { name: now, stale: { was, now, branches } };
+}
+
+// origin's HEAD and whether it has `branch`. One answer serves a minute: a close-out sweeps
+// several times, and an origin that hangs would hold each past what ask.sh waits.
+const answers = new Map();
+function askOrigin(main, branch, on) {
+  const key = JSON.stringify([on ?? null, main, branch]);
+  const last = answers.get(key);
+  if (last && Date.now() - last.at < 60000) return last.asked;
+  const asked = git(["ls-remote", "--symref", "origin", "HEAD", `refs/heads/${branch}`], main, on, 30000).catch(() => null);
+  answers.set(key, { at: Date.now(), asked });
+  return asked;
+}
+
+// What to tell the person about a stale origin/HEAD.
+export function staleNote({ was, now, branches }) {
+  const gone = `origin no longer has ${was}, which origin/HEAD here still names`;
+  return now
+    ? `${gone}: its default branch is now ${now}. To update this clone: ${branches ? `git remote set-branches origin ${branches.map(quoted).join(" ")} && ` : ""}git fetch origin && git remote set-head origin -a`
+    : `${gone}, and doesn't say what its default branch is now. Set it with: git fetch origin && git remote set-head origin <branch>`;
+}
+
+// Where a new branch starts: the default branch (originDefault, else main or master), never
 // whatever happens to be checked out. Origin's copy of it when that holds everything the
 // local one does, else the local one, so commits not pushed yet are kept.
-async function startPoint(main, on) {
-  const head = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], main, on);
-  for (const name of head.ok ? [head.out.replace(/^origin\//, "")] : ["main", "master"]) {
+async function startPoint(main, def, on) {
+  for (const name of def ? [def.name].filter(Boolean) : ["main", "master"]) {
     const local = `refs/heads/${name}`, remote = `refs/remotes/origin/${name}`;
     const [here, there] = await Promise.all([hasRef(local, main, on), hasRef(remote, main, on)]);
     if (there && (!here || (await git(["merge-base", "--is-ancestor", local, remote], main, on)).ok)) return remote;
     if (here) return local;
   }
+  // Never the checked-out branch in place of a new default that isn't fetched or known.
+  if (def?.stale) throw lasting(`${staleNote(def.stale)}. Nothing was started.`);
   return "HEAD";
 }
 
@@ -224,7 +265,8 @@ export const TRACKED = "helm: tracked from origin, with work of its own";
 // The checkout for `branch`: an existing worktree on it, else a new one. A branch that
 // exists is checked out; one that is only on origin (worked on from another machine) is
 // tracked; a new one starts from the default branch. `behind` names the default branch
-// when a tracked one lacks commits of it (it may be merged already, by a squash).
+// when a tracked one lacks commits of it (it may be merged already, by a squash), and `stale`
+// is the note for an origin/HEAD that names a branch origin no longer has.
 export async function ensureWorktree({ cwd, on, branch }) {
   const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
   if (!top.ok) throw new Error(`${cwd} is not in a git repository.`);
@@ -241,11 +283,13 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const path = `${root}${place}`;
   const lost = await leftBehind(list.slice(1), { branch, path, place, main, on });
   if (lost) throw await stopped(lost, branch, main, on);
-  let add = ["worktree", "add", path, branch], behind = null;
+  let add = ["worktree", "add", path, branch], behind = null, stale = null;
   if (!await hasRef(`refs/heads/${branch}`, main, on)) {
     // So that work from another machine is seen. No origin, or no answer: what is here.
     await git(["fetch", "--quiet", "origin"], main, on, 30000).catch(() => {});
-    const [tracked, start] = [await onOrigin(branch, main, on), await startPoint(main, on)];
+    const def = await originDefault(main, on);
+    stale = def?.stale ? staleNote(def.stale) : null;
+    const [tracked, start] = [await onOrigin(branch, main, on), await startPoint(main, def, on)];
     const remote = `refs/remotes/origin/${branch}`;
     const holds = async (a, b) => (await git(["merge-base", "--is-ancestor", a, b], main, on)).ok;
     // Origin's branch with nothing the default branch lacks (empty, or merged and engaged
@@ -265,5 +309,5 @@ export async function ensureWorktree({ cwd, on, branch }) {
   // one never committed to.
   const r = await git(["-c", "core.logAllRefUpdates=true", ...add], main, on);
   if (!r.ok) throw new Error(r.err || "git worktree add failed.");
-  return { path, created: true, behind };
+  return { path, created: true, behind, stale };
 }
