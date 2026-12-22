@@ -131,7 +131,7 @@ repo with many requests is read right:
   failed git call. `report` takes `over` to count them all, which the close-out
   passes for a closed bead.
 - A branch named for a bead that isn't closed is never finished (`openBeads`
-  asks `bd`), so a reopened bead's worktree isn't removed.
+  asks `bd`), so the sweep doesn't offer to remove a reopened bead's worktree.
 - `remove` deletes with `-D` a branch that a base holds (`inBase`, by full ref
   names), not only one with a merged request: `-d` refuses work that is on
   origin's base while the local one is behind.

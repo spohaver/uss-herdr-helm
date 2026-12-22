@@ -22,7 +22,7 @@
 import { exec, panes, spaces } from "herdr";
 import { bd, oldBd, originRepo } from "./common.js";
 import { cli, ghRepo, glPages } from "./hostcli.js";
-import { mainCheckout, originDefault, staleNote, TRACKED } from "./worktree.js";
+import { mainCheckout, originDefault, staleNote, topLevel, TRACKED } from "./worktree.js";
 
 export const VERDICTS = ["SAFE", "CLOSE", "ASK", "KEEP"];
 
@@ -297,7 +297,8 @@ async function openBeads(r, cwd, branches) {
 // sweep.py report, for one repo: a row per worktree with its verdict and why. `only` keeps
 // to one branch's worktree (the close-out, which asks again and again). `over` says the work
 // there is known to be done (the close-out's bead is closed), so requests count however old
-// and bd isn't asked. `from` is the folder to ask bd in: a bare repo holds no database.
+// and bd isn't asked. bd is asked at the top of the checkout `from` is in: a bare repo holds no
+// database, and a folder further down may narrow `bd list` to its own labels (directory.labels).
 export async function report(repo, on, only, over = false, asks = undefined, from = repo) {
   const r = runner(on);
   const listOut = await r.git(repo, "worktree", "list", "--porcelain");
@@ -309,7 +310,7 @@ export async function report(repo, on, only, over = false, asks = undefined, fro
   const branches = candidates.map((w) => w.branch);
   const [{ list: baseList, stale }, reqs, procs, terms, beads] = await Promise.all([
     bases(r, repo, asks), requests(r, repo, branches), processes(r), terminals(r),
-    over ? {} : openBeads(r, from, branches),
+    over ? {} : topLevel(from, on).then((top) => openBeads(r, top, branches)),
   ]);
   const rows = [];
   // A few at a time: each runs several git commands.

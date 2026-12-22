@@ -115,8 +115,8 @@ async function statusOf(bead, cwd, on) {
 
 // `over` once the bead is closed: a request that ended before the crew's branch was made
 // (a bead reopened, with nothing left to do) still says its commits are merged.
-async function sweepRow(repo, bead, on, over, asks) {
-  const row = (await report(repo, on, bead, over, asks)).rows.find((r) => r.branch === bead);
+async function sweepRow(repo, bead, on, over, asks, from) {
+  const row = (await report(repo, on, bead, over, asks, from)).rows.find((r) => r.branch === bead);
   if (!row) throw new Error(await noRowMessage(repo, bead, on));
   return row;
 }
@@ -130,7 +130,7 @@ async function look(bead, { cwd, on }, asks = new Map()) {
   const has = async (ref) => (await exec("git", ["-C", repo, "rev-parse", "--verify", "-q", ref], { on })).code === 0;
 
   const status = await statusOf(bead, cwd, on);
-  const row = await sweepRow(repo, bead, on, status === "closed", asks);
+  const row = await sweepRow(repo, bead, on, status === "closed", asks, cwd);
 
   const def = await originDefault(repo, on, asks);
   const stale = def?.stale ? staleNote(def.stale) : null;

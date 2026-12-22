@@ -1126,7 +1126,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   SAFE.
   A request closed unmerged finishes only a branch with a commit made here.
   The bead's status is asked with one `bd list --all --id <branches>` from the
-  shown folder (a bare repo holds no database of its own). A branch no bead is
+  top of the shown folder's checkout (a bare repo holds no database of its own;
+  the close-out asks from the Captain's). A branch no bead is
   named for, a repo with no beads database, a machine with no `bd` and one with
   a `bd` too old to run are all judged by git and the requests alone. When `bd`
   fails any other way, a worktree that would be finished is ASK instead (KEEP
