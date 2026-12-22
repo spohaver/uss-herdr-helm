@@ -554,7 +554,8 @@ an add box. Field text and comments are drawn as Markdown (see
 - `gh pr list --search` answers an empty list, not an error, for a repository
   the sign-in can't see.
 - `git worktree list` names the git folder, not the checkout, first for a
-  submodule or a separate git dir.
+  submodule or a separate git dir. A submodule's `core.worktree` moves to
+  `config.worktree` under sparse-checkout: ask git for it, don't read `config`.
 - A missing worktree may only be moved or unmounted, and its record under
   `.git/worktrees/` holds its index and submodules' repositories: a new worktree
   takes the record over, so Engage stops and says what to run instead. git never

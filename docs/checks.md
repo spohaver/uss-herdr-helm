@@ -297,6 +297,9 @@ checks for the layout and beads. These are for the areas detailed in
 - In a submodule and in a clone with `--separate-git-dir`, `captain-watch.py
   --now` run from the checkout lists an agent working there on a bead, and
   reads bead statuses from that checkout's `bd`, not from the git folder.
+- From a linked worktree of a submodule after `git sparse-checkout set` there,
+  `mainCheckout` and the watch's `main_checkout` both answer the submodule's
+  checkout, not the git folder.
 - With the main checkout on a detached `HEAD`, or on another branch holding a
   crew worktree's commit, `captain-watch.py --now` reads that worktree `not
   merged`, never `READY TO CLEAN`, until the default branch holds the commit.

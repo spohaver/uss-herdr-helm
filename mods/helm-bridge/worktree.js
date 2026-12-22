@@ -54,8 +54,9 @@ export async function mainCheckout(cwd, on) {
     const top = await git(["rev-parse", "--path-format=absolute", "--show-toplevel"], cwd, on);
     if (top.ok) return top.out;
   }
-  // A submodule's git folder says where its checkout is.
-  const set = await git(["config", "--file", `${common}/config`, "--get", "core.worktree"], cwd, on);
+  // A submodule's git folder says where its checkout is: in its config, or in config.worktree
+  // once sparse-checkout has turned that on, so git is asked rather than one file.
+  const set = await git([`--git-dir=${common}`, "config", "--get", "core.worktree"], cwd, on);
   if (set.ok && set.out) {
     const real = await exec("realpath", [set.out.startsWith("/") ? set.out : `${common}/${set.out}`], { on, timeout: 10000 });
     if (real.code === 0) return real.stdout.trim();
