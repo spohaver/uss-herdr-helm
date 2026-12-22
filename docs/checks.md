@@ -51,7 +51,7 @@ checks for the layout and beads. These are for the areas detailed in
   in that check's result (a slow fake `twg` leaves time to type).
 - On a many-page fake `twg`, editing the site during a check or closing the
   dialog (by Escape too) stops the project requests in its log; typing in Find
-  meanwhile doesn't, and the count line then holds every project.
+  meanwhile doesn't: once Find is cleared, the count line holds every project.
 - Jira setup's project list holds every project on a site with more than 100
   (its count line says how many), and Find reaches one that was past the first
   page; "No project matches." appears only when none does. On a site with more
