@@ -36,6 +36,7 @@ FLOOR_S = 5      # never look again sooner than this
 SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "nu", "pwsh", "powershell", "cmd"}
 AGENTS = {"claude", "claude-code", "codex", "pi", "gemini", "opencode", "aider"}
 QUIET = ("idle", "blocked", "error", "exited")
+TRACKED = "helm: tracked from origin, with work of its own"  # worktree.js
 
 
 class Unavailable(Exception):
@@ -198,6 +199,14 @@ def default_branch(main):
     return None
 
 
+def has_work(path, branch):
+    """Whether the branch's reflog shows work on it, as hasWork in sweep.js: a commit made here,
+    or Engage's entry for one it tracked from origin. A branch nothing was committed to sits on
+    its base like a merged one. With no reflog, nothing shows work."""
+    log = ok(["git", "reflog", "show", "--format=%gs", f"refs/heads/{branch}"], cwd=path).splitlines()
+    return any(e.startswith(("commit", "cherry-pick", "revert")) or e == TRACKED for e in log)
+
+
 def git_facts(path, base, bead):
     dirty = uncommitted(path)
     # Origin's copy counts too: work can get there while the local branch is behind.
@@ -208,7 +217,10 @@ def git_facts(path, base, bead):
         tips.append(f"refs/heads/{bead}")
     merged = all(any(sh(["git", "merge-base", "--is-ancestor", tip, ref], cwd=path).returncode == 0 for ref in refs)
                  for tip in tips)
-    return {"dirty": dirty, "merged": merged, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
+    # The bead's branch, else the one checked out; detached with neither, there is none to ask.
+    branch = bead if len(tips) > 1 else sh(["git", "symbolic-ref", "-q", "--short", "HEAD"], cwd=path).stdout.strip()
+    worked = not branch or has_work(path, branch)
+    return {"dirty": dirty, "merged": merged, "worked": worked, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
 
 
 def unpushed(main, base):
@@ -278,11 +290,12 @@ def observe(repo, own):
 
     def entry(key, bead, term, tree, state):
         e = {"bead": bead, "term": term, "state": state, "status": known[bead], "status_ms": None,
-             "tree": tree != main, "dirty": 0, "merged": True, "head": ""}
+             "tree": tree != main, "dirty": 0, "merged": True, "worked": True,
+             "head": ""}
         if e["tree"]:
             e.update(git_facts(tree, base, bead))
         e["ready"] = (e["tree"] and state in ("idle", "exited", "no session") and known[bead] == "closed"
-                      and e["dirty"] == 0 and e["merged"] and pushed_ahead == 0)
+                      and e["dirty"] == 0 and e["merged"] and e["worked"] and pushed_ahead == 0)
         entries[key] = e
 
     for bead, terms in found.items():
@@ -376,7 +389,8 @@ def line(e, base):
     facts = [f"bead {e['status']}"]
     if e["tree"]:
         facts.append(f"{e['dirty']} uncommitted" if e["dirty"] else "clean")
-        facts.append(f"merged into {base}" if e["merged"] else f"not merged into {base}" if base else
+        facts.append("no commits of its own" if e["merged"] and not e["worked"] else
+                     f"merged into {base}" if e["merged"] else f"not merged into {base}" if base else
                      "not merged (default branch unknown: origin/HEAD names a missing branch, or no main or master)")
     if e["ready"]:
         facts.append("READY TO CLEAN")

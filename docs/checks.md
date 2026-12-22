@@ -310,6 +310,10 @@ checks for the layout and beads. These are for the areas detailed in
   With the default branch ahead of its upstream (or, with none set, of
   `origin`'s copy, even when its commits are on another remote branch) it is not ready either, and neither is a worktree detached at the
   default branch while the bead's branch holds an unmerged commit.
+- A closed bead whose branch nothing was committed to (also one with the default
+  branch moved on since, or with no reflog) reads `no commits of its own` in
+  `captain-watch.py --now`, never `READY TO CLEAN`; after a commit there is
+  merged and pushed, it reads ready.
 - A crew worktree with an edit to a file flagged `update-index
   --assume-unchanged` or `--skip-worktree` reads `1 uncommitted` in
   `captain-watch.py --now`, never `READY TO CLEAN`, though `git status` there
