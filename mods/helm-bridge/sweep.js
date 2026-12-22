@@ -279,19 +279,22 @@ function worktreeList(out) {
 // The beads that aren't closed among those named for `branches`, as { id: status }: git alone
 // takes a reopened bead's untouched worktree for a finished one. {} where there is no bd or
 // no database, or bd is one the helm won't run; null when bd didn't answer, so that nothing
-// is called finished unasked.
-async function openBeads(r, cwd, branches) {
+// is called finished unasked. `folders` are tried in turn until one has a database.
+async function openBeads(r, folders, branches) {
   const ids = branches.filter((b) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(b) && !PROTECTED_BRANCHES.has(b));
   if (!ids.length || await oldBd(r.on)) return {};
   const found = await r.exit("sh", ["-c", "command -v bd"]);
   if (found !== 0) return found === null ? null : {};
-  try {
-    const list = (await bd(["list", "--all", "--limit", "0", "--id", ids.join(",")], { cwd, on: r.on })) ?? [];
-    return Object.fromEntries(list.filter((b) => b.status !== "closed").map((b) => [b.id, b.status]));
-  } catch (e) {
-    // Not common.js's noDatabase, which also takes any mention of bd init.
-    return /no beads database/i.test(String(e?.message ?? e)) ? {} : null;
+  for (const cwd of new Set(folders)) {
+    try {
+      const list = (await bd(["list", "--all", "--limit", "0", "--id", ids.join(",")], { cwd, on: r.on })) ?? [];
+      return Object.fromEntries(list.filter((b) => b.status !== "closed").map((b) => [b.id, b.status]));
+    } catch (e) {
+      // Not common.js's noDatabase, which also takes any mention of bd init.
+      if (!/no beads database/i.test(String(e?.message ?? e))) return null;
+    }
   }
+  return {};
 }
 
 // sweep.py report, for one repo: a row per worktree with its verdict and why. `only` keeps
@@ -310,7 +313,7 @@ export async function report(repo, on, only, over = false, asks = undefined, fro
   const branches = candidates.map((w) => w.branch);
   const [{ list: baseList, stale }, reqs, procs, terms, beads] = await Promise.all([
     bases(r, repo, asks), requests(r, repo, branches), processes(r), terminals(r),
-    over ? {} : topLevel(from, on).then((top) => openBeads(r, top, branches)),
+    over ? {} : topLevel(from, on).then((top) => openBeads(r, [top, from], branches)),
   ]);
   const rows = [];
   // A few at a time: each runs several git commands.
