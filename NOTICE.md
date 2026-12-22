@@ -118,11 +118,14 @@ repo with many requests is read right:
   untouched worktree) isn't finished by being in a base with no request at its
   head, or by a closed request while outside every base, and is dated by the
   worktree HEAD's oldest entry.
-- A merged or closed request counts only if it ended after the branch was made
-  here, by the reflog's first entry (`madeAt`), so a reopened bead's untouched
-  worktree isn't finished by its earlier request. Engage's reflog entry counts
+- A merged or closed request counts only if it ended after the branch and the
+  worktree were made here, by the first entry of the branch's reflog and of the
+  worktree HEAD's (`madeAt`), so a reopened bead's untouched worktree isn't
+  finished by its earlier request. Engage's reflog entry counts
   as work only while the commit it tracked is in a base (`neverCommitted` takes
-  the test), so rebasing or resetting onto the base doesn't finish it. `gh`'s `mergedAt` and
+  the test), so rebasing or resetting onto the base doesn't finish it, nor does
+  it a branch older than its worktree whose first commit there is in no base
+  (only entries since the worktree was made are read). `gh`'s `mergedAt` and
   `closedAt` (GitLab's `merged_at` and `closed_at`) are read for that. A request
   with no date is then left out, and a reflog that can't be read is treated as a
   failed git call. `report` takes `over` to count them all, which the close-out

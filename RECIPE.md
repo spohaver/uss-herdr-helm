@@ -568,7 +568,8 @@ an add box. Field text and comments are drawn as Markdown (see
   it when making one, and don't call a merged branch with no reflog finished.
 - A squash-merged branch can stay on origin, so a reopened bead's new worktree
   sits at the merged request's head: the sweep counts a request only if it ended
-  after the branch was made (its reflog), else untouched work reads SAFE.
+  after the branch and worktree were made (their reflogs: an old local branch
+  may get a new worktree), else untouched work reads SAFE.
 - Not yet built: reopening closed tabs, resuming agents after a restart, sweeping Claude
   Code's own `.claude/worktrees/`.
 

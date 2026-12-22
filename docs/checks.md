@@ -524,6 +524,11 @@ With a scratch repo and remote:
   too. A new commit,
   pushed and merged through a new request, shows SAFE. With the bead closed and
   nothing committed, `closeout.check` says `close`.
+- With the local branch `<id>` kept after its squash merge (worktree removed by
+  hand), reopen the bead and ▶: the sweep shows KEEP, naming the request merged
+  before the worktree was made, with the terminal open and after closing it, and
+  still KEEP after `git rebase origin/<default branch>` in it, with `gh` signed
+  out too. A new commit, merged through a new request, shows SAFE.
 - With a finished branch merged into origin's default branch and local `main`
   left behind it, Remove and a close-out delete the branch too. With a tag of the
   same name on a merged commit and the branch itself not merged, the branch is
