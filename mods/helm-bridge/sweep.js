@@ -213,12 +213,15 @@ async function neverCommitted(r, repo, branch, worked = hasWork) {
 const MADE = /^(branch: Created from |helm: tracked from origin|fetch .*: storing head$)/;
 
 // When the branch was made here (ms) and at which commit, from its reflog's oldest entry: null
-// when that isn't its making (expired, or no reflog), undefined when it couldn't be read.
-async function madeAt(r, repo, branch) {
-  const log = await r.git(repo, "reflog", "show", "--date=unix", "--format=%H%x09%gd%x09%gs", `refs/heads/${branch}`);
+// when that isn't its making (expired, or no reflog), undefined when it couldn't be read. For a
+// branch with no reflog (`path` given), its worktree's making dates it: the oldest entry of the
+// worktree's HEAD, which `git worktree add` writes with no subject even in a bare repo.
+async function madeAt(r, repo, branch, path = null) {
+  const log = await r.git(path ?? repo, "reflog", "show", "--date=unix", "--format=%H%x09%gd%x09%gs", path ? "HEAD" : `refs/heads/${branch}`);
   if (log === null) return undefined;
-  const [, sha, at, subject] = /([0-9a-f]+)\t[^\t\n]*@\{(\d+)\}\t([^\n]*)$/.exec(log.trim()) ?? [];
-  return MADE.test(subject ?? "") ? { at: at * 1000, sha } : null;
+  // Trimmed by line only: the worktree's entry ends in the tab before its empty subject.
+  const [, sha, at, subject] = /([0-9a-f]+)\t[^\t\n]*@\{(\d+)\}\t([^\n]*)$/.exec(log.replace(/\n+$/, "")) ?? [];
+  return (path ? subject === "" : MADE.test(subject ?? "")) ? { at: at * 1000, sha } : null;
 }
 
 // (pid, command, path) for every process's working folder and program file.
@@ -283,7 +286,11 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   const byBranch = reqs.byBranch;
   // A request that had ended before the branch was made here says nothing of this worktree: a
   // bead reopened and engaged again sits at its squash-merged request's head, not yet worked on.
-  const made = branch && !over ? await madeAt(r, repo, branch) : null;
+  // 1: git never wrote this branch a reflog (an expired one is left empty and still exists), as in
+  // a bare repo until something moves the branch in a worktree. Nothing then shows work on it here.
+  const logged = branch ? await r.exit("git", ["-C", repo, "reflog", "exists", `refs/heads/${branch}`]) : 0;
+  const unlogged = logged === 1;
+  const made = branch && !over ? await madeAt(r, repo, branch, unlogged ? path : null) : null;
   const theirs = byBranch?.[branch] ?? [];
   const counted = made ? theirs.filter((p) => p.state === "OPEN" || p.ended > made.at) : theirs;
   const earlier = theirs.filter((p) => !counted.includes(p));
@@ -292,11 +299,7 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   const [, before] = summary(earlier.length ? await branchRequests(r, repo, made.sha, { [made.sha]: earlier }) : []);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, byBranch));
-  // 1: git never wrote this branch a reflog (an expired one is left empty and still exists), as in
-  // a bare repo until a worktree commits to it. Nothing then shows work was done on it here.
-  const logged = branch ? await r.exit("git", ["-C", repo, "reflog", "exists", `refs/heads/${branch}`]) : 0;
-  const unlogged = logged === 1;
-  const gitFailed = dirty === null || unsaved === null || made === undefined || logged === null;
+  const gitFailed = dirty === null || unsaved === null || made === undefined || (logged !== 0 && !unlogged);
   const here = terms.filter((t) => inside(t.cwd, path));
   const pids = procs === null ? null : processesInside(procs, path);
   const onBase = PROTECTED_BRANCHES.has(branch) || (Boolean(branch) && (branch === stale?.was || branch === stale?.now)) || baseList.some((b) => b.split("/").pop() === branch);
@@ -333,7 +336,7 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   const notes = [label || (!branch ? "detached" : onBase ? "base branch" : skipped || `no ${reqs.host === "gitlab" ? "MR" : "PR"}`)];
   if (label && skipped) notes.push(skipped);
   if (landed && !state) notes.push("merged into base");
-  if (unlogged && (notStarted || state === "CLOSED")) notes.push("no reflog, so nothing shows it was committed to");
+  if (unlogged && !landed && (notStarted || state === "CLOSED")) notes.push("no reflog, so nothing shows it was committed to");
   else if (notStarted) notes.push("never committed to");
   if (gitFailed) notes.push("git status or git log failed here");
   if (dirty?.length) notes.push(`${dirty.length} uncommitted`);
