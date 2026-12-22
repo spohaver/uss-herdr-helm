@@ -563,7 +563,9 @@ an add box. Field text and comments are drawn as Markdown (see
   marks a locked one prunable (look for its `.git`), and lists a mid-rebase or
   detached one on no branch (match it by folder, the rebase's `head-name` and
   `update-refs`, or `BISECT_START`, whatever is checked out). The main
-  checkout's are in the git folder itself, not under `worktrees/`.
+  checkout's are in the git folder itself, not under `worktrees/`. git allows a
+  worktree on a branch a stopped `--update-refs` rebase will move, then moves it
+  underneath: stop for that one, whether or not the folder is there.
 - No fetch moves `origin/HEAD` when the default branch is renamed on the host:
   ask origin (`ls-remote --symref origin HEAD`) before building on its name.
 - A bare repo writes no reflog for a new branch unless

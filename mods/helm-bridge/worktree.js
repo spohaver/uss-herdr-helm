@@ -336,14 +336,21 @@ async function inMain(cwd, on) {
   return folder ? `in the main checkout at ${folder}` : "in this repository's main checkout";
 }
 
-// Why Engage stops when a rebase or bisect stopped in the main checkout holds the branch. git
+// Why Engage stops when a rebase or bisect stopped in another checkout holds the branch. git
 // lists that checkout on no branch, or another, and refuses to make the worktree, except for a
-// branch the rebase only moves later (--update-refs), where it would be moved under the agent.
-async function heldByMain(rec, branch, cwd, on) {
+// branch the rebase only moves later (--update-refs): finishing it would move the branch under
+// the agent. `at` is the bead's checkout when there is one already: finishing then would leave
+// that with the old files staged against the new commit, so it has to let go of the branch.
+async function heldElsewhere(rec, branch, cwd, on, at = null) {
   const busy = rec.bisecting === branch ? "bisect" : "rebase";
   const other = rec.rebasing === branch || rec.bisecting === branch ? ""
     : ` The rebase${rec.rebasing && rec.rebasing !== "detached HEAD" ? ` of ${rec.rebasing}` : ""} moves ${branch} too (--update-refs).`;
-  return lasting(`${branch} is in an unfinished ${busy} ${await inMain(cwd, on)}, so nothing was started.${other} Finish or abort the ${busy} there, then engage again.`);
+  const where = rec.main ? await inMain(cwd, on) : `in the worktree at ${rec.path}`;
+  const git = at && `git -C ${quoted(at)} switch`;
+  const todo = at
+    ? `Abort the ${busy} there, or to finish it run ${git} --detach first and ${git} ${quoted(branch)} after.`
+    : `Finish or abort the ${busy} there.`;
+  return lasting(`${branch} is in an unfinished ${busy} ${where}, so nothing was started.${other} ${todo} Then engage again.`);
 }
 
 // The main checkout's folder, for a branch checked out there. When nothing records it, only
@@ -373,7 +380,14 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const existing = list.find((w) => w.branch === branch);
   if (existing) {
     if (await isGone(existing, on, existing !== list[0])) throw await stopped(existing, branch, main, on);
-    return { path: existing === list[0] ? await checkoutOf(existing.path, branch, cwd, on) : existing.path, created: false };
+    const path = existing === list[0] ? await checkoutOf(existing.path, branch, cwd, on) : existing.path;
+    // A rebase stopped before this checkout was made may still list its branch.
+    const mover = (await records(main, on))?.find((r) => r.queued.includes(branch));
+    if (mover) {
+      const w = list.slice(1).find((x) => x.path === mover.path);
+      throw await (w && await isGone(w, on) ? stopped(w, branch, main, on) : heldElsewhere(mover, branch, cwd, on, path));
+    }
+    return { path, created: false };
   }
 
   const root = await worktreeRoot(on);
@@ -381,8 +395,8 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const path = `${root}${place}`;
   const found = await inTheWay(list.slice(1), { branch, path, place, main, on });
   if (found) throw await (found.gone ? stopped(found.w, branch, main, on) : occupied(found.w, branch, main, cwd, on));
-  const inUse = (await records(main, on))?.find((r) => r.main && holdsBranch(r, branch));
-  if (inUse) throw await heldByMain(inUse, branch, cwd, on);
+  const inUse = (await records(main, on))?.find((r) => holdsBranch(r, branch));
+  if (inUse) throw await heldElsewhere(inUse, branch, cwd, on);
   let add = ["worktree", "add", path, branch], behind = null, stale = null;
   if (!await hasRef(`refs/heads/${branch}`, main, on)) {
     // So that work from another machine is seen. No origin, or no answer: what is here.

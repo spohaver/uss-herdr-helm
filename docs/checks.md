@@ -499,6 +499,11 @@ With a scratch repo and remote:
   stopped `rebase --update-refs` there, ▶ starts nothing and the notice names
   the checkout and says to finish or abort it. With a worktree at ▶'s folder on
   another branch, the notice says that before offering `switch`.
+- With `<id>` listed in a `rebase --update-refs` stopped in another worktree
+  that is there, ▶ starts nothing and the notice names that worktree. With a
+  worktree already on `<id>`, ▶ starts nothing either: the notice says to abort,
+  or to `switch --detach` it, finish, and `switch <id>` back, which leaves it
+  clean.
 - A deleted `--no-checkout` detached worktree is not said to hold staged changes.
 - With `<id>` still on origin after a merge-commit merge and the local branch
   gone, ▶ starts it on the default branch. After a squash merge it tracks
