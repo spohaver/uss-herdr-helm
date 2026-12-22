@@ -230,16 +230,13 @@ export class JiraSetup {
       try {
         this.settings = await updateSettings((s) => removeConnection(s, id));
         setShared("helm.jira.changed", Date.now());
-        const edited = this.existing?.id === id;
-        if (edited) {
+        if (this.existing?.id === id) {
           this.existing = null;
           if (this.id.value().trim() === id) this.id.set_value("");
         }
         if (site && normalizeSite(site) === normalizeSite(this.site.value())) {
           // Save would bring it straight back: it takes another Check first.
           this.forget(); this.removals++;
-        } else if (edited && this.check?.state === "checking") {
-          this.runCheck(cx); // the one on its way was for the removed id: its answer is dropped
         }
       } catch (e) {
         this.error = String(e?.message ?? e);
@@ -248,12 +245,16 @@ export class JiraSetup {
     });
   }
 
+  // What a check reads. The profile id only names what's saved, so editing it keeps the
+  // answer of a check on its way.
+  signIn() { return JSON.stringify({ ...this.connection(), id: undefined }); }
+
   runCheck(cx) {
     const c = this.connection();
     if (!c) { this.check = { state: "error", message: "That doesn't look like a Jira site." }; cx.notify(); return; }
     // One typed before there was a site is for the site it's first checked against.
     if (!this.cloudOf.site) this.keepCloud(this.cloudOf.id, c.site);
-    const sent = JSON.stringify(c), removals = this.removals;
+    const sent = this.signIn(), removals = this.removals;
     this.forget(); this.check = { state: "checking" }; cx.notify();
     cx.spawn(async (cx) => {
       let result;
@@ -265,7 +266,7 @@ export class JiraSetup {
       } catch (e) {
         result = { state: "error", message: e?.message ?? String(e), detail: e?.detail, vars: e?.vars };
       }
-      if (removals !== this.removals || JSON.stringify(this.connection()) !== sent) return; // removed or edited meanwhile
+      if (removals !== this.removals || this.signIn() !== sent) return; // removed or edited meanwhile
       this.check = result;
       this.list = result.list ?? null;
       this.more = Boolean(result.more);

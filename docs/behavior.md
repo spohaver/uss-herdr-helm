@@ -323,7 +323,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   `preferences.jiraDefault` and drops this repo's own binding so it follows
   the default too. The dialog opens on whichever applies here.
   Advanced: profile id, cloud ID override, bearer sign-in, the saved
-  connections. A cloud ID names one
+  connections. Editing what a check signs in with drops the check, also one still
+  on its way; editing the profile id keeps it. A cloud ID names one
   site, so the field belongs to the site it was read or typed for (one typed
   before any site, to the site first checked): entering another site empties it,
   so the check finds that site's own; entering the first site again brings it

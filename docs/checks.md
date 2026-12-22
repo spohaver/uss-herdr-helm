@@ -47,6 +47,8 @@ checks for the layout and beads. These are for the areas detailed in
   comments aren't shown: read them on the web" above the newest 100.
 - A move made through the Captain with a resolution the move's screen doesn't
   have goes through, without the resolution.
+- Typing in Advanced > Profile id while Jira setup says "Checking…" still ends
+  in that check's result (a slow fake `twg` leaves time to type).
 - Jira setup's project list holds every project on a site with more than 100
   (its count line says how many), and Find reaches one that was past the first
   page; "No project matches." appears only when none does. On a site with more
