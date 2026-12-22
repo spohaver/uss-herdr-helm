@@ -637,7 +637,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   fills the title as `<title> (<id>)` and the description, plus `Closes #n`
   when the bead's external ref is one of this repo's issues (`gh-<n>` on
   github.com, `gl-<n>` on gitlab.com, or the issue's URL, which may carry the
-  port of a web `origin` that a sign-in by name alone leaves out). With no
+  port of a web `origin` that a sign-in by name alone leaves out; an ssh
+  `origin` names no web port, so on GitLab the URL may carry the one in
+  `glab`'s `api_host` for that host). With no
   bead, the title is the last commit's subject. Notes say what will be pushed
   ("isn't on origin yet: opening pushes it first", "N commits not pushed yet") and
   warn when nothing is ahead of the base; the button reads PUSH AND OPEN then.

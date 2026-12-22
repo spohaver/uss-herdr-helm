@@ -1,7 +1,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
 import { theme, props, closeOverlay, setShared, notify, run, exec, checking } from "herdr";
-import { LABEL_FONT, MONO, GLYPH, label, bd, queue, parseOrigin } from "./common.js";
+import { LABEL_FONT, MONO, GLYPH, label, bd, queue, parseOrigin, apiHost } from "./common.js";
 import { beadPrefix } from "./alerts.js";
 import { beadCandidates } from "./review.js";
 import { repoLabels, defaultBranch, hostChanged, pushBranch, create } from "./hostcli.js";
@@ -14,9 +14,9 @@ import { repoLabels, defaultBranch, hostChanged, pushBranch, create } from "./ho
 
 const BODY_MAX = 60000;
 
-// The issue number a bead's external ref points at in this repo, if any. `web` is origin's
-// own host: a sign-in by name alone leaves its port out of repo.host (originRepo), while the
-// issue's URL has it.
+// The issue number a bead's external ref points at in this repo, if any. `web` is where the
+// host's web is served: a sign-in by name alone leaves its port out of repo.host
+// (originRepo), while the issue's URL has it.
 export function closesRef(repo, ref, web) {
   if (!ref) return null;
   let m = /^gh-(\d+)$/.exec(ref);
@@ -79,7 +79,10 @@ export class HostCreate {
       bead = (Array.isArray(b) ? b[0] : b) ?? null;
       if (bead?.id) break;
     }
-    const web = parseOrigin(out(await git(["remote", "get-url", "origin"], w))).host;
+    const origin = out(await git(["remote", "get-url", "origin"], w));
+    let web = parseOrigin(origin).host;
+    // An ssh origin names no web port; glab's api_host for the name may.
+    if (bead?.external_ref && this.repo.kind === "gitlab" && !/^https?:/i.test(origin ?? "")) web = (await apiHost(this.repo.host, w.on)) ?? web;
     const closes = bead ? closesRef(this.repo, bead.external_ref, web) : null;
     this.info = { branch, upstream, unpushed, ahead: Number.isFinite(ahead) ? ahead : null, bead, closes };
     if (bead?.id) {

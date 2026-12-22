@@ -259,6 +259,10 @@ checks for the layout and beads. These are for the areas detailed in
   With either sign-in the worktree sweep reads the merge requests (a
   squash-merged worktree shows SAFE), and New MR on the branch of a bead made
   from one of the repo's issues prefills `Closes #n`.
+- An ssh origin with `glab` signed in as `<host>` and `api_host:
+  <host>:<port>`: New MR on such a bead's branch, its external ref on
+  `https://<host>:<port>/…`, prefills `Closes #n`; a ref on another port
+  doesn't.
 
 ## Captain
 

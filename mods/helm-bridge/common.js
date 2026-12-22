@@ -151,10 +151,10 @@ export function hostKind(host, on) {
   return entry.kind;
 }
 
-// Whether glab's sign-in for `name` sends its API calls to `host` (its api_host).
-async function reaches(name, host, on) {
+// Where glab's sign-in for `name` sends its API calls (its api_host), or null.
+export async function apiHost(name, on) {
   const r = await exec("glab", ["config", "get", "api_host", "--host", name], { on, timeout: 10000 }).catch(() => null);
-  return r?.code === 0 && r.stdout.trim().toLowerCase() === host;
+  return r?.code === 0 ? r.stdout.trim().toLowerCase() || null : null;
 }
 
 // The repo behind an origin URL, on the machine it's on: { kind, host, path }. For a host
@@ -167,7 +167,7 @@ export async function originRepo(url, on) {
   const name = host?.replace(/:\d+$/, "");
   if (!kind && name !== host) {
     const byName = await hostKind(name, on);
-    if (byName === "github" || (byName === "gitlab" && await reaches(name, host, on))) return { kind: byName, host: name, path };
+    if (byName === "github" || (byName === "gitlab" && await apiHost(name, on) === host)) return { kind: byName, host: name, path };
   }
   return { kind, host, path };
 }
