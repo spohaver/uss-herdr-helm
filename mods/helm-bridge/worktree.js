@@ -261,6 +261,19 @@ async function stopped(w, branch, main, on) {
   return lasting(`${at} is missing or emptied, so nothing was started.${state}${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back.${finish} To discard it: move anything you want out of ${quoted(w.path)} and remove that folder, if it is there, then ${run} remove ${quoted(w.path)}. Then engage again.`);
 }
 
+// The main checkout's folder, for a branch checked out there. Where git lists the git folder
+// in its place (a submodule, a separate git dir) mainCheckout finds the checkout; when nothing
+// records it, the answer is still the git folder, where no agent can work, so Engage stops.
+async function checkoutOf(listed, branch, cwd, on) {
+  const common = (await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd, on)).out;
+  const found = await mainCheckout(cwd, on);
+  // exec rejects in a folder that isn't there.
+  const at = await git(["rev-parse", "--path-format=absolute", "--git-dir", "--show-toplevel"], found, on).catch(() => null);
+  const [dir, top] = at?.ok ? at.out.split("\n") : [];
+  if (dir === common) return top;
+  throw lasting(`${branch} is checked out in this repository's main checkout, but git names only ${listed} for it here, not a folder an agent can work in, so nothing was started. Engage from a space on the main checkout, or switch the main checkout to another branch and engage again.`);
+}
+
 // The reflog entry of a branch Engage tracked from origin for the work already on it. git's
 // own "Created from" entry doesn't say so: a worktree made by hand has it too.
 export const TRACKED = "helm: tracked from origin, with work of its own";
@@ -277,8 +290,8 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const main = list[0]?.path ?? top.out;
   const existing = list.find((w) => w.branch === branch);
   if (existing) {
-    if (!await isGone(existing, on, existing !== list[0])) return { path: existing.path, created: false };
-    throw await stopped(existing, branch, main, on);
+    if (await isGone(existing, on, existing !== list[0])) throw await stopped(existing, branch, main, on);
+    return { path: existing === list[0] ? await checkoutOf(existing.path, branch, top.out, on) : existing.path, created: false };
   }
 
   const root = await worktreeRoot(on);

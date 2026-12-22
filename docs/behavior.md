@@ -138,7 +138,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Engage goes ahead. Research and plan tabs (read-only) aren't guarded.
   Otherwise (option "Engage in" = Fresh worktree, the default) it finds or makes
   a worktree on branch `<bead id>` at `<worktrees.directory>/<repo>/<bead id>`
-  (default `~/.herdr/worktrees`). A worktree git still lists but whose folder is
+  (default `~/.herdr/worktrees`). When the branch is checked out in the main
+  checkout, the agent starts there (`mainCheckout`, as git lists the git folder
+  for a submodule or a separate git dir). Where nothing records that folder (a
+  linked worktree of a separate git dir), nothing is started and a notice that
+  stays five minutes says so. A worktree git still lists but whose folder is
   gone, moved or emptied (its `.git` file is gone, which covers a locked one:
   git never marks that prunable) is never replaced, as it may only be away (an
   unmounted drive) and a new one would take over its record: nothing is started,

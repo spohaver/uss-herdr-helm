@@ -452,6 +452,10 @@ checks for the layout and beads. These are for the areas detailed in
 
 With a scratch repo and remote:
 
+- In a submodule and in a clone with `--separate-git-dir`, with the bead's
+  branch checked out in the main checkout, ▶ starts the agent in that checkout,
+  not the git folder. From a linked worktree of the separate git dir clone,
+  nothing is started and the notice says to engage from the main checkout.
 - In a plain bare repo, the sweep shows KEEP for a bead just engaged and not
   committed to.
 - Move, delete or empty a bead's worktree folder, then ▶: nothing is started or
