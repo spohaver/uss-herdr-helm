@@ -618,7 +618,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   row selects it (shared `helm.review`: host, repo, number, folder; a 2 px
   accent edge on the row) instead of opening the browser. With nothing picked,
   or a pick from another repo (dropped when the list loads), the list picks
-  the PR/MR whose branch is checked out (`git rev-parse --abbrev-ref HEAD`), so
+  the PR/MR whose branch is checked out (`git rev-parse --symbolic-full-name HEAD`), so
   a bead's worktree shows its own. GitHub: one `gh pr view <n> -R … --json`
   with the files, reviews, review requests, `statusCheckRollup` (check runs and
   status contexts), `mergeable`/`mergeStateStatus` and comments. GitLab: `glab
@@ -686,7 +686,7 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   bead, the title is the last commit's subject. Notes say what will be pushed
   ("isn't on origin yet: opening pushes it first", "N commits not pushed yet") and
   warn when nothing is ahead of the base; the button reads PUSH AND OPEN then.
-  Open runs `git push -u origin <branch>` if needed, then `gh pr create -R …
+  Open runs `git push -u origin refs/heads/<branch>` if needed, then `gh pr create -R …
   --head --base --title --body [--draft]` or `glab mr create -R …
   --source-branch --target-branch --title --description [--draft] --yes` (in
   the repo's folder: from elsewhere glab answers 404), takes the number from
