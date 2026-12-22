@@ -1141,7 +1141,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   alone its untouched worktree is finished, and reads SAFE.
   The base is `origin/HEAD`'s branch, or the new default when that one is gone
   from origin (see Engage). With no `origin/HEAD`, the
-  bases are `main` or `master` and origin's copy of it. Remove (per row, or all SAFE) checks again, moves ignored files that
+  bases are `main` or `master` and origin's copy of it. **Watch out:** git reads
+  a short name as a tag before a branch, so the sweep and the close-out name
+  branches and bases by their full refs (`refs/heads/…`, `refs/remotes/…`). A tag
+  named like the bead would make its unmerged branch read merged; one named
+  `main` or `origin/main` would hide commits from Remove's check. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
   deletes the branch: with `-D` after a merged request or when a base holds it

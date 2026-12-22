@@ -135,6 +135,10 @@ repo with many requests is read right:
   origin's base while the local one is behind.
   It also reads the worktree's branch by its full ref, as `--short` answers
   `heads/<branch>` beside a tag of the same name.
+- Branches and bases are given to git by full ref name (`refs/heads/…`,
+  `refs/remotes/…`) wherever a commit is read, as git takes a tag before a branch
+  of the same name. `bases` returns full names, and `branchRequests` takes the
+  revision and that branch's requests.
 
 ```
 MIT License

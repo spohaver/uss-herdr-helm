@@ -547,6 +547,11 @@ With a scratch repo and remote:
   left behind it, Remove and a close-out delete the branch too. With a tag of the
   same name on a merged commit and the branch itself not merged, the branch is
   not force-deleted.
+- With a tag named like an unmerged bead's branch on a base commit, the sweep
+  doesn't say "merged into base" and `closeout.check` answers `merge` with the
+  commits ahead. With a tag named `origin/<default branch>` (with no
+  `origin/HEAD`, `main`) on the branch's unpushed tip, the worktree is not SAFE
+  and Remove refuses it.
 - A branch ▶ tracked from origin and merged without a request shows SAFE. One
   with nothing committed, started from an origin ahead of local main, is not
   offered a merge by `closeout.check`.

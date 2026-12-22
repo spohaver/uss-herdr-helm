@@ -118,19 +118,20 @@ async function requests(r, repo, branches) {
 }
 
 // prs.py branch_prs: a closed or merged request speaks for the branch only when the
-// branch holds nothing past its head, so a reused branch name doesn't inherit it.
-async function branchRequests(r, repo, branch, byBranch) {
+// branch holds nothing past its head, so a reused branch name doesn't inherit it. `rev` is
+// the branch's full ref name, or a commit; `reqs` the branch's requests.
+async function branchRequests(r, repo, rev, reqs = []) {
   const out = [], open = [];
   const under = (a, b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", a, b]);
-  for (const p of byBranch?.[branch] ?? []) {
+  for (const p of reqs) {
     if (p.state === "OPEN") open.push(p);
-    else if (p.head && await under(branch, p.head)) out.push(p);
+    else if (p.head && await under(rev, p.head)) out.push(p);
   }
   // An open one counts too (its head may not be fetched yet), except beside a finished one
   // when it is from someone else's fork, which may use the same branch name, and isn't of
   // these commits.
   const alone = !out.length;
-  for (const p of open) if (alone || !p.theirs || (p.head && (await under(branch, p.head) || await under(p.head, branch)))) out.push(p);
+  for (const p of open) if (alone || !p.theirs || (p.head && (await under(rev, p.head) || await under(p.head, rev)))) out.push(p);
   return out;
 }
 
@@ -141,27 +142,27 @@ function summary(reqs) {
   return [states.has("OPEN") ? "OPEN" : states.has("MERGED") ? "MERGED" : "CLOSED", label];
 }
 
-// The refs work is merged into, and originDefault's `stale`. With a stale origin/HEAD the old
+// The refs work is merged into, by full name (a tag named like one would win), and originDefault's `stale`. With a stale origin/HEAD the old
 // branch is no base; until the new one is known and fetched there is none.
 async function bases(r, repo, asks) {
   const has = (ref) => r.git(repo, "rev-parse", "--verify", "-q", ref);
   const def = await originDefault(repo, r.on, asks);
   if (def) {
-    const ref = `origin/${def.name}`;
-    return { list: !def.stale || (def.name && await has(`refs/remotes/${ref}`)) ? [ref] : [], stale: def.stale };
+    const ref = `refs/remotes/origin/${def.name}`;
+    return { list: !def.stale || (def.name && await has(ref)) ? [ref] : [], stale: def.stale };
   }
   for (const b of ["main", "master"]) if (await has(`refs/heads/${b}`)) {
     // Origin's copy is a base too: work can get there while the local one is behind.
-    return { list: await has(`refs/remotes/origin/${b}`) ? [b, `origin/${b}`] : [b], stale: null };
+    const local = `refs/heads/${b}`, remote = `refs/remotes/origin/${b}`;
+    return { list: await has(remote) ? [local, remote] : [local], stale: null };
   }
   return { list: [], stale: null };
 }
 
-// Whether a base holds the branch. Full ref names: a tag named like either would win.
-async function inBase(r, repo, branch, baseList) {
-  for (const b of baseList) {
-    const base = b.startsWith("origin/") ? `refs/remotes/${b}` : `refs/heads/${b}`;
-    if (await r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, base])) return true;
+// Whether a base holds the commit, or the branch given by its full ref name.
+async function inBase(r, repo, rev, baseList) {
+  for (const base of baseList) {
+    if (await r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", rev, base])) return true;
   }
   return false;
 }
@@ -313,34 +314,33 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   const theirs = byBranch?.[branch] ?? [];
   const counted = since ? theirs.filter((p) => p.state === "OPEN" || p.ended > since.at) : theirs;
   const earlier = theirs.filter((p) => !counted.includes(p));
-  const [state, label] = summary(branch ? await branchRequests(r, repo, branch, { [branch]: counted }) : []);
+  const ref = `refs/heads/${branch}`;
+  const [state, label] = summary(branch ? await branchRequests(r, repo, ref, counted) : []);
   // Noted on the row: those that held all the branch was made with, rebased since or not.
-  const [, before] = summary(earlier.length ? await branchRequests(r, repo, since.sha, { [since.sha]: earlier }) : []);
+  const [, before] = summary(earlier.length ? await branchRequests(r, repo, since.sha, earlier) : []);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, byBranch));
   const gitFailed = dirty === null || unsaved === null || made === undefined || tree === undefined || (logged !== 0 && !unlogged);
   const here = terms.filter((t) => inside(t.cwd, path));
   const pids = procs === null ? null : processesInside(procs, path);
   const onBase = PROTECTED_BRANCHES.has(branch) || (Boolean(branch) && (branch === stale?.was || branch === stale?.now)) || baseList.some((b) => b.split("/").pop() === branch);
-  const merged = Boolean(branch)
-    && (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", branch, b])))).some(Boolean);
+  const merged = Boolean(branch) && await inBase(r, repo, ref, baseList);
   // A branch with nothing a base lacks is only spoken for by a request it is the head of:
   // any author's are read, and a stranger's of the same name may well contain the base commit.
-  const tip = state && merged ? (await r.git(repo, "rev-parse", `refs/heads/${branch}`))?.trim() : null;
+  const tip = state && merged ? (await r.git(repo, "rev-parse", ref))?.trim() : null;
   const spoken = Boolean(state) && (!merged || counted.some((p) => p.head === tip));
   // Engage's reflog entry is work done only while the commit it tracked is in a base: a branch
   // since rebased or reset onto one (a squash-merged bead reopened) is in it with none of that.
-  const based = async (sha) => (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", sha, b])))).some(Boolean);
-  const stays = !made || await based(made.sha);
+  const stays = !made || await inBase(r, repo, made.sha, baseList);
   // Likewise a kept branch now in a base, though the commit this worktree started on is not:
   // only what was committed since counts.
-  const redone = kept && merged && !await based(tree.sha);
+  const redone = kept && merged && !await inBase(r, repo, tree.sha, baseList);
   const notStarted = Boolean(branch) && !spoken
     && (unlogged ? merged : await neverCommitted(r, repo, branch, stays && !redone ? hasWork : madeHere, redone ? tree.at : 0));
   const landed = Boolean(branch) && !notStarted && (state === "MERGED" || merged);
   // A request closed unmerged ends work done here, not a branch just tracked from origin
   // again (to carry it on), which sits at that request's head.
-  const log = state === "CLOSED" ? await r.git(repo, "reflog", "show", "--format=%gs", `refs/heads/${branch}`) : null;
+  const log = state === "CLOSED" ? await r.git(repo, "reflog", "show", "--format=%gs", ref) : null;
   const dropped = state === "CLOSED" && !unlogged && !(log && !madeHere(log));
   const finished = !onBase && !notStarted && (landed || dropped);
 
@@ -465,10 +465,10 @@ export async function remove(path, on, from = path, asks = undefined) {
   if (branch && !PROTECTED_BRANCHES.has(branch)) {
     const ref = `refs/heads/${branch}`;
     const sha = (await r.git(repo, "rev-parse", "--short", ref))?.trim();
-    const [state] = summary(await branchRequests(r, repo, ref, { [ref]: reqs.byBranch?.[branch] }));
+    const [state] = summary(await branchRequests(r, repo, ref, reqs.byBranch?.[branch]));
     // -d looks only at the main checkout's HEAD (or the upstream), so it refuses a squash
     // merge, and work that reached origin's base while the local one is behind.
-    const gone = state === "MERGED" || await inBase(r, repo, branch, baseList);
+    const gone = state === "MERGED" || await inBase(r, repo, ref, baseList);
     if (await r.ok("git", ["-C", repo, "branch", gone ? "-D" : "-d", branch])) result.branch = `${branch} ${sha}`;
     else result.kept = `${branch} ${sha}`;
   }

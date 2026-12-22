@@ -143,9 +143,10 @@ async function look(bead, { cwd, on }, asks = new Map()) {
   const bases = [];
   for (const ref of [`refs/heads/${base}`, `refs/remotes/origin/${base}`]) if (await has(ref)) bases.push(ref);
   if (stale && !bases.length) throw new Error(`${stale}. Nothing was changed.`);
-  const ahead = Number(await git(["rev-list", "--count", bead, "--not", ...bases]));
+  const tip = `refs/heads/${bead}`; // a tag named for the bead would win over the short name
+  const ahead = Number(await git(["rev-list", "--count", tip, "--not", ...bases]));
   // A branch nothing was committed to sits on its base like a merged one (sweep.js).
-  const committed = hasWork(await git(["reflog", "show", "--format=%gs", `refs/heads/${bead}`]));
+  const committed = hasWork(await git(["reflog", "show", "--format=%gs", tip]));
   const finished = row.verdict === "SAFE" || row.verdict === "CLOSE";
   const integrated = finished || (ahead === 0 && committed);
   const changed = await uncommitted(row.path, on);
@@ -153,7 +154,7 @@ async function look(bead, { cwd, on }, asks = new Map()) {
   const dirty = changed.length;
   // Merged locally is not yet safe where there is a remote; a merged PR/MR's head already is.
   const unpushed = integrated && !row.merged && lines(await git(["remote"])).length
-    ? Number(await git(["rev-list", "--count", bead, "--not", "--remotes"])) : 0;
+    ? Number(await git(["rev-list", "--count", tip, "--not", "--remotes"])) : 0;
 
   const around = await terminalsAround(bead, row.path, on);
   const stops = [];
