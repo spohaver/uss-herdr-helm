@@ -175,13 +175,15 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   branch. When a rebase or bisect stopped in another linked worktree or in the main
   checkout holds the branch, the notice
   says to finish or abort that first. With nothing at that folder, one stopped
-  in the main checkout, or a `--update-refs` rebase stopped in any checkout that
-  will move the branch (git allows the worktree, then moves the branch under it),
+  in any checkout that holds the branch, or will move it with `--update-refs`
+  (git allows that worktree, then moves the branch under it),
   stops Engage with a five-minute notice naming the checkout: finish or abort it,
   then engage again. Such a rebase stops Engage for a bead that already has its
   worktree too: abort it, or to finish it run `git switch --detach` in that
   worktree first and `git switch <bead id>` after, or its old files are left as
-  staged changes. git itself may still refuse a command, and
+  staged changes. If the branch has moved since the rebase stopped, finishing
+  can't update it and leaves the rebase open: the notice says to end that with
+  `git rebase --quit`, as `--abort` would undo the rest. git itself may still refuse a command, and
   says why: `switch` during a merge or `git am`, `move` with submodules. A detached one with commits on no branch is told to name them before
   switching. An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
