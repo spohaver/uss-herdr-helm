@@ -142,16 +142,17 @@ async function startPoint(main, def, on) {
   return "HEAD";
 }
 
-// Each worktree record git keeps (.git/worktrees/*): the folder it is for, its branch, the
+// The main checkout's state (the git folder itself, `main` here, with no `path`) and each
+// worktree record git keeps (.git/worktrees/*): the folder it is for. Of each, its branch, the
 // branch a rebase or bisect stopped in it started from, and the other branches that rebase
 // will move (--update-refs). git is asked the branch, as reftable stores it differently; the
 // folder may be written relative to the record. null when they couldn't be read.
 const RECORDS = `
-for r in "$1"/worktrees/*; do
-  [ -f "$r/gitdir" ] || continue
+for r in "$1" "$1"/worktrees/*; do
+  [ "$r" = "$1" ] || [ -f "$r/gitdir" ] || continue
   b=$(cat "$r/BISECT_START" 2>/dev/null)
   u=$(grep '^refs/heads/' "$r/rebase-merge/update-refs" 2>/dev/null | tr '\\n' ' ')
-  printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "$r" "$(cat "$r/gitdir")" "$(git --git-dir="$r" symbolic-ref -q HEAD)" "$(cat "$r/rebase-merge/head-name" "$r/rebase-apply/head-name" 2>/dev/null)" "$b" "$u"
+  printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' "$r" "$(cat "$r/gitdir" 2>/dev/null)" "$(git --git-dir="$r" symbolic-ref -q HEAD)" "$(cat "$r/rebase-merge/head-name" "$r/rebase-apply/head-name" 2>/dev/null)" "$b" "$u"
 done
 true
 `;
@@ -170,7 +171,8 @@ async function records(main, on) {
   if (asked?.code !== 0) return null;
   return asked.stdout.split("\n").filter(Boolean).map((line) => {
     const [dir, gitdir, branch, rebasing, bisecting, queued = ""] = line.split("\t");
-    return { dir, path: resolved(gitdir, dir).replace(/\/\.git$/, ""), branch: short(branch), rebasing: short(rebasing), bisecting: short(bisecting), queued: queued.split(" ").filter(Boolean).map(short) };
+    const isMain = dir === common.out;
+    return { dir, main: isMain, path: isMain ? null : resolved(gitdir, dir).replace(/\/\.git$/, ""), branch: short(branch), rebasing: short(rebasing), bisecting: short(bisecting), queued: queued.split(" ").filter(Boolean).map(short) };
   });
 }
 
@@ -248,13 +250,16 @@ async function inTheWay(linked, { branch, path, place, main, on }) {
   let there = null;
   for (const w of linked) {
     const here = w.path === path || w.path === real;
-    const holds = recs.some((r) => r.path === w.path && (r.rebasing === branch || r.bisecting === branch || r.queued.includes(branch)));
+    const holds = recs.some((r) => r.path === w.path && holdsBranch(r, branch));
     if (!(here || w.detached || holds)) continue;
     if (!await isGone(w, on)) { if (here) there = { w, gone: false }; }
     else if (here || holds || w.path.endsWith(place)) return { w, gone: true };
   }
   return there;
 }
+
+// Whether a stopped rebase or bisect in this record keeps git from checking `branch` out elsewhere.
+const holdsBranch = (r, branch) => r.rebasing === branch || r.bisecting === branch || r.queued.includes(branch);
 
 // For a command the person is asked to copy.
 const quoted = (p) => (/^[\w./~-]+$/.test(p) ? p : `'${p.replaceAll("'", "'\\''")}'`);
@@ -264,11 +269,11 @@ const lasting = (message) => Object.assign(new Error(message), { timeout: 300000
 
 // Why Engage stops at a worktree that is there, at the folder it would make, on something
 // other than the bead's branch, and what to run.
-async function occupied(w, branch, main, on) {
+async function occupied(w, branch, main, cwd, on) {
   const recs = await records(main, on) ?? [];
   const rec = recs.find((r) => r.path === w.path);
   // git refuses to switch to a branch that a rebase or bisect stopped elsewhere holds.
-  const holder = recs.find((r) => r.path !== w.path && (r.rebasing === branch || r.bisecting === branch));
+  const holder = recs.find((r) => r.path !== w.path && holdsBranch(r, branch));
   const busy = rec?.rebasing ? "rebase" : rec?.bisecting ? "bisect" : null;
   const of = busy === "rebase" ? rec.rebasing : rec?.bisecting;
   const state = busy ? `is mid-${busy}${!of || of === "detached HEAD" || /^[0-9a-f]{40,64}$/.test(of) ? "" : ` of ${of}`}`
@@ -281,7 +286,8 @@ async function occupied(w, branch, main, on) {
   const keep = loose && exists ? ` It has commits on no branch, which switching would leave behind: name them first with ${at} branch <name>.` : "";
   const first = busy ? ` Finish or abort the ${busy} in it first.` : "";
   const unlock = w.locked ? `git -C ${quoted(main)} worktree unlock ${quoted(w.path)}, then ` : "";
-  const held = holder ? ` ${branch} is also in an unfinished ${holder.rebasing === branch ? "rebase" : "bisect"} at ${holder.path}: finish or abort that before switching to it.` : "";
+  const where = holder?.main ? await inMain(cwd, on) : `at ${holder?.path}`;
+  const held = holder ? ` ${branch} is also in an unfinished ${holder.bisecting === branch ? "bisect" : "rebase"} ${where}: finish or abort that before switching to it.` : "";
   const use = exists ? `${held} To use it for this bead: ${at} switch ${branch}. To keep it as it is, move it:` : " Move it:";
   return lasting(`The folder for ${branch}'s worktree, ${w.path}, holds a worktree that ${state}, so nothing was started.${first}${keep}${use} ${unlock}git -C ${quoted(main)} worktree move ${quoted(w.path)} <new folder>. Then engage again.`);
 }
@@ -290,7 +296,7 @@ async function occupied(w, branch, main, on) {
 // to run. It is never replaced: the folder may only be moved or away (an unmounted drive), and
 // a new worktree would take over its record, so that the two shared one index and branch.
 async function stopped(w, branch, main, on) {
-  const all = await records(main, on) ?? [];
+  const all = (await records(main, on) ?? []).filter((r) => !r.main);
   // By branch where git lists one, as a record's folder may be written another way.
   const recs = all.filter((r) => (w.branch ? r.branch === w.branch : r.path === w.path));
   const [rebasing, bisecting] = [recs.find((r) => r.rebasing)?.rebasing, recs.find((r) => r.bisecting)?.bisecting];
@@ -313,16 +319,37 @@ async function stopped(w, branch, main, on) {
   return lasting(`${at} is missing or emptied, so nothing was started.${state}${holds} If you moved it: ${run} repair <where it is now>. If its drive is away, bring it back.${finish} To discard it: move anything you want out of ${quoted(w.path)} and remove that folder, if it is there, then ${run} remove ${quoted(w.path)}. Then engage again.`);
 }
 
-// The main checkout's folder, for a branch checked out there. Where git lists the git folder
-// in its place (a submodule, a separate git dir) mainCheckout finds the checkout; when nothing
-// records it, the answer is still the git folder, where no agent can work, so Engage stops.
-async function checkoutOf(listed, branch, cwd, on) {
+// The main checkout's folder. Where git lists the git folder in its place (a submodule, a
+// separate git dir) mainCheckout finds the checkout; null when nothing records it.
+async function mainFolder(cwd, on) {
   const common = (await git(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd, on)).out;
   const found = await mainCheckout(cwd, on);
   // exec rejects in a folder that isn't there. A git folder answered is outside any work tree.
   const at = await git(["rev-parse", "--path-format=absolute", "--git-dir", "--is-inside-work-tree", "--show-toplevel"], found, on).catch(() => null);
   const [dir, inside, top] = at?.ok ? at.out.split("\n") : [];
-  if (dir === common && inside === "true") return top;
+  return dir === common && inside === "true" ? top : null;
+}
+
+// Where a notice says a rebase or bisect in the main checkout is.
+async function inMain(cwd, on) {
+  const folder = await mainFolder(cwd, on);
+  return folder ? `in the main checkout at ${folder}` : "in this repository's main checkout";
+}
+
+// Why Engage stops when a rebase or bisect stopped in the main checkout holds the branch:
+// git lists that checkout on no branch, or another, and refuses to make the worktree.
+async function heldByMain(rec, branch, cwd, on) {
+  const busy = rec.bisecting === branch ? "bisect" : "rebase";
+  const other = rec.rebasing === branch || rec.bisecting === branch ? ""
+    : ` The rebase${rec.rebasing && rec.rebasing !== "detached HEAD" ? ` of ${rec.rebasing}` : ""} moves ${branch} too (--update-refs).`;
+  return lasting(`${branch} is in an unfinished ${busy} ${await inMain(cwd, on)}, so nothing was started.${other} Finish or abort the ${busy} there, then engage again.`);
+}
+
+// The main checkout's folder, for a branch checked out there. When nothing records it, only
+// the git folder is left, where no agent can work, so Engage stops.
+async function checkoutOf(listed, branch, cwd, on) {
+  const folder = await mainFolder(cwd, on);
+  if (folder) return folder;
   throw lasting(`${branch} is checked out in this repository's main checkout, but git names only ${listed} for it here, not a folder an agent can work in, so nothing was started. Engage from a space on the main checkout, or switch the main checkout to another branch and engage again.`);
 }
 
@@ -350,7 +377,9 @@ export async function ensureWorktree({ cwd, on, branch }) {
   const place = `/${main.split("/").pop()}/${branch.replace(/[^A-Za-z0-9._-]+/g, "-")}`;
   const path = `${root}${place}`;
   const found = await inTheWay(list.slice(1), { branch, path, place, main, on });
-  if (found) throw await (found.gone ? stopped : occupied)(found.w, branch, main, on);
+  if (found) throw await (found.gone ? stopped(found.w, branch, main, on) : occupied(found.w, branch, main, top.out, on));
+  const inUse = (await records(main, on))?.find((r) => r.main && holdsBranch(r, branch));
+  if (inUse) throw await heldByMain(inUse, branch, top.out, on);
   let add = ["worktree", "add", path, branch], behind = null, stale = null;
   if (!await hasRef(`refs/heads/${branch}`, main, on)) {
     // So that work from another machine is seen. No origin, or no answer: what is here.

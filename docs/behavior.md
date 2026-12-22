@@ -168,8 +168,11 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   move` it (`unlock` first if locked). `switch` is offered only for a local
   branch: making one there would start it from whatever is checked out, or a
   stale copy of origin's, so it is only moved and the next Engage makes the
-  branch. When a rebase or bisect stopped in another linked worktree holds the branch, the notice
-  says to finish or abort that first. git itself may still refuse a command, and
+  branch. When a rebase or bisect stopped in another linked worktree or in the main
+  checkout holds the branch, the notice
+  says to finish or abort that first. With nothing at that folder, one stopped
+  in the main checkout (also `--update-refs`) stops Engage with a five-minute
+  notice naming the checkout: finish or abort it, then engage again. git itself may still refuse a command, and
   says why: `switch` during a merge or `git am`, `move` with submodules. A detached one with commits on no branch is told to name them before
   switching. An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)

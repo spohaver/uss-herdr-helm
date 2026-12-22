@@ -491,6 +491,10 @@ With a scratch repo and remote:
 - With a missing worktree stopped in another branch's `rebase --update-refs`
   that lists `<id>`, or mid-bisect of `<id>` with another branch checked out,
   ▶ starts nothing and the notice says to finish or abort it.
+- With `<id>` mid-rebase or mid-bisect in the main checkout, or listed in a
+  stopped `rebase --update-refs` there, ▶ starts nothing and the notice names
+  the checkout and says to finish or abort it. With a worktree at ▶'s folder on
+  another branch, the notice says that before offering `switch`.
 - A deleted `--no-checkout` detached worktree is not said to hold staged changes.
 - With `<id>` still on origin after a merge-commit merge and the local branch
   gone, ▶ starts it on the default branch. After a squash merge it tracks
