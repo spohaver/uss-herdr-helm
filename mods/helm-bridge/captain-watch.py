@@ -79,8 +79,12 @@ def main_checkout(repo, listed):
         if top.returncode == 0 and top.stdout.strip():  # git before 2.25: 0 and nothing
             return top.stdout.rstrip("\n")
     # A submodule's git folder says where its checkout is: in its config, or in config.worktree
-    # once sparse-checkout has turned that on, so git is asked rather than one file.
-    r = sh(["git", f"--git-dir={common}", "config", "--get", "core.worktree"], cwd=repo)
+    # once sparse-checkout has turned that on. Only these are read, as git ignores a global one.
+    own = sh(["git", "config", "--file", f"{common}/config", "--bool", "--get", "extensions.worktreeConfig"], cwd=repo)
+    for name in ["config.worktree", "config"] if own.stdout.strip() == "true" else ["config"]:
+        r = sh(["git", "config", "--file", f"{common}/{name}", "--get", "core.worktree"], cwd=repo)
+        if r.stdout.strip():
+            break
     worktree = r.stdout.rstrip("\n")
     if r.returncode == 0 and worktree:
         path = os.path.realpath(os.path.join(common, worktree))

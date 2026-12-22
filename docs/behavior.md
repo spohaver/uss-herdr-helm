@@ -1086,8 +1086,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   `<name>-<time>` when that exists); if it can't, nothing is moved or removed.
   `<main>` is the main checkout as `mainCheckout` (worktree.js, also used by
   Engage and the close-out) finds it: its own top folder; from a linked
-  worktree, the submodule's `core.worktree` (asked of git, as sparse-checkout
-  moves it to `config.worktree`) or git's first worktree entry. A
+  worktree, the submodule's `core.worktree` (from its `config`, or
+  `config.worktree` where sparse-checkout moved it; never a global one) or git's first worktree entry. A
   bare repo has no checkout, so it is the bare folder; so is a separate git
   dir's git folder when asked from a linked worktree (nothing records where the
   checkout is).

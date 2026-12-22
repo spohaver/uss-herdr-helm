@@ -55,8 +55,13 @@ export async function mainCheckout(cwd, on) {
     if (top.ok) return top.out;
   }
   // A submodule's git folder says where its checkout is: in its config, or in config.worktree
-  // once sparse-checkout has turned that on, so git is asked rather than one file.
-  const set = await git([`--git-dir=${common}`, "config", "--get", "core.worktree"], cwd, on);
+  // once sparse-checkout has turned that on. Only these are read, as git ignores a global one.
+  const own = await git(["config", "--file", `${common}/config`, "--bool", "--get", "extensions.worktreeConfig"], cwd, on);
+  let set;
+  for (const file of own.out === "true" ? ["config.worktree", "config"] : ["config"]) {
+    set = await git(["config", "--file", `${common}/${file}`, "--get", "core.worktree"], cwd, on);
+    if (set.out) break;
+  }
   if (set.ok && set.out) {
     const real = await exec("realpath", [set.out.startsWith("/") ? set.out : `${common}/${set.out}`], { on, timeout: 10000 });
     if (real.code === 0) return real.stdout.trim();
