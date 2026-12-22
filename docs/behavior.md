@@ -1060,9 +1060,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   So does one git never wrote a reflog (`git reflog exists`): a bare repo writes
   none for `git worktree add`, only once the branch moves in a worktree (a
   commit, a merge), and with `core.logAllRefUpdates` false none at all. A request
-  closed unmerged doesn't finish such a branch either, and the row says it has no
-  reflog. It is dated by its worktree's making (the oldest entry of the
-  worktree's HEAD), so a request that ended before that is left out as below.
+  closed unmerged doesn't finish such a branch either (the row says it has no
+  reflog), unless the branch is in a base and is that request's head. It is
+  dated by its worktree's making (the oldest entry of the worktree's HEAD), so a
+  request that ended before that is left out as below.
   With no such entry (`core.logAllRefUpdates` false, or the entry expired) every
   request counts, and an untouched worktree at a merged request's head reads
   SAFE.
