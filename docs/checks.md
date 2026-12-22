@@ -478,6 +478,15 @@ With a scratch repo and remote:
   its folder (or delete the whole `<repo>` worktrees folder), then ▶: the notice
   names the folder, says which state it was left in and what to run, and `git
   worktree list` is unchanged (never a second worktree at that path).
+- A worktree at the folder ▶ would make, left on another branch or detached:
+  ▶ starts nothing, and the notice says to `switch` or `move` it (with commits on
+  no branch, to name them first). After either command, the next ▶ starts.
+- With the worktrees root a symlink to a folder that is gone, and the bead's
+  folder registered on another branch, ▶ gives the missing-worktree notice.
+- With a missing worktree stopped in another branch's `rebase --update-refs`
+  that lists `<id>`, or mid-bisect of `<id>` with another branch checked out,
+  ▶ starts nothing and the notice says to finish or abort it.
+- A deleted `--no-checkout` detached worktree is not said to hold staged changes.
 - With `<id>` still on origin after a merge-commit merge and the local branch
   gone, ▶ starts it on the default branch. After a squash merge it tracks
   origin's and the task says it is behind.

@@ -153,10 +153,18 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   branch, tag or remote has, or submodule repositories, or couldn't be checked.
   git doesn't list a mid-rebase or detached worktree on its branch, so a missing
   one counts as the bead's when it is at the folder Engage would make (whatever
-  it has checked out there), is detached at `<repo>/<bead id>` under any
-  worktrees folder, or stopped mid-rebase or mid-bisect of the branch anywhere;
-  the notice says which, and for one stopped in the branch's rebase or bisect,
-  to finish or abort it if the worktree is kept. An existing branch is checked out as it is; else, after a `git fetch
+  it has checked out there, even when the worktrees root is a symlink to a
+  folder that is away), is detached at `<repo>/<bead id>` under any worktrees
+  folder, or holds the branch in a stopped rebase or bisect anywhere (also a
+  rebase of another branch that will move it, `--update-refs`, and a bisect with
+  another branch then checked out); the notice says which, and for one holding
+  it that way, to finish or abort the rebase or bisect if the worktree is kept.
+  A worktree that **is** at that folder but detached, on another branch or left
+  mid-rebase or mid-bisect stops Engage too, with a five-minute notice: `git -C
+  <folder> switch <bead id>` (`switch -c` when the branch is neither here nor on
+  origin) or `git worktree move` it (`unlock` first if locked), after finishing
+  what is unfinished. A detached one with commits on no branch is told to name
+  them before switching. An existing branch is checked out as it is; else, after a `git fetch
   origin`, origin's `<bead id>` is tracked (`ls-remote` says it still exists)
   when it has commits the default branch lacks, and the agent's task says so if
   it also lacks some of the default branch's (merged by a squash, perhaps); one
