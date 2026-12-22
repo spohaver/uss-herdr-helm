@@ -472,6 +472,9 @@ With a scratch repo and remote:
   the Captain: ENGAGE ANYWAY then asks again, naming it.
 - In Current checkout mode, a Captain's engage with no space on the repo's
   folder makes one there, not in the shown space.
+- In Current checkout mode, with another bead's tab working in the checkout from
+  a space made in some other folder, ▶ (or the Captain's engage) asks and names
+  that bead.
 
 - In a clone of a throwaway repo, rename the default branch on origin (and its
   `HEAD`), leaving `origin/HEAD` here alone: ▶ on a new bead starts from the

@@ -51,11 +51,14 @@ function captainIn(s, tab, dir) {
 
 // The other beads' tabs open in the folder: those named a bead's id, or "<id>-plan". Other
 // named tabs ("captain", "server") aren't taken for agents working the tree. Closed beads count
-// (their agent may still be there), and so does one that hasn't claimed its bead yet.
+// (their agent may still be there), and so does one that hasn't claimed its bead yet. A tab is
+// the folder's when its space's folder is, or one of its own terminals is there: an engage puts
+// its tab in the shown space, wherever that was made.
 async function beadTabs(bead, loc) {
   const { cwd, on } = loc;
-  const names = spaces().filter((s) => s.folder === cwd && (s.machine ?? null) === (on ?? null))
-    .flatMap((s) => s.tabs.filter((x) => x.named && x.name !== bead).map((x) => x.name));
+  const at = new Set(panes().filter((p) => p.cwd === cwd).map((p) => p.tab));
+  const names = [...new Set(spaces().filter((s) => (s.machine ?? null) === (on ?? null))
+    .flatMap((s) => s.tabs.filter((x) => x.named && x.name !== bead && (s.folder === cwd || at.has(x.id))).map((x) => x.name)))];
   if (!names.length) return names;
   const idOf = (n) => (n.endsWith(PLAN_SUFFIX) ? n.slice(0, -PLAN_SUFFIX.length) : n);
   // `bd list --id` returns the ids that are beads here and passes over the rest.
