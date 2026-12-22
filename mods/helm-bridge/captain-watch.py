@@ -37,6 +37,7 @@ SHELLS = {"sh", "bash", "zsh", "fish", "dash", "ksh", "nu", "pwsh", "powershell"
 AGENTS = {"claude", "claude-code", "codex", "pi", "gemini", "opencode", "aider"}
 QUIET = ("idle", "blocked", "error", "exited")
 TRACKED = "helm: tracked from origin, with work of its own"  # worktree.js
+APP_WORKTREE_ROOTS = ("/.codex/worktrees/", "/.claude/worktrees/")  # sweep.js
 
 
 class Unavailable(Exception):
@@ -222,7 +223,14 @@ def git_facts(path, base, bead):
     head = sh(["git", "symbolic-ref", "-q", "HEAD"], cwd=path).stdout.strip()
     branch = bead if len(tips) > 1 else head.removeprefix("refs/heads/")
     worked = bool(branch) and has_work(path, branch)
-    return {"dirty": dirty, "merged": merged, "worked": worked, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
+    # Why close-out would find no worktree of the bead's own here (closeout.js, sweep.js).
+    elsewhere = None
+    if any(root in path for root in APP_WORKTREE_ROOTS):
+        elsewhere = "in an app's worktree folder (manual cleanup)"
+    elif head != f"refs/heads/{bead}":
+        on = f"on branch {head.removeprefix('refs/heads/')}" if head else "detached"
+        elsewhere = f"worktree {on}, not on branch {bead}"
+    return {"dirty": dirty, "merged": merged, "worked": worked, "elsewhere": elsewhere, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
 
 
 def unpushed(main, base):
@@ -293,11 +301,12 @@ def observe(repo, own):
     def entry(key, bead, term, tree, state):
         e = {"bead": bead, "term": term, "state": state, "status": known[bead], "status_ms": None,
              "tree": tree != main, "dirty": 0, "merged": True, "worked": True,
-             "head": ""}
+             "elsewhere": None, "head": ""}
         if e["tree"]:
             e.update(git_facts(tree, base, bead))
         e["ready"] = (e["tree"] and state in ("idle", "exited", "no session") and known[bead] == "closed"
-                      and e["dirty"] == 0 and e["merged"] and e["worked"] and pushed_ahead == 0)
+                      and e["dirty"] == 0 and e["merged"] and e["worked"] and not e["elsewhere"]
+                      and pushed_ahead == 0)
         entries[key] = e
 
     for bead, terms in found.items():
@@ -394,6 +403,8 @@ def line(e, base):
         facts.append("no commits of its own" if e["merged"] and not e["worked"] else
                      f"merged into {base}" if e["merged"] else f"not merged into {base}" if base else
                      "not merged (default branch unknown: origin/HEAD names a missing branch, or no main or master)")
+    if e["elsewhere"]:
+        facts.append(e["elsewhere"])
     if e["ready"]:
         facts.append("READY TO CLEAN")
     term = f" ({e['term']})" if e["term"] else ""

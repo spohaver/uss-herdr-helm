@@ -900,7 +900,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   (a commit, cherry-pick or revert, or Engage's entry for one tracked from
   origin with work of its own). Without it, with no reflog, or detached with no
   bead branch, the worktree
-  reads `no commits of its own`, never `READY TO CLEAN`. **Watch out:** don't go by the main checkout's `HEAD`:
+  reads `no commits of its own`, never `READY TO CLEAN`. Ready also needs what
+  close-out looks for: the worktree is on branch `<bead>` (not another, and not
+  detached) and outside `.claude/worktrees/` and `.codex/worktrees/`; otherwise
+  its line says which. **Watch out:** don't go by the main checkout's `HEAD`:
   detached (common in submodules), every worktree's `HEAD` is an ancestor of its
   own `HEAD`, and on another branch it reads merged into that one. It blocks in `hc wait` on each working one (at
   most 60 s, so screens get looked at and new crew found); with none working `hc
