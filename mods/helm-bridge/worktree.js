@@ -78,12 +78,16 @@ async function onOrigin(branch, main, on) {
 // origin/HEAD when the default is renamed there, and the old tracking ref stays. Only a name
 // origin no longer has is overruled (one chosen with `git remote set-head` is kept), by what
 // origin's HEAD names now; `stale` then says so, and `name` is null when origin doesn't say.
-// An origin that can't be reached leaves it. null with no origin/HEAD.
-export async function originDefault(main, on) {
+// An origin that can't be reached leaves it. null with no origin/HEAD. `asks` is one
+// request's answers, for a close-out: it sweeps several times, and an origin that hangs
+// would hold each past what ask.sh waits. Never kept longer, as it may change any time.
+export async function originDefault(main, on, asks = new Map()) {
   const head = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], main, on);
   if (!head.ok) return null;
   const was = head.out.replace(/^origin\//, "");
-  const asked = await askOrigin(main, was, on);
+  const key = `${main}\n${was}`;
+  if (!asks.has(key)) asks.set(key, git(["ls-remote", "--symref", "origin", "HEAD", `refs/heads/${was}`], main, on, 30000).catch(() => null));
+  const asked = await asks.get(key);
   if (!asked?.ok || asked.out.split("\n").some((l) => l.endsWith(`\trefs/heads/${was}`))) return { name: was, stale: null };
   const now = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(asked.out)?.[1] ?? null;
   // A clone that fetches branches by name (--single-branch) can't fetch a missing one, so
@@ -92,18 +96,6 @@ export async function originDefault(main, on) {
   const named = specs.map((s) => /^\+?refs\/heads\/([^*:]+):/.exec(s)?.[1]);
   const branches = now && named.every(Boolean) && named.includes(was) ? named.map((n) => (n === was ? now : n)) : null;
   return { name: now, stale: { was, now, branches } };
-}
-
-// origin's HEAD and whether it has `branch`. One answer serves a minute: a close-out sweeps
-// several times, and an origin that hangs would hold each past what ask.sh waits.
-const answers = new Map();
-function askOrigin(main, branch, on) {
-  const key = JSON.stringify([on ?? null, main, branch]);
-  const last = answers.get(key);
-  if (last && Date.now() - last.at < 60000) return last.asked;
-  const asked = git(["ls-remote", "--symref", "origin", "HEAD", `refs/heads/${branch}`], main, on, 30000).catch(() => null);
-  answers.set(key, { at: Date.now(), asked });
-  return asked;
 }
 
 // What to tell the person about a stale origin/HEAD.

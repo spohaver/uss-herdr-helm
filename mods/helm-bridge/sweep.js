@@ -143,9 +143,9 @@ function summary(reqs) {
 
 // The refs work is merged into, and originDefault's `stale`. With a stale origin/HEAD the old
 // branch is no base; until the new one is known and fetched there is none.
-async function bases(r, repo) {
+async function bases(r, repo, asks) {
   const has = (ref) => r.git(repo, "rev-parse", "--verify", "-q", ref);
-  const def = await originDefault(repo, r.on);
+  const def = await originDefault(repo, r.on, asks);
   if (def) {
     const ref = `origin/${def.name}`;
     return { list: !def.stale || (def.name && await has(`refs/remotes/${ref}`)) ? [ref] : [], stale: def.stale };
@@ -260,7 +260,7 @@ function worktreeList(out) {
 // sweep.py report, for one repo: a row per worktree with its verdict and why. `only` keeps
 // to one branch's worktree (the close-out, which asks again and again). `over` says the work
 // there is known to be done (the close-out's bead is closed), so requests count however old.
-export async function report(repo, on, only, over = false) {
+export async function report(repo, on, only, over = false, asks = undefined) {
   const r = runner(on);
   const listOut = await r.git(repo, "worktree", "list", "--porcelain");
   if (listOut === null) throw new Error(`git worktree list failed in ${repo}`);
@@ -269,7 +269,7 @@ export async function report(repo, on, only, over = false) {
   const skipped = all.filter((w) => APP_WORKTREE_ROOTS.some((root) => w.path.includes(root)));
   const candidates = all.filter((w) => !skipped.includes(w) && (!only || w.branch === only));
   const [{ list: baseList, stale }, reqs, procs, terms] = await Promise.all([
-    bases(r, repo), requests(r, repo, candidates.map((w) => w.branch)), processes(r), terminals(r),
+    bases(r, repo, asks), requests(r, repo, candidates.map((w) => w.branch)), processes(r), terminals(r),
   ]);
   const rows = [];
   // A few at a time: each runs several git commands.
@@ -348,14 +348,14 @@ const PUT_BACK = 'if [ -e "$2" ] || [ -L "$2" ]; then [ ! -e "$1" ] && [ ! -L "$
 // sweep.py remove: checks again, parks ignored files that aren't build output in
 // <main checkout>/.scratch/parked/<name>/, removes the worktree and deletes its
 // branch. Throws, changing nothing, when anything would be lost.
-export async function remove(path, on, from = path) {
+export async function remove(path, on, from = path, asks = undefined) {
   const r = runner(on);
   path = (await r.run("realpath", [path]))?.trim() || path;
   const repo = await mainCheckout(from, on);
   if (!repo) throw new Error(`${path} is not a git worktree`);
   if (repo === path) throw new Error(`${path} is the main checkout`);
   const branch = (await r.git(path, "symbolic-ref", "--short", "-q", "HEAD"))?.trim() ?? "";
-  const [{ list: baseList }, reqs, procs, terms] = await Promise.all([bases(r, repo), requests(r, repo, [branch]), processes(r), terminals(r)]);
+  const [{ list: baseList }, reqs, procs, terms] = await Promise.all([bases(r, repo, asks), requests(r, repo, [branch]), processes(r), terminals(r)]);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, reqs.byBranch));
   if (dirty === null || unsaved === null) throw new Error("git status or git log failed in this worktree");

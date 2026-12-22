@@ -115,14 +115,14 @@ async function statusOf(bead, cwd, on) {
 
 // `over` once the bead is closed: a request that ended before the crew's branch was made
 // (a bead reopened, with nothing left to do) still says its commits are merged.
-async function sweepRow(repo, bead, on, over) {
-  const row = (await report(repo, on, bead, over)).rows.find((r) => r.branch === bead);
+async function sweepRow(repo, bead, on, over, asks) {
+  const row = (await report(repo, on, bead, over, asks)).rows.find((r) => r.branch === bead);
   if (!row) throw new Error(await noRowMessage(repo, bead, on));
   return row;
 }
 
 // The dry run. `stops` is what forbids going on; `next` is "stop", "merge" or "close".
-async function look(bead, { cwd, on }) {
+async function look(bead, { cwd, on }, asks = new Map()) {
   if (!BEAD.test(bead ?? "")) throw new Error(`"bead" is the bead id.`);
   const repo = await mainCheckout(cwd, on);
   if (!repo) throw new Error(`${cwd} isn't in a Git repository.`);
@@ -130,9 +130,9 @@ async function look(bead, { cwd, on }) {
   const has = async (ref) => (await exec("git", ["-C", repo, "rev-parse", "--verify", "-q", ref], { on })).code === 0;
 
   const status = await statusOf(bead, cwd, on);
-  const row = await sweepRow(repo, bead, on, status === "closed");
+  const row = await sweepRow(repo, bead, on, status === "closed", asks);
 
-  const def = await originDefault(repo, on);
+  const def = await originDefault(repo, on, asks);
   const stale = def?.stale ? staleNote(def.stale) : null;
   if (def && !def.name) throw new Error(`${stale}. Nothing was changed.`);
   const base = def?.name ?? (await has("refs/heads/main") ? "main" : await has("refs/heads/master") ? "master" : null);
@@ -174,7 +174,8 @@ async function look(bead, { cwd, on }) {
 
 // Closes the crew's space, waits for the sweep to call the worktree SAFE, removes it.
 async function closeOut(bead, loc) {
-  const c = await look(bead, loc);
+  const asks = new Map();
+  const c = await look(bead, loc, asks);
   if (c.stops.length) throw new Error(`Nothing was changed. ${c.stops.join("; ")}.`);
   if (!c.integrated) throw new Error(`Nothing was changed. ${bead} isn't merged into ${c.base} yet.`);
   if (c.space?.active) throw new Error(`Nothing was changed. The owner is looking at space "${c.space.name}"; close it out when they've moved on.`);
@@ -190,11 +191,11 @@ async function closeOut(bead, loc) {
     closed = c.space.name;
   }
 
-  let row = await sweepRow(c.repo, bead, loc.on, true); // closed, or look() had a stop
-  for (let i = 0; i < TRIES && row.verdict !== "SAFE"; i++) { await pause(); row = await sweepRow(c.repo, bead, loc.on, true); }
+  let row = await sweepRow(c.repo, bead, loc.on, true, asks); // closed, or look() had a stop
+  for (let i = 0; i < TRIES && row.verdict !== "SAFE"; i++) { await pause(); row = await sweepRow(c.repo, bead, loc.on, true, asks); }
   const kept = (why) => new Error(`${closed ? `Space "${closed}" is closed, but the` : "The"} worktree ${c.worktree} is kept: ${why}.`);
   if (row.verdict !== "SAFE") throw kept(`the worktree sweep says ${row.verdict} (${row.notes.join("; ")})`);
-  const done = await remove(row.path, loc.on, c.repo).catch((e) => {
+  const done = await remove(row.path, loc.on, c.repo, asks).catch((e) => {
     if (!e.unfinished) throw kept(e.message);
     // `worktree remove` got no answer or stopped part way: the folder may be going, or be
     // no worktree any more, so not "kept".

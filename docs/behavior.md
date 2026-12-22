@@ -173,8 +173,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   single-branch clone, whose note starts with `git remote set-branches`), or
   with origin's `HEAD` naming nothing it has, Engage starts nothing, the sweep
   has no base (nothing reads merged without a request) and close-out changes
-  nothing. A worktree on the old or new default stays KEEP "base branch". One
-  `ls-remote` answer serves a minute, as close-out sweeps several times. A
+  nothing. A worktree on the old or new default stays KEEP "base branch". A
+  close-out asks once, as it sweeps several times; nothing else reuses an
+  answer. A
   default
   switched while the old branch stays is not overruled, since `set-head` may
   have chosen it; an origin that can't be reached leaves `origin/HEAD` as is.
