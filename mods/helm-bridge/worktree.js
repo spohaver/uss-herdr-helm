@@ -68,7 +68,8 @@ export async function mainCheckout(cwd, on) {
   if (set.ok && set.out) {
     const real = await exec("realpath", [set.out.startsWith("/") ? set.out : `${common}/${set.out}`], { on, timeout: 10000 });
     const path = real.stdout.trim();
-    if (real.code === 0 && (!fromWorktree || (await git(["rev-parse", "--path-format=absolute", "--git-dir"], path, on)).out === common)) return path;
+    // exec rejects in a folder that isn't there.
+    if (real.code === 0 && (!fromWorktree || (await git(["rev-parse", "--path-format=absolute", "--git-dir"], path, on).catch(() => null))?.out === common)) return path;
   }
   return parseList((await git(["worktree", "list", "--porcelain"], cwd, on)).out)[0]?.path ?? common;
 }

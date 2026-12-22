@@ -301,6 +301,7 @@ checks for the layout and beads. These are for the areas detailed in
   `mainCheckout` and the watch's `main_checkout` both answer the submodule's
   checkout, not the git folder. After `git submodule deinit -f` of it, both
   asked from that worktree again answer the git folder, not the emptied folder.
+  With the submodule's folder removed instead, they answer the git folder too.
 - With the main checkout on a detached `HEAD`, or on another branch holding a
   crew worktree's commit, `captain-watch.py --now` reads that worktree `not
   merged`, never `READY TO CLEAN`, until the default branch holds the commit.
