@@ -3,7 +3,7 @@
 //
 //   bead     the bead as bd shows it now: { id, status, assignee }
 //   others   the repo's other beads in progress: [{ id, title, assignee }] (epics left out)
-//   shared   the other bead tabs open in the folder the agent would work in (the current
+//   shared   the other bead tabs open in the checkout the agent would work in (the current
 //            checkout), or null when it gets a worktree of its own
 //
 // Returns { stop: [...], heads: [...] }. `stop` asks the person to confirm; `heads` is told

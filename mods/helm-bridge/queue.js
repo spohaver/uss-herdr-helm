@@ -485,7 +485,8 @@ export class Queue {
       const ahead = [];
       if (inCheckout && earlier.length) {
         const here = await topLevel(cwd, on);
-        for (const [id, e] of earlier) if (await topLevel(e.loc.cwd, on) === here && await e.going) ahead.push(id);
+        // The same folder needs no git: it counts even when one of the two looks failed.
+        for (const [id, e] of earlier) if ((e.loc.cwd === cwd || await topLevel(e.loc.cwd, on) === here) && await e.going) ahead.push(id);
       }
       mates = inCheckout ? [...new Set([...await beadTabs(b.id, loc), ...ahead])] : null;
       notes = engageNotes({
@@ -499,7 +500,7 @@ export class Queue {
       return this.start(b, cx, loc, opts);
     }
     // After ENGAGE ANYWAY, ask again only about what the question didn't say: the bead's
-    // status changed, or another agent is in the folder now.
+    // status changed, or another agent is in the checkout now.
     const news = !opts.seen || now.status !== opts.seen.status || (mates ?? []).some((m) => !opts.seen.mates.includes(m));
     if (notes.stop.length && news) {
       mine?.settle(false);
