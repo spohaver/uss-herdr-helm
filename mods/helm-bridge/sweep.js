@@ -157,6 +157,15 @@ async function bases(r, repo, asks) {
   return { list: [], stale: null };
 }
 
+// Whether a base holds the branch. Full ref names: a tag named like either would win.
+async function inBase(r, repo, branch, baseList) {
+  for (const b of baseList) {
+    const base = b.startsWith("origin/") ? `refs/remotes/${b}` : `refs/heads/${b}`;
+    if (await r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, base])) return true;
+  }
+  return false;
+}
+
 // [HEAD] when it's the head of a merged request (squash merges leave no ancestry).
 async function mergedHeads(r, path, branch, byBranch) {
   if (!branch || !byBranch?.[branch]) return [];
@@ -366,7 +375,8 @@ export async function remove(path, on, from = path, asks = undefined) {
   const repo = await mainCheckout(from, on);
   if (!repo) throw new Error(`${path} is not a git worktree`);
   if (repo === path) throw new Error(`${path} is the main checkout`);
-  const branch = (await r.git(path, "symbolic-ref", "--short", "-q", "HEAD"))?.trim() ?? "";
+  // Not --short: with a tag of the same name that answers "heads/<branch>".
+  const branch = (await r.git(path, "symbolic-ref", "-q", "HEAD"))?.trim().replace(/^refs\/heads\//, "") ?? "";
   const [{ list: baseList }, reqs, procs, terms] = await Promise.all([bases(r, repo, asks), requests(r, repo, [branch]), processes(r), terminals(r)]);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, reqs.byBranch));
@@ -442,10 +452,13 @@ export async function remove(path, on, from = path, asks = undefined) {
   }
   const result = { removed: path, parked, parkedCount: park.length, dropped: dropped.length, branch: null, kept: null };
   if (branch && !PROTECTED_BRANCHES.has(branch)) {
-    const sha = (await r.git(repo, "rev-parse", "--short", branch))?.trim();
-    const [state] = summary(await branchRequests(r, repo, branch, reqs.byBranch));
-    // A squash-merged branch isn't an ancestor of its base, so -d would refuse it.
-    if (await r.ok("git", ["-C", repo, "branch", state === "MERGED" ? "-D" : "-d", branch])) result.branch = `${branch} ${sha}`;
+    const ref = `refs/heads/${branch}`;
+    const sha = (await r.git(repo, "rev-parse", "--short", ref))?.trim();
+    const [state] = summary(await branchRequests(r, repo, ref, { [ref]: reqs.byBranch?.[branch] }));
+    // -d looks only at the main checkout's HEAD (or the upstream), so it refuses a squash
+    // merge, and work that reached origin's base while the local one is behind.
+    const gone = state === "MERGED" || await inBase(r, repo, branch, baseList);
+    if (await r.ok("git", ["-C", repo, "branch", gone ? "-D" : "-d", branch])) result.branch = `${branch} ${sha}`;
     else result.kept = `${branch} ${sha}`;
   }
   return result;

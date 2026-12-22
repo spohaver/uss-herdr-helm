@@ -1104,7 +1104,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   bases are `main` or `master` and origin's copy of it. Remove (per row, or all SAFE) checks again, moves ignored files that
   aren't build output to `<main>/.scratch/parked/<name>/` (adding `/.scratch/`
   to `.git/info/exclude` when it isn't ignored), runs `git worktree remove` and
-  deletes the branch (`-D` after a merged request, else `-d`).
+  deletes the branch: with `-D` after a merged request or when a base holds it
+  (origin's can while the local one is behind, which `-d` doesn't see), else
+  with `-d`.
   Each removal parks into a folder it makes itself (`<name>`, or
   `<name>-<time>` when that exists); if it can't, nothing is moved or removed.
   `<main>` is the main checkout as `mainCheckout` (worktree.js, also used by

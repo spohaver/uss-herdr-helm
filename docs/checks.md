@@ -510,6 +510,10 @@ With a scratch repo and remote:
   too. A new commit,
   pushed and merged through a new request, shows SAFE. With the bead closed and
   nothing committed, `closeout.check` says `close`.
+- With a finished branch merged into origin's default branch and local `main`
+  left behind it, Remove and a close-out delete the branch too. With a tag of the
+  same name on a merged commit and the branch itself not merged, the branch is
+  not force-deleted.
 - A branch ▶ tracked from origin and merged without a request shows SAFE. One
   with nothing committed, started from an origin ahead of local main, is not
   offered a merge by `closeout.check`.

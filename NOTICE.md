@@ -127,6 +127,11 @@ repo with many requests is read right:
   with no date is then left out, and a reflog that can't be read is treated as a
   failed git call. `report` takes `over` to count them all, which the close-out
   passes for a closed bead.
+- `remove` deletes with `-D` a branch that a base holds (`inBase`, by full ref
+  names), not only one with a merged request: `-d` refuses work that is on
+  origin's base while the local one is behind.
+  It also reads the worktree's branch by its full ref, as `--short` answers
+  `heads/<branch>` beside a tag of the same name.
 
 ```
 MIT License
