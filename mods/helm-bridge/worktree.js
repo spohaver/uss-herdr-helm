@@ -218,7 +218,7 @@ while [ ! -d "$p" ]; do
     rest=/$(basename "$p")$rest; p=$(dirname "$p")
   fi
 done
-cd "$p" && printf %s "$(pwd -P)$rest"
+cd -P "$p" && printf %s "$(pwd -P)$rest"
 `;
 async function realFolder(path, on) {
   const r = await exec("sh", ["-c", REAL, "sh", path], { on, timeout: 10000 }).catch(() => null);
@@ -255,7 +255,10 @@ const lasting = (message) => Object.assign(new Error(message), { timeout: 300000
 // Why Engage stops at a worktree that is there, at the folder it would make, on something
 // other than the bead's branch, and what to run.
 async function occupied(w, branch, main, on) {
-  const rec = (await records(main, on) ?? []).find((r) => r.path === w.path);
+  const recs = await records(main, on) ?? [];
+  const rec = recs.find((r) => r.path === w.path);
+  // git refuses to switch to a branch that a rebase or bisect stopped elsewhere holds.
+  const holder = recs.find((r) => r.path !== w.path && (r.rebasing === branch || r.bisecting === branch));
   const busy = rec?.rebasing ? "rebase" : rec?.bisecting ? "bisect" : null;
   const of = busy === "rebase" ? rec.rebasing : rec?.bisecting;
   const state = busy ? `is mid-${busy}${!of || of === "detached HEAD" || /^[0-9a-f]{40,64}$/.test(of) ? "" : ` of ${of}`}`
@@ -268,7 +271,8 @@ async function occupied(w, branch, main, on) {
   const keep = loose && exists ? ` It has commits on no branch, which switching would leave behind: name them first with ${at} branch <name>.` : "";
   const first = busy ? ` Finish or abort the ${busy} in it first.` : "";
   const unlock = w.locked ? `git -C ${quoted(main)} worktree unlock ${quoted(w.path)}, then ` : "";
-  const use = exists ? ` To use it for this bead: ${at} switch ${branch}. To keep it as it is, move it:` : " Move it:";
+  const held = holder ? ` ${branch} is also in an unfinished ${holder.rebasing === branch ? "rebase" : "bisect"} at ${holder.path}: finish or abort that before switching to it.` : "";
+  const use = exists ? `${held} To use it for this bead: ${at} switch ${branch}. To keep it as it is, move it:` : " Move it:";
   return lasting(`The folder for ${branch}'s worktree, ${w.path}, holds a worktree that ${state}, so nothing was started.${first}${keep}${use} ${unlock}git -C ${quoted(main)} worktree move ${quoted(w.path)} <new folder>. Then engage again.`);
 }
 
