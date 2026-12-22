@@ -292,7 +292,11 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   const [, before] = summary(earlier.length ? await branchRequests(r, repo, made.sha, { [made.sha]: earlier }) : []);
   const dirty = await dirtyFiles(r, path);
   const unsaved = await unsavedCommits(r, path, baseList, await mergedHeads(r, path, branch, byBranch));
-  const gitFailed = dirty === null || unsaved === null || made === undefined;
+  // 1: git never wrote this branch a reflog (an expired one is left empty and still exists), as in
+  // a bare repo until a worktree commits to it. Nothing then shows work was done on it here.
+  const logged = branch ? await r.exit("git", ["-C", repo, "reflog", "exists", `refs/heads/${branch}`]) : 0;
+  const unlogged = logged === 1;
+  const gitFailed = dirty === null || unsaved === null || made === undefined || logged === null;
   const here = terms.filter((t) => inside(t.cwd, path));
   const pids = procs === null ? null : processesInside(procs, path);
   const onBase = PROTECTED_BRANCHES.has(branch) || (Boolean(branch) && (branch === stale?.was || branch === stale?.now)) || baseList.some((b) => b.split("/").pop() === branch);
@@ -305,12 +309,13 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   // Engage's reflog entry is work done only while the commit it tracked is in a base: a branch
   // since rebased or reset onto one (a squash-merged bead reopened) is in it with none of that.
   const stays = !made || (await Promise.all(baseList.map((b) => r.ok("git", ["-C", repo, "merge-base", "--is-ancestor", made.sha, b])))).some(Boolean);
-  const notStarted = Boolean(branch) && !spoken && await neverCommitted(r, repo, branch, stays ? hasWork : madeHere);
+  const notStarted = Boolean(branch) && !spoken
+    && (unlogged ? merged : await neverCommitted(r, repo, branch, stays ? hasWork : madeHere));
   const landed = Boolean(branch) && !notStarted && (state === "MERGED" || merged);
   // A request closed unmerged ends work done here, not a branch just tracked from origin
   // again (to carry it on), which sits at that request's head.
   const log = state === "CLOSED" ? await r.git(repo, "reflog", "show", "--format=%gs", `refs/heads/${branch}`) : null;
-  const dropped = state === "CLOSED" && !(log && !madeHere(log));
+  const dropped = state === "CLOSED" && !unlogged && !(log && !madeHere(log));
   const finished = !onBase && !notStarted && (landed || dropped);
 
   let verdict;
@@ -328,7 +333,8 @@ async function row(r, repo, { path, branch }, baseList, stale, reqs, procs, term
   const notes = [label || (!branch ? "detached" : onBase ? "base branch" : skipped || `no ${reqs.host === "gitlab" ? "MR" : "PR"}`)];
   if (label && skipped) notes.push(skipped);
   if (landed && !state) notes.push("merged into base");
-  if (notStarted) notes.push("never committed to");
+  if (unlogged && (notStarted || state === "CLOSED")) notes.push("no reflog, so nothing shows it was committed to");
+  else if (notStarted) notes.push("never committed to");
   if (gitFailed) notes.push("git status or git log failed here");
   if (dirty?.length) notes.push(`${dirty.length} uncommitted`);
   if (unsaved) notes.push(`${unsaved} commit${unsaved === 1 ? "" : "s"} on no remote or base`);

@@ -564,7 +564,8 @@ an add box. Field text and comments are drawn as Markdown (see
 - No fetch moves `origin/HEAD` when the default branch is renamed on the host:
   ask origin (`ls-remote --symref origin HEAD`) before building on its name.
 - A bare repo writes no reflog for a new branch unless
-  `core.logAllRefUpdates` is set, so it looks merged instead of untouched.
+  `core.logAllRefUpdates` is set, so it looks merged instead of untouched: set
+  it when making one, and don't call a merged branch with no reflog finished.
 - A squash-merged branch can stay on origin, so a reopened bead's new worktree
   sits at the merged request's head: the sweep counts a request only if it ended
   after the branch was made (its reflog), else untouched work reads SAFE.

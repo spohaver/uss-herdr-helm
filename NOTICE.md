@@ -111,6 +111,8 @@ repo with many requests is read right:
   when the branch is its head, so a stranger's of the same name can't finish it.
 - A request closed unmerged doesn't finish a branch with no commit made here
   (one tracked from origin again).
+- A branch git never wrote a reflog (`git reflog exists`; a bare repo's
+  untouched worktree) isn't finished by being in a base or by a closed request.
 - A merged or closed request counts only if it ended after the branch was made
   here, by the reflog's first entry (`madeAt`), so a reopened bead's untouched
   worktree isn't finished by its earlier request. Engage's reflog entry counts

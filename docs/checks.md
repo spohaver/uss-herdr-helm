@@ -480,6 +480,9 @@ With a scratch repo and remote:
   makes it CLOSE.
 - A worktree made by hand (`git worktree add <path> <branch on origin>`) and not
   committed to shows KEEP, though the branch is already merged.
+- In a bare repo, a worktree made by hand (`git worktree add -b <branch> <path>
+  main`) and not committed to shows KEEP, "no reflog". After a commit in it,
+  merged into `main`, it shows SAFE.
 - With `<id>` left on origin after its squash merge and the worktree swept,
   reopen the bead and ▶: the sweep shows KEEP, naming the request merged before
   the branch was made, with the terminal open and after closing it, and still

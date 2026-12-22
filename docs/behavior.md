@@ -1057,6 +1057,10 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   Engage tracked it from origin with work of its own (it writes that in the
   branch's reflog; a worktree made by hand doesn't count). A branch without that work and
   with nothing a base lacks stays KEEP unless it is the very head of a request.
+  So does one git never wrote a reflog (`git reflog exists`): a bare repo writes
+  none for `git worktree add`, only at the first commit in a worktree, and with
+  `core.logAllRefUpdates` false none at all. A request closed unmerged doesn't
+  finish such a branch either, and the row says it has no reflog.
   A request closed unmerged finishes only a branch with a commit made here.
   A merged or closed request counts only if it ended after the branch was made
   here (the date of the reflog's first entry, when that is the branch's making:
