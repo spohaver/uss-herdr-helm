@@ -288,7 +288,9 @@ async function occupied(w, branch, main, cwd, on) {
   const unlock = w.locked ? `git -C ${quoted(main)} worktree unlock ${quoted(w.path)}, then ` : "";
   const where = holder?.main ? await inMain(cwd, on) : `at ${holder?.path}`;
   const held = holder ? ` ${branch} is also in an unfinished ${holder.bisecting === branch ? "bisect" : "rebase"} ${where}: finish or abort that before switching to it.` : "";
-  const use = exists ? `${held} To use it for this bead: ${at} switch ${branch}. To keep it as it is, move it:` : " Move it:";
+  const mover = holder?.queued.includes(branch) ? (holder.main ? await mainFolder(cwd, on) : holder.path) : null;
+  const stuck = mover ? quit(branch, `git -C ${quoted(mover)} rebase --quit`) : "";
+  const use = exists ? `${held}${stuck} To use it for this bead: ${at} switch ${branch}. To keep it as it is, move it:` : " Move it:";
   return lasting(`The folder for ${branch}'s worktree, ${w.path}, holds a worktree that ${state}, so nothing was started.${first}${keep}${use} ${unlock}git -C ${quoted(main)} worktree move ${quoted(w.path)} <new folder>. Then engage again.`);
 }
 
@@ -399,7 +401,9 @@ export async function ensureWorktree({ cwd, on, branch }) {
     const mover = (await records(main, on))?.find((r) => r.queued.includes(branch));
     if (mover) {
       const w = list.slice(1).find((x) => x.path === mover.path);
-      throw await (w && await isGone(w, on) ? stopped(w, branch, main, on, path) : heldElsewhere(mover, branch, cwd, on, path));
+      // Stopped in this very checkout, git won't switch it until the rebase ends.
+      const own = mover.main ? existing === list[0] : mover.path === existing.path;
+      throw await (w && await isGone(w, on) ? stopped(w, branch, main, on, path) : heldElsewhere(mover, branch, cwd, on, own ? null : path));
     }
     return { path, created: false };
   }
