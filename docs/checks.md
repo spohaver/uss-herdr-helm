@@ -263,6 +263,8 @@ checks for the layout and beads. These are for the areas detailed in
   <host>:<port>`: New MR on such a bead's branch, its external ref on
   `https://<host>:<port>/…`, prefills `Closes #n`; a ref on another port
   doesn't.
+- An `http://` origin and a bead whose external ref is that repo's `http://`
+  issue URL: New MR on its branch prefills `Closes #n`.
 
 ## Captain
 
