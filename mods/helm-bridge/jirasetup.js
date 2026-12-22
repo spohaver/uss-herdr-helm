@@ -263,6 +263,8 @@ export class JiraSetup {
       this.check = result;
       this.list = result.list ?? null;
       this.more = Boolean(result.more);
+      // A project picked while the ID read another site goes, unless this one has it too.
+      if (result.otherId && !result.more && this.project !== MY_WORK && !result.list.some((x) => x.key === this.project)) this.project = null;
       // The field takes the ID found, and loses one that was another site's, so Save does too.
       if (result.otherId || result.cloudId && !this.cloud.value().trim()) {
         this.cloud.set_value(result.cloudId ?? "");

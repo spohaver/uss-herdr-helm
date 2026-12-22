@@ -306,7 +306,8 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   worked (scoped tokens). A cloud ID already set (saved with the connection, or
   typed) is first compared with that `tenant_info`: a different one is another
   site's, so it is left out, the check runs as if none were set, and the line
-  says Save stores the right one or removes it. When `tenant_info` can't be
+  says Save stores the right one or removes it; a picked project that the
+  site's whole list doesn't have is unpicked. When `tenant_info` can't be
   read, the ID is used as it is; 4 the site's projects (`/rest/api/3/project/search`,
   most recently active first; Jira pages it 100 at a time, so every page is
   read, up to 5000, and a line under the list counts them) with a find box
