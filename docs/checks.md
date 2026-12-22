@@ -292,6 +292,10 @@ checks for the layout and beads. These are for the areas detailed in
 - In a submodule and in a clone with `--separate-git-dir`, `captain-watch.py
   --now` run from the checkout lists an agent working there on a bead, and
   reads bead statuses from that checkout's `bd`, not from the git folder.
+- With the main checkout on a detached `HEAD`, or on another branch holding a
+  crew worktree's commit, `captain-watch.py --now` reads that worktree `not
+  merged`, never `READY TO CLEAN`, until the default branch holds the commit.
+  With the default branch ahead of its upstream it is not ready either.
 - A crew worktree with an edit to a file flagged `update-index
   --assume-unchanged` or `--skip-worktree` reads `1 uncommitted` in
   `captain-watch.py --now`, never `READY TO CLEAN`, though `git status` there

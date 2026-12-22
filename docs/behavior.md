@@ -844,14 +844,20 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   rev-list` run, is found as `mainCheckout` (worktree.js) finds it, not taken
   from git's first worktree entry, which for a submodule or a separate git dir
   is the git folder (from a linked worktree of a separate git dir nothing
-  records the checkout, so there it still is the git folder). It blocks in `hc wait` on each working one (at
+  records the checkout, so there it still is the git folder). **Merged** means
+  the crew worktree's `HEAD` is in the default branch (the one `origin/HEAD`
+  names, else `main` or `master`), the local one or `origin`'s, and "not pushed"
+  counts that branch against its upstream. With no default branch nothing reads
+  merged or ready. **Watch out:** don't go by the main checkout's `HEAD`:
+  detached (common in submodules), every worktree's `HEAD` is an ancestor of its
+  own `HEAD`, and on another branch it reads merged into that one. It blocks in `hc wait` on each working one (at
   most 60 s, so screens get looked at and new crew found); with none working `hc
   wait` has nothing to wait for, so it blocks on the next relevant line of `hc
   events`. With no crew aboard it keeps waiting. It exits only on news, meaning
   a difference from what the Captain was last told: a crew member blocked,
   errored, idle or ended (or stopped again since, by `status_ms`); a bead closed;
   one ready to clean; a new one that isn't just working; a crew session closed;
-  an open bead's session and worktree gone; main ahead of its upstream; 45
+  an open bead's session and worktree gone; the default branch ahead of its upstream; 45
   minutes of work (`--long`); or **stalled**: working, and for 10 minutes
   (`--stall`) nothing on its screen changed but the spinner and elapsed times.
   **Not news:** a crew member that has just set to work; another turn, or the

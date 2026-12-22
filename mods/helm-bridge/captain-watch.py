@@ -172,14 +172,32 @@ def uncommitted(path):
         raise Unavailable(f"index copy: {e}")
 
 
-def git_facts(path, main_branch):
+def default_branch(main):
+    """The branch work is merged into, as closeout.js finds it: the one origin/HEAD names, else
+    main or master. Never whatever is checked out, which may be another branch or none. None
+    when the repo has no such branch."""
+    head = sh(["git", "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], cwd=main).stdout.strip()
+    if head:
+        return head.removeprefix("refs/remotes/origin/")
+    for name in ("main", "master"):
+        if sh(["git", "rev-parse", "--verify", "-q", f"refs/heads/{name}"], cwd=main).returncode == 0:
+            return name
+    return None
+
+
+def git_facts(path, base):
     dirty = uncommitted(path)
-    merged = sh(["git", "merge-base", "--is-ancestor", "HEAD", main_branch], cwd=path).returncode == 0
+    # Origin's copy counts too: work can get there while the local branch is behind.
+    refs = [f"refs/heads/{base}", f"refs/remotes/origin/{base}"] if base else []
+    merged = any(sh(["git", "merge-base", "--is-ancestor", "HEAD", ref], cwd=path).returncode == 0 for ref in refs)
     return {"dirty": dirty, "merged": merged, "head": ok(["git", "rev-parse", "HEAD"], cwd=path).strip()}
 
 
-def unpushed(main):
-    r = sh(["git", "rev-list", "--count", "@{u}..HEAD"], cwd=main)
+def unpushed(main, base):
+    """Commits of the default branch its upstream lacks, whatever is checked out."""
+    if not base:
+        return 0
+    r = sh(["git", "rev-list", "--count", f"{base}@{{u}}..refs/heads/{base}"], cwd=main)
     return int(r.stdout.strip() or 0) if r.returncode == 0 else 0
 
 
@@ -189,7 +207,8 @@ def observe(repo, own):
     trees = checkouts(repo)
     if not trees:
         raise Unavailable("git worktree list: no checkout")
-    main, main_branch = trees[0][0], trees[0][1] or "HEAD"
+    main = trees[0][0]
+    base = default_branch(main)
     listing = parsed(ok(["hc", "ls", "--json"]), "hc ls").get("terminals", [])
 
     def checkout_of(cwd):
@@ -230,13 +249,13 @@ def observe(repo, own):
             continue  # a server or other program in the worktree
         found.setdefault(bead, []).append((t["address"], tree, state))
 
-    entries, pushed_ahead = {}, unpushed(main)
+    entries, pushed_ahead = {}, unpushed(main, base)
 
     def entry(key, bead, term, tree, state):
         e = {"bead": bead, "term": term, "state": state, "status": known[bead], "status_ms": None,
              "tree": tree != main, "dirty": 0, "merged": True, "head": ""}
         if e["tree"]:
-            e.update(git_facts(tree, main_branch))
+            e.update(git_facts(tree, base))
         e["ready"] = (e["tree"] and state in ("idle", "exited", "no session") and known[bead] == "closed"
                       and e["dirty"] == 0 and e["merged"] and pushed_ahead == 0)
         entries[key] = e
@@ -253,7 +272,7 @@ def observe(repo, own):
         bead = os.path.basename(path)
         if bead in known and bead not in found:
             entry(f"tree:{bead}", bead, None, path, "no session")
-    return {"main": main, "unpushed": pushed_ahead, "entries": entries,
+    return {"main": main, "base": base, "unpushed": pushed_ahead, "entries": entries,
             "others": {t.get("address") for t in listing} - {e["term"] for e in entries.values()}}
 
 
@@ -319,7 +338,7 @@ def compare(told, told_unpushed, cur, long_s):
         if key not in cur["entries"] and old["bead"] not in live and not (old["status"] == "closed" and not old["dirty"]):
             news[key] = ["session and worktree are gone"]
     if cur["unpushed"] and cur["unpushed"] != told_unpushed:
-        news["main"] = [f"main is {cur['unpushed']} commit(s) ahead of origin (not pushed)"]
+        news["main"] = [f"{cur['base']} is {cur['unpushed']} commit(s) ahead of origin (not pushed)"]
     return news
 
 
@@ -328,11 +347,12 @@ SAY = {"blocked": "BLOCKED, waiting on the owner's answer", "idle": "idle, its t
        "exited": "no agent, only a shell", "no session": "no session, worktree only"}
 
 
-def line(e):
+def line(e, base):
     facts = [f"bead {e['status']}"]
     if e["tree"]:
         facts.append(f"{e['dirty']} uncommitted" if e["dirty"] else "clean")
-        facts.append("merged into main" if e["merged"] else "not merged")
+        facts.append(f"merged into {base}" if e["merged"] else "not merged" if base else
+                     "not merged (no default branch: no origin/HEAD, main or master)")
     if e["ready"]:
         facts.append("READY TO CLEAN")
     term = f" ({e['term']})" if e["term"] else ""
@@ -355,7 +375,7 @@ def report(cur, news, told):
         if not e:
             out.append(f"- {told[key]['bead']}: {why[0]}")
             continue
-        out.append(f"- {line(e)} [{'; '.join(why)}]")
+        out.append(f"- {line(e, cur['base'])} [{'; '.join(why)}]")
         # What it is asking, or said last, so the Captain needn't go and read it.
         rows = 20 if e["state"] in ("blocked", "error") or e["stalled"] else 12 if e["state"] == "idle" and e["status"] != "closed" else 0
         if e["term"] and rows:
@@ -448,7 +468,7 @@ def main():
             cur = observe(root, own)
         except Unavailable as e:
             sys.exit(f"Captain's watch could not look: {e}")
-        lines = [f"- {line(e)}" for e in cur["entries"].values()]
+        lines = [f"- {line(e, cur['base'])}" for e in cur["entries"].values()]
         print("\n".join(lines) or "No crew aboard.")
         return
 
