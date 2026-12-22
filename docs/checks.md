@@ -494,6 +494,9 @@ With a scratch repo and remote:
   ▶ starts nothing, and the notice says to `switch` or `move` it (with commits on
   no branch, to name them first). After either command, the next ▶ starts. With
   no local `<id>` branch it offers only `move`.
+- A worktree at ▶'s folder stopped in its own `rebase --update-refs` that lists
+  `<id>`: ▶ starts nothing and the notice says the rebase moves `<id>` too, and
+  to end it with `git -C <folder> rebase --quit` if finishing can't update it.
 - With the worktrees root a symlink to a folder that is gone, and the bead's
   folder registered on another branch, ▶ gives the missing-worktree notice.
 - With a missing worktree stopped in another branch's `rebase --update-refs`

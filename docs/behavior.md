@@ -169,7 +169,9 @@ The checks are in [checks.md](checks.md) and the recipe's **Done when**.
   A worktree that **is** at that folder but detached, on another branch or left
   mid-rebase or mid-bisect stops Engage too, with a five-minute notice: finish
   what is unfinished, then `git -C <folder> switch <bead id>` or `git worktree
-  move` it (`unlock` first if locked). `switch` is offered only for a local
+  move` it (`unlock` first if locked). If the rebase unfinished there will move
+  the bead branch (`--update-refs`), the notice says so and gives the `--quit`
+  way out described below. `switch` is offered only for a local
   branch: making one there would start it from whatever is checked out, or a
   stale copy of origin's, so it is only moved and the next Engage makes the
   branch. When a rebase or bisect stopped in another linked worktree or in the main

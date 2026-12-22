@@ -284,7 +284,9 @@ async function occupied(w, branch, main, cwd, on) {
   const at = `git -C ${quoted(w.path)}`;
   const loose = !busy && w.detached && (await git(["rev-list", "-n1", "HEAD", "--not", "--branches", "--tags", "--remotes", "--"], w.path, on)).out;
   const keep = loose && exists ? ` It has commits on no branch, which switching would leave behind: name them first with ${at} branch <name>.` : "";
-  const first = busy ? ` Finish or abort the ${busy} in it first.` : "";
+  // Its own rebase may be the one that will move the branch (--update-refs).
+  const own = rec?.queued.includes(branch);
+  const first = busy ? `${own ? ` That rebase moves ${branch} too (--update-refs).` : ""} Finish or abort the ${busy} in it first.${own ? quit(branch, `${at} rebase --quit`) : ""}` : "";
   const unlock = w.locked ? `git -C ${quoted(main)} worktree unlock ${quoted(w.path)}, then ` : "";
   const where = holder?.main ? await inMain(cwd, on) : `at ${holder?.path}`;
   const held = holder ? ` ${branch} is also in an unfinished ${holder.bisecting === branch ? "bisect" : "rebase"} ${where}: finish or abort that before switching to it.` : "";
