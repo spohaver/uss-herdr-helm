@@ -552,6 +552,8 @@ With a scratch repo and remote:
   commits ahead. With a tag named `origin/<default branch>` (with no
   `origin/HEAD`, `main`) on the branch's unpushed tip, the worktree is not SAFE
   and Remove refuses it.
+  With a tag named `origin/<default branch>` and origin unreachable, a merged
+  and pushed bead still shows SAFE and `closeout.check` says `close`.
 - A branch ▶ tracked from origin and merged without a request shows SAFE. One
   with nothing committed, started from an origin ahead of local main, is not
   offered a merge by `closeout.check`.

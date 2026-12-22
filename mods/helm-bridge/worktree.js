@@ -101,9 +101,10 @@ async function onOrigin(branch, main, on) {
 // request's answers, for a close-out: it sweeps several times, and an origin that hangs
 // would hold each past what ask.sh waits. Never kept longer, as it may change any time.
 export async function originDefault(main, on, asks = new Map()) {
-  const head = await git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], main, on);
+  // Not --short: beside a tag or branch named origin/<name> that answers "remotes/origin/<name>".
+  const head = await git(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"], main, on);
   if (!head.ok) return null;
-  const was = head.out.replace(/^origin\//, "");
+  const was = head.out.replace(/^refs\/remotes\/origin\//, "");
   const key = `${main}\n${was}`;
   if (!asks.has(key)) asks.set(key, git(["ls-remote", "--symref", "origin", "HEAD", `refs/heads/${was}`], main, on, 30000).catch(() => null));
   const asked = await asks.get(key);
